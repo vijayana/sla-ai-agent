@@ -1,47 +1,37 @@
-# SLA AI Agent
+Icat > README.md << 'EOF'
+# SLA AI Agent — V3 Prediction 🔮
 
-Daily SLA breach detection agent. Filters 300 tickets → 87 breached → 1 actionable.
+Automated SLA Breach Detection + Prediction Agent
 
-## Problem
-300 ITSM tickets every morning. 87 breached SLA. Managers waste time finding which ONE actually needs action today.
+## What it does
+- **V2 Detection:** Finds tickets that HAVE breached SLA (Open / In Progress only)
+- **V3 Prediction (NEW):** Predicts tickets that WILL breach SLA using Risk Score
+- **Automated:** Runs daily at 9 AM via macOS launchd — no manual run needed
+- **Secure:** Uses .env for Gmail credentials, .gitignore protects secrets
 
-## Solution
-Python agent runs daily at 9 AM:
-1. Connects to ITSM DB (SQLite / SQLAlchemy)
-2. Finds breached tickets (Open / In Progress)
-3. Filters out noise (Closed, On Hold, Waiting)
-4. Sends 1 actionable email to manager
+## V3 Prediction Logic
+Risk Score = (Now - created_at) / resolution_sla_target_mins * 100
 
-## Result
-- 300 tickets → 87 breached → 1 actionable (Apex Logistics, P2)
-- 99% noise removed
-- Manager gets 1 email, not 87
+- 🔴 CRITICAL >= 90% — Will breach very soon
+- 🟡 HIGH 70-90% — Will breach in next 24h
+- 🟢 SAFE < 70% — Ignored
+
+## Latest Run Result
+- 🚨 1 Already Breached (P2 - Apex Logistics)
+- 🔮 4 Predicted to Breach (Risk >= 70%)
+- 📧 Email sent with 2 sections: Breached + Predicted
 
 ## Tech Stack
-- Python, SQLAlchemy, SQLite
-- smtplib (Gmail App Password)
-- macOS launchd (daily 9 AM automation)
-- Git / GitHub
+Python, SQLite, Pandas, SQLAlchemy, Gmail SMTP, launchd
 
-## ✅ Pre-check (Run this BEFORE sla_agent.py)
-1. Are you in the right folder? `pwd` -> should end with /sla-ai-agent
-2. Is venv activated? `source venv/bin/activate` -> you should see (venv)
-3. Are dependencies installed? `pip install python-dotenv sqlalchemy`
-4. Does .env exist and have 3 lines? `cat .env` -> GMAIL_EMAIL, GMAIL_APP_PASSWORD, MANAGER_EMAIL - NEVER paste .env in chat / GitHub
-5. Is .env protected? `cat .gitignore` -> must contain .env
+## Setup
+1. `pip install -r requirements.txt`
+2. Create `.env` with GMAIL_EMAIL + GMAIL_APP_PASSWORD
+3. `python sla_agent.py`
 
-If all 5 pass, then run:
-export $(cat .env | xargs)
-python3 sla_agent.py
+## Automation
+`com.vijayan.slaagent.plist` in ~/Library/LaunchAgents — runs daily 9 AM
 
-## How to Run (Mac)
-```bash
-git clone https://github.com/vijayana/sla-ai-agent.git
-cd sla-ai-agent
-python3 -m venv venv
-source venv/bin/activate
-pip install sqlalchemy python-dotenv
-
-
-
-
+## Author
+Vijayan Aravamudhan
+EOF
