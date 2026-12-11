@@ -1,5 +1,5 @@
 Icat > README.md << 'EOF'
-# SLA AI Agent — V3 Prediction 🔮
+# SLA AI Agent 🔮
 
 Automated SLA Breach Detection + Prediction Agent
 
