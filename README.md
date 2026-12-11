@@ -115,3 +115,25 @@ Corporate standard:
 ```python
 df_pred['age_days'] = (df_pred['age_mins'] / 1440).round(0).astype(int)
 # Chart label: format='d' for integer, not '.1f'
+
+## 📊 Dashboard (Streamlit)
+
+![Dashboard](dashboard.png)
+
+### What it shows
+- **Already Breached:** Tickets where Response SLA OR Resolution SLA = Breached and Status = Open / In Progress
+- **Predicted to Breach:** Open tickets with Risk >= 70%
+- **Age (Days):** `(Now - Created_At) / 1440`, rounded to whole days (corporate standard, no decimals)
+- **Risk %:** `(Age_Mins / Resolution_SLA_Target_Mins) * 100`, rounded to integer
+- **Risk Label:** `OVERDUE` if Risk >= 100%, `CRITICAL` if >= 90%, `HIGH` if 70-90%
+
+### Charts (Altair)
+- **Age of At-Risk Tickets:** Blue bars, Age (Days) label on top of each bar, Tooltip = Ticket / Client / Risk
+- **Breaches by Client:** Red bars, Count label on top of each bar
+- Why Altair? `st.bar_chart()` renders flat bars + `00` Y-axis with long Ticket IDs in Dark Mode. Altair fixes it.
+
+### How to run
+```bash
+source venv/bin/activate
+streamlit run dashboard.py
+eof
