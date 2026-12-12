@@ -32,17 +32,56 @@
 - Temperature: 0.2
 
 **Final Prompt That Worked (in `dashboard.py`):**
-```python
-prompt = f"""
-You are a helpful SLA analyst.
-Here is the data:
-Slowest Category: {ins['by_category'].to_dict()}
-Slowest Team: {ins['by_team'].to_dict()}
-Slowest Agent: {ins['by_person'].to_dict()}
-By Month: {ins['by_month'].to_dict()}
-By Weekday: {ins['by_weekday'].to_dict()}
-Breach by Category: {ins['breach_by_category'].to_dict()}
-Total Tickets: {len(filtered_df)}, Breach Rate: {breach_rate:.1f}%
-Question from user: {user_question}
-Please answer in 2-3 sentences using the numbers above, and give one helpful suggestion.
-"""
+
+> You are a helpful SLA analyst.
+> Here is the data: Slowest Category, Slowest Team, Slowest Agent, By Month, By Weekday, Breach by Category, Total Tickets, Breach Rate
+> Question from user: {user_question}
+> Please answer in 2-3 sentences using the numbers above, and give one helpful suggestion.
+
+**Result:** Correct answer: **Cloud Ops 1487.1 mins** ✅
+
+---
+
+## LL-04: Recommendation For Next Project
+
+1. Always test LLM with ranking questions first (e.g. "which is slowest?")
+2. Start with simple prompt, add complexity only if needed
+3. Use 7B+ model for production, 1B only for demo/speed
+4. Set temperature low (0.2) for factual / number tasks
+5. Validate LLM answer against chart values before trusting it
+
+---
+
+## LL-05: Validation Test Passed ✅
+
+| Test | Question | AI Answer | Result |
+| --- | --- | --- | --- |
+| 1 | Which team needs more help? | Cloud Ops 1487.1 | ✅ Correct |
+| 2 | Why is Saturday so slow? | Saturday 1928.5 | ✅ Correct |
+
+**Lesson:** Always test AI Agent with 2-3 known answers before calling it "done". If it passes known tests, you can trust it on unknown questions.
+
+---
+
+## LL-06: CSAT Analysis - Slow = Unhappy ✅
+
+**Action:** Added CSAT by Category / Team charts + added CSAT data to AI prompt.
+
+**Test Question:** Does slow resolution cause low CSAT?
+
+**Answer:** Correct - AI identified **Access & Permissions + Cloud Infrastructure** have both high resolution time AND low CSAT.
+
+**Lesson:** AI Agent becomes more valuable when you give it TWO related datasets to correlate, not just one. Correlation = business insight.
+
+---
+
+## LL-07: Missing requirements.txt Breaks Sharing ❌ → ✅
+
+**What Happened:** README said `pip install -r requirements.txt`, but file didn't exist. Friend couldn't run the project.
+
+**Fix:**
+1. Ran `pip freeze > requirements.txt` — got 43 messy packages
+2. Cleaned it to only 9 needed packages: `streamlit, pandas, plotly, openpyxl, ollama, python-dotenv, requests, numpy, pillow`
+3. Pushed: `git add requirements.txt && git commit -m "Add requirements.txt" && git push`
+
+**Lesson:** Always test your own README setup steps on a fresh folder before sharing. If `pip install -r requirements.txt` doesn't work, your project isn't shareable yet.
