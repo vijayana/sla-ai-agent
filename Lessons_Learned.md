@@ -85,3 +85,15 @@
 3. Pushed: `git add requirements.txt && git commit -m "Add requirements.txt" && git push`
 
 **Lesson:** Always test your own README setup steps on a fresh folder before sharing. If `pip install -r requirements.txt` doesn't work, your project isn't shareable yet.
+
+---
+
+## LL-08: Broken sla_agent.py Was Dead Code ❌ → ✅
+
+**What Happened:** `sla_agent.py` on GitHub had README text, not code (1104 bytes). Thought app was broken. Backup file was already deleted.
+
+**Check:** `dashboard.py` imports only `insights.py` + `llm_summary.py`, NOT `sla_agent.py`.
+
+**Fix:** Deleted dead file: `git rm sla_agent.py`
+
+**Lesson:** Before panicking about a broken file, check if anything actually imports it with `grep -n "sla_agent" dashboard.py`. Dead code should be deleted, not fixed.
