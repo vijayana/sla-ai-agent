@@ -44,3 +44,6 @@ Question from user: {user_question}
 Please answer in 2-3 sentences using the numbers above, and give one helpful suggestion.
 """4. Recommendation For Next Project
 Always test LLM with ranking questions first (e.g. "which is slowest?").Start with simple prompt, add complexity only if needed.Use 7B+ model for production, 1B only for demo/speed.Set temperature low (0.2) for factual / number tasks.Validate LLM answer against chart values before trusting it.
+
+LL-05: Validation Test Passed ✅Test 1: Which team needs more help? → Correct: Cloud Ops 1487.1Test 2: Why is Saturday so slow? → Correct: Saturday 1928.5Lesson: Always test AI Agent with 2-3 known answers before calling it "done". If it passes known tests, you can trust it on unknown questions.
+LL-06: CSAT Analysis - Slow = Unhappy ✅Action: Added CSAT by Category / Team charts + added CSAT data to AI prompt.Test Question: Does slow resolution cause low CSAT?Answer: Correct - AI identified Access & Permissions + Cloud Infrastructure have both high resolution time AND low CSAT.Lesson: AI Agent becomes more valuable when you give it TWO related datasets to correlate, not just one. Correlation = business insight.
