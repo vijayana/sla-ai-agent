@@ -97,3 +97,16 @@
 **Fix:** Deleted dead file: `git rm sla_agent.py`
 
 **Lesson:** Before panicking about a broken file, check if anything actually imports it with `grep -n "sla_agent" dashboard.py`. Dead code should be deleted, not fixed.
+
+---
+
+## LL-09: Cleanup Dead Scheduler + Missing Dependency ❌ → ✅
+
+**What Happened:** After deleting `sla_agent.py`, `run_agent.sh` + `plist` still tried to run it (would fail quietly). Also `setup_db.py` needed `sqlalchemy` but it wasn't in `requirements.txt`.
+
+**Fix:**
+1. Deleted scheduler: `git rm run_agent.sh com.vijayan.slaagent.plist`
+2. Added missing dep: `echo "sqlalchemy==2.0.43" >> requirements.txt`
+3. Checked README: `grep -i "email|alert" README.md` = empty, no false promise
+
+**Lesson:** When you delete a file, always `grep` for anything that still references it. And always `grep "import"` to check if `requirements.txt` is complete.
