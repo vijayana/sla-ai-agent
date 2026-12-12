@@ -119,3 +119,11 @@
 - Bug 2: LLM guessed year 2023, real data is 2026-09 to 2026-11 -> fixed with strftime('%m') + known values in prompt
 - Bug 3: LLM did ORDER BY COUNT(*) but didn't SELECT it -> fixed with "MUST SELECT COUNT(*) AS count" rule
 - Result: "Which team breached most in September?" -> IAM Support: 5 breaches
+
+
+## LL-11: Breach Explainer
+- Problem: Dashboard showed WHAT breached, not WHY
+- Fix: Added explain_breach() in insights.py + explain_breach_db() in dashboard.py
+- Rules: First response > 30 mins = Late, Resolution > 240 mins = Slow
+- Lesson: Column names differ - Excel uses 'Created At', DB uses 'created_at'. Need separate function for each.
+- Result: New Tab 3 - Breach Explainer with Explanation column + Inspect one ticket

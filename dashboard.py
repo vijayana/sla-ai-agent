@@ -1,4 +1,4 @@
-# dashboard.py - SLA Dashboard + Ask Your Data
+# dashboard.py - SLA Dashboard + Ask Your Data + LL-11 Breach Explainer
 import streamlit as st
 import pandas as pd
 import sqlite3
@@ -21,10 +21,32 @@ def load_data():
             df[col] = pd.to_datetime(df[col], errors="coerce")
     return df
 
+# ===== LL-11: Breach Explainer (DB column names) =====
+def explain_breach_db(row):
+    reasons = []
+    try:
+        created = pd.to_datetime(row.get('created_at'), errors='coerce')
+        first_resp = pd.to_datetime(row.get('first_response_at'), errors='coerce')
+        if pd.notna(created) and pd.notna(first_resp):
+            first_mins = (first_resp - created).total_seconds() / 60
+            if first_mins > 30:
+                reasons.append(f"Late first response: {first_mins:.0f} mins (target 30 mins)")
+    except Exception:
+        pass
+    try:
+        actual = float(row.get('actual_resolution_mins', 0) or 0)
+        if actual > 240:
+            reasons.append(f"Slow resolution: {actual/60:.1f} hrs (target 4 hrs)")
+    except Exception:
+        pass
+    reasons.append(f"{row.get('priority')} priority, {row.get('category')} ticket")
+    reasons.append(f"Assigned to {row.get('assigned_team')} / {row.get('assigned_agent')}")
+    return " | ".join(reasons) if reasons else "No clear delay found - check queue / handoff notes."
+
 df = load_data()
 
 # ===== TABS =====
-tab1, tab2 = st.tabs(["📊 Dashboard", "💬 Ask Your Data"])
+tab1, tab2, tab3 = st.tabs(["📊 Dashboard", "💬 Ask Your Data", "🔍 Breach Explainer"])
 
 # ================= TAB 1 - DASHBOARD =================
 with tab1:
@@ -126,3 +148,27 @@ with tab2:
                 except Exception as e:
                     st.error(f"SQL failed: {e}")
                     st.info("Tip: Check if the column name in SQL matches the schema above.")
+
+# ================= TAB 3 - LL-11 BREACH EXPLAINER =================
+with tab3:
+    st.subheader("🔍 Breach Explainer - Why did it breach?")
+    st.caption("Plain English reason for each breached ticket. Rules: First response > 30 mins = Late, Resolution > 240 mins (4 hrs) = Slow.")
+
+    breached_df = df[df["resolution_sla_status"].astype(str).str.contains("Breach", case=False, na=False)].copy()
+    if breached_df.empty:
+        st.info("No breached tickets found.")
+    else:
+        breached_df["Explanation"] = breached_df.apply(explain_breach_db, axis=1)
+        st.caption(f"{len(breached_df)} breached tickets")
+        cols = [c for c in ["ticket_id", "created_at", "priority", "category", "assigned_team", "assigned_agent", "actual_resolution_mins", "Explanation"] if c in breached_df.columns]
+        st.dataframe(breached_df[cols], width='stretch')
+
+        st.divider()
+        st.subheader("Inspect one ticket")
+        ticket_ids = breached_df["ticket_id"].astype(str).tolist() if "ticket_id" in breached_df.columns else []
+        selected = st.selectbox("Pick Ticket ID:", ticket_ids)
+        if selected:
+            row = breached_df[breached_df["ticket_id"].astype(str) == selected].iloc[0]
+            st.info(row["Explanation"])
+            st.write(f"Created: {row.get('created_at')} | First Response: {row.get('first_response_at')} | Resolved: {row.get('resolved_at')}")
+            st.write(f"Team: {row.get('assigned_team')} | Agent: {row.get('assigned_agent')} | Client: {row.get('client_account')}")
