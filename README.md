@@ -1,54 +1,77 @@
-# 🤖 SLA AI Agent
+# SLA AI Agent
 
-An AI-powered SLA analytics agent that analyzes 300 ITSM tickets, finds bottlenecks, and answers questions in plain English using local LLM (Ollama).
+AI-powered SLA dashboard with local-LLM insights and safe Text-to-SQL.
 
-**GitHub:** https://github.com/vijayana/sla-ai-agent  
-**Status:** ✅ Complete, Tested, Documented, Pushed
+Ask your SLA data in plain English, see breaches, trends, and AI summaries — all running locally, no data leaves your machine.
 
----
+![Dashboard](dashboard.png)
 
-## ✨ Features
+## Features
 
-| Feature | Description |
-| --- | --- |
-| 📊 Interactive Dashboard | Filter by Category, Team, Month, Weekday |
-| 🤖 AI Analyst (Qwen 2.5:7b) | Ask "Which team is slowest?" — get answer in 2-3 sentences |
-| 📈 CSAT Correlation | Slow resolution = Low CSAT (Access & Permissions + Cloud Infra) |
-| ⚡ Breach Analysis | Breach rate, slowest category / team / agent |
+- 📊 Interactive Dashboard - SLA compliance, breaches by team / priority / category, avg resolution time, CSAT
+- 💬 Ask Your Data - Ask in plain English, e.g. "Which team breached most in September?"
+- 🧠 Local-LLM Insights - Qwen via Ollama summarizes breaches in plain English
+- 🔒 Safe Text-to-SQL - LLM only proposes SQL. Validator blocks DROP / DELETE / INSERT / UPDATE
+- 📈 Plotly Charts - Interactive bar / pie charts
 
----
+## Tech Stack
 
-## 🛠️ Tech Stack
+- Python 3.10+
+- Streamlit - Dashboard
+- Plotly - Charts
+- Pandas + SQLAlchemy + SQLite (itsm.db) - Data
+- Ollama + Qwen2.5:7b - Local LLM
+- openpyxl - Excel import
+cat >> README.md << 'EOF'
 
-| Layer | Tool |
-| --- | --- |
-| Language | Python |
-| Dashboard | Streamlit / Plotly |
-| LLM | Ollama — Qwen 2.5:7b (temp 0.2) |
-| Data | Excel → SQLite (`itsm.db`) |
-| Analysis | Pandas |
+## Project Structure
 
----
+## Data
 
-## 📊 Key Insights
+- Source: sla_service_records_300.xlsx - 300 tickets
+- DB: itsm.db, table tickets
+- Date range: 2026-09-01 to 2026-11-29
+- Key columns: ticket_id, client_account, priority, category
+- assigned_team, assigned_agent, channel, status
+- created_at, first_response_at, resolved_at
+- resolution_sla_status - Met, Breached, At Risk
+- actual_resolution_mins, csat_score_1_5
+cat >> README.md << 'EOF'
 
-| Metric | Value |
-| --- | --- |
-| Slowest Team | **Cloud Ops — 1487.1 mins** |
-| Slowest Day | **Saturday — 1928.5 mins** |
-| Insight | Slow resolution = Low CSAT |
-
-> Access & Permissions + Cloud Infrastructure have both high resolution time AND low CSAT.
-
----
-
-## 🚀 How to Run
+## Setup
 
 ```bash
 git clone https://github.com/vijayana/sla-ai-agent.git
 cd sla-ai-agent
-python -m venv venv
+python3 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
 ollama pull qwen2.5:7b
-streamlit run dashboard.py
+ollama serve
+python3 setup_db.py
+
+cat >> README.md << 'EOF'
+
+## Lessons Learned
+
+See Lessons_Learned.md for LL-01 to LL-10:
+- LL-01 to LL-06: Dashboard, DB, LLM setup
+- LL-07: Missing requirements.txt
+- LL-08: Dead sla_agent.py cleanup
+- LL-09: Dead scheduler + missing sqlalchemy
+- LL-10: Ask Your Data - Safe Text-to-SQL
+
+## Roadmap
+
+1. ✅ Ask Your Data (Text-to-SQL) - DONE
+2. Breach Explainer - Plain English why each ticket breached
+3. Weekly Executive Brief - One-page narrative + top 3 actions
+4. Auto-triage new tickets
+5. Resolution Suggester (RAG)
+6. Breach Predictor + LLM reasoning
+
+## License
+
+For learning / portfolio use.
+EOF
+
