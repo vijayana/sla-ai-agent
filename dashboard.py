@@ -39,7 +39,7 @@ with tab1:
     c1.metric("Total Tickets", total)
     c2.metric("Resolution Breached", breached)
     c3.metric("Response Breached", resp_breached)
-    c4.metric("SLA Compliance %", f"{compliance}%")
+    c4.metric("Resolution SLA Compliance %", f"{compliance}%")
     c5.metric("Avg CSAT", f"{avg_csat} / 5")
     st.divider()
     col1, col2, col3 = st.columns(3)
