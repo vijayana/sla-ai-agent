@@ -31,39 +31,26 @@ def get_insights(df):
 
     return insights
 
-# ===== LL-11: Breach Explainer =====
+# ===== LL-11 v2: Breach Explainer - REAL SLA targets =====
 def explain_breach(row):
     reasons = []
-
-    # 1. Late first response - calculate from timestamps if available
     try:
-        created = pd.to_datetime(row.get('Created At'), errors='coerce')
-        first_resp = pd.to_datetime(row.get('First Response At'), errors='coerce')
-        if pd.notna(created) and pd.notna(first_resp):
-            first_mins = (first_resp - created).total_seconds() / 60
-            if first_mins > 30:
-                reasons.append(f"Late first response: {first_mins:.0f} mins (target 30 mins)")
+        actual_resp = float(row.get('Actual Response (Mins)', 0) or 0)
+        target_resp = float(row.get('Response SLA Target (Mins)', 30) or 30)
+        if actual_resp > target_resp:
+            reasons.append(f"Late first response: {actual_resp:.0f} mins (target {target_resp:.0f} mins)")
     except Exception:
         pass
-
-    # 2. Slow resolution
     try:
         actual = float(row.get('Actual Resolution (Mins)', 0) or 0)
-        if actual > 240:
-            reasons.append(f"Slow resolution: {actual/60:.1f} hrs (target 4 hrs)")
+        target = float(row.get('Resolution SLA Target (Mins)', 240) or 240)
+        if actual > target:
+            reasons.append(f"Slow resolution: {actual/60:.1f} hrs (target {target/60:.1f} hrs)")
     except Exception:
         pass
-
-    # 3. Priority + Category context
     reasons.append(f"{row.get('Priority')} priority, {row.get('Category')} ticket")
-
-    # 4. Team / Agent
     reasons.append(f"Assigned to {row.get('Assigned Team')} / {row.get('Assigned Agent')}")
-
-    if not reasons:
-        return "No clear delay found - check queue / handoff notes."
-
-    return " | ".join(reasons)
+    return " | ".join(reasons) if reasons else "No clear delay found - check queue / handoff notes."
 
 def add_breach_explanations(df):
     """Add Explanation column for Breached tickets only."""

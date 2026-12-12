@@ -21,22 +21,21 @@ def load_data():
             df[col] = pd.to_datetime(df[col], errors="coerce")
     return df
 
-# ===== LL-11: Breach Explainer (DB column names) =====
+# ===== LL-11 v2: Breach Explainer (DB column names, REAL targets) =====
 def explain_breach_db(row):
     reasons = []
     try:
-        created = pd.to_datetime(row.get('created_at'), errors='coerce')
-        first_resp = pd.to_datetime(row.get('first_response_at'), errors='coerce')
-        if pd.notna(created) and pd.notna(first_resp):
-            first_mins = (first_resp - created).total_seconds() / 60
-            if first_mins > 30:
-                reasons.append(f"Late first response: {first_mins:.0f} mins (target 30 mins)")
+        actual_resp = float(row.get('actual_response_mins', 0) or 0)
+        target_resp = float(row.get('response_sla_target_mins', 30) or 30)
+        if actual_resp > target_resp:
+            reasons.append(f"Late first response: {actual_resp:.0f} mins (target {target_resp:.0f} mins)")
     except Exception:
         pass
     try:
-        actual = float(row.get('actual_resolution_mins', 0) or 0)
-        if actual > 240:
-            reasons.append(f"Slow resolution: {actual/60:.1f} hrs (target 4 hrs)")
+        actual_res = float(row.get('actual_resolution_mins', 0) or 0)
+        target_res = float(row.get('resolution_sla_target_mins', 240) or 240)
+        if actual_res > target_res:
+            reasons.append(f"Slow resolution: {actual_res/60:.1f} hrs (target {target_res/60:.1f} hrs)")
     except Exception:
         pass
     reasons.append(f"{row.get('priority')} priority, {row.get('category')} ticket")
@@ -152,7 +151,7 @@ with tab2:
 # ================= TAB 3 - LL-11 BREACH EXPLAINER =================
 with tab3:
     st.subheader("🔍 Breach Explainer - Why did it breach?")
-    st.caption("Plain English reason for each breached ticket. Rules: First response > 30 mins = Late, Resolution > 240 mins (4 hrs) = Slow.")
+    st.caption("Plain English reason for each breached ticket. Uses REAL SLA targets from response_sla_target_mins / resolution_sla_target_mins.")
 
     breached_df = df[df["resolution_sla_status"].astype(str).str.contains("Breach", case=False, na=False)].copy()
     if breached_df.empty:
