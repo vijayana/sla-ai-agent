@@ -1,6 +1,4 @@
-.env
-agent.log
-itsm.db
-*.xlsx
+venv/
 __pycache__/
-venv/*.save
+*.log
+*.pyc
