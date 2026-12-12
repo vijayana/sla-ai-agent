@@ -1,92 +1,126 @@
-
 import streamlit as st
-import altair as alt
 import pandas as pd
-from sqlalchemy import create_engine
-from datetime import datetime
+import plotly.express as px
+from insights import get_insights
 from llm_summary import get_llm_summary
 
+st.set_page_config(page_title="SLA AI Agent", layout="wide")
+st.title("🔮 SLA AI Agent - Dashboard")
 
-st.set_page_config(page_title="SLA AI Agent - Dashboard", layout="wide")
-st.title("📊 SLA AI Agent - Dashboard")
-st.caption("Detection + Prediction | Live from itsm.db")
+def big_bar(data, title, y_label="Avg Mins"):
+    df_plot = pd.DataFrame({'Label': data.index, 'Value': data.values})
+    fig = px.bar(
+        df_plot, x='Label', y='Value',
+        title=title,
+        labels={'Label': '', 'Value': y_label},
+        text=[f"{v:.0f}" for v in data.values],
+        height=400
+    )
+    fig.update_layout(xaxis_tickangle=-30)
+    st.plotly_chart(fig, use_container_width=True)
 
-engine = create_engine('sqlite:///itsm.db')
-df = pd.read_sql("SELECT * FROM tickets", engine)
+@st.cache_data
+def load_data():
+    df = pd.read_excel('sla_service_records_300.xlsx')
+    df['Created At'] = pd.to_datetime(df['Created At'], errors='coerce')
+    return df
 
-df_breached = df[((df['response_sla_status']=='Breached') | (df['resolution_sla_status']=='Breached')) & (df['status'].isin(['Open','In Progress']))]
+df = load_data()
 
-df_pred = df[(df['status'].isin(['Open','In Progress'])) & (df['response_sla_status']!='Breached') & (df['resolution_sla_status']!='Breached')].copy()
-df_pred['created_at'] = pd.to_datetime(df_pred['created_at'])
-now = datetime.now()
-df_pred['age_mins'] = ((now - df_pred['created_at']).dt.total_seconds()/60).round(0).astype(int)
-df_pred['age_days'] = (df_pred['age_mins'] / 1440).round(0).astype(int)
-df_pred['risk_pct'] = (df_pred['age_mins'] / df_pred['resolution_sla_target_mins']*100).round(0).astype(int)
-df_pred['risk_label'] = df_pred['risk_pct'].apply(lambda x: "OVERDUE 🔴" if x >= 100 else ("CRITICAL 🔴" if x >= 90 else "HIGH 🟡"))
-df_pred = df_pred[df_pred['risk_pct']>=70].sort_values('risk_pct', ascending=False)
+st.sidebar.header("Filters")
+all_cats = sorted(df['Category'].unique().tolist())
+all_teams = sorted(df['Assigned Team'].unique().tolist())
+cat_filter = st.sidebar.multiselect("Category", all_cats, default=all_cats, key="cat_filter")
+team_filter = st.sidebar.multiselect("Team", all_teams, default=all_teams, key="team_filter")
+if not cat_filter:
+    cat_filter = all_cats
+if not team_filter:
+    team_filter = all_teams
+filtered_df = df[(df['Category'].isin(cat_filter)) & (df['Assigned Team'].isin(team_filter))]
+st.write(f"Showing {len(filtered_df)} of {len(df)} tickets")
 
 col1, col2, col3, col4 = st.columns(4)
-col1.metric("🚨 Already Breached", len(df_breached))
-col2.metric("🔮 Predicted to Breach", len(df_pred))
-col3.metric("📋 Total Open", len(df[df['status'].isin(['Open','In Progress'])]))
-col4.metric("✅ Total Tickets", len(df))
+col1.metric("Total Tickets", len(filtered_df))
+col2.metric("Avg Resolution (Mins)", round(filtered_df['Actual Resolution (Mins)'].mean(), 1))
+breach_rate = (filtered_df['Resolution SLA Status'] == 'Breached').mean() * 100
+col3.metric("Breach Rate %", f"{breach_rate:.1f}%")
+col4.metric("Avg CSAT", round(filtered_df['CSAT Score (1-5)'].mean(), 2))
+
+st.subheader("Tickets by Category")
+big_bar(filtered_df['Category'].value_counts(), "Tickets by Category", "Count")
+st.subheader("Tickets by Status")
+big_bar(filtered_df['Resolution SLA Status'].value_counts(), "Tickets by Status", "Count")
 
 st.divider()
-st.subheader(f"🚨 Already Breached - {len(df_breached)} Tickets")
-if len(df_breached)>0:
-    st.dataframe(df_breached[['ticket_id','client_account','priority','category','assigned_agent','status','resolution_sla_status']], use_container_width=True, hide_index=True)
-else:
-    st.success("No breached tickets!")
+st.header("🔮 AI Training Insights - Pattern Analysis")
+ins = get_insights(filtered_df)
 
-st.subheader(f"🔮 Predicted to Breach - {len(df_pred)} Tickets (Risk >=70%)")
-if len(df_pred)>0:
-    display_df = df_pred[['ticket_id','client_account','priority','category','assigned_agent','status','age_days','risk_pct','risk_label']].copy()
-    display_df.columns = ['Ticket','Client','Priority','Category','Agent','Status','Age (Days)','Risk %','Risk Label']
-    st.dataframe(display_df, use_container_width=True, hide_index=True)
-    st.subheader("📊 Age of At-Risk Tickets (Days)")
-    base = alt.Chart(df_pred).encode(
-        x=alt.X('ticket_id:N', title='Ticket', sort='-y'),
-        y=alt.Y('age_days:Q', title='Age (Days)')
-    )
-    bars = base.mark_bar(color='#4DA6FF')
-    labels = base.mark_text(dy=-10, fontSize=13, fontWeight='bold', color='white').encode(
-        text=alt.Text('age_days:Q', format='d')
-    )
-    chart = (bars + labels).properties(height=350)
-    st.altair_chart(chart, use_container_width=True)
-    st.caption("Risk >100% = OVERDUE. Age shows how long ticket has been open.")
-else:
-    st.success("No tickets at risk!")
+c1, c2 = st.columns(2)
+with c1:
+    big_bar(ins['by_category'], "1. Slowest Category")
+    big_bar(ins['by_team'], "2. Slowest Team")
+with c2:
+    big_bar(ins['by_person'], "3. Slowest Agent")
+    big_bar(ins['breach_by_category'], "Highest Breach % by Category", "Breach %")
+
+st.subheader("4. When Does It Take Longer?")
+m1, m2 = st.columns(2)
+with m1:
+    big_bar(ins['by_month'], "By Month")
+with m2:
+    big_bar(ins['by_weekday'], "By Weekday")
 
 st.divider()
-st.subheader("🏢 Breaches by Client")
-if len(df_breached)>0:
-    breach_counts = df_breached['client_account'].value_counts().reset_index()
-    breach_counts.columns = ['client_account','count']
-    base2 = alt.Chart(breach_counts).encode(
-        x=alt.X('client_account:N', title='Client', sort='-y'),
-        y=alt.Y('count:Q', title='Breached Tickets')
-    )
-    bars2 = base2.mark_bar(color='#FF6B6B')
-    labels2 = base2.mark_text(dy=-10, fontSize=14, fontWeight='bold', color='white').encode(
-        text=alt.Text('count:Q')
-    )
-    chart2 = (bars2 + labels2).properties(height=350)
-    st.altair_chart(chart2, use_container_width=True)
-st.caption("SLA AI Agent by Vijayan Aravamudhan | Risk = Age / SLA Target")
+st.header("🤖 AI Insight (Ollama LLM)")
+if st.button("Generate AI Insight"):
+    with st.spinner("AI is analyzing..."):
+        insight_text = f"""
+        You are a helpful SLA analyst.
+        Slowest Category: {ins['by_category'].to_dict()}
+        Slowest Team: {ins['by_team'].to_dict()}
+        Slowest Agent: {ins['by_person'].to_dict()}
+        By Month: {ins['by_month'].to_dict()}
+        By Weekday: {ins['by_weekday'].to_dict()}
+        Breach by Category: {ins['breach_by_category'].to_dict()}
+        Total: {len(filtered_df)}, Breach Rate: {breach_rate:.1f}%
+        Please give 3 key findings and 3 recommendations.
+        """
+        summary = get_llm_summary(insight_text)
+        st.success(summary)
 
 st.divider()
-st.subheader("🤖 AI Insight - Ask LLM (Free Ollama)")
+st.header("💬 Ask AI - Chat with Your Data")
+st.write("Ask anything like: Why is Cloud Ops slow? Which agent needs help? Why Saturday is worst?")
 
-# Let user pick a ticket
-ticket_ids = df['ticket_id'].tolist()
-selected_id = st.selectbox("Select Ticket for AI Analysis:", ticket_ids)
+user_question = st.text_input(
+    "Ask a question about your SLA data:",
+    placeholder="e.g. Why is Cloud Infrastructure taking so long?"
+)
 
-if st.button("Get AI Insight"):
-    ticket_row = df[df['ticket_id'] == selected_id].iloc[0]
-    ticket_dict = ticket_row.to_dict()
-    
-    with st.spinner("AI is thinking..."):
-        insight = get_llm_summary(ticket_dict)
-    
-    st.success(insight)
+if st.button("Ask AI 🤖"):
+    if user_question:
+        with st.spinner("AI is thinking..."):
+            prompt = f"""
+            You are a helpful SLA analyst.
+
+            Here is the data:
+            Slowest Category: {ins['by_category'].to_dict()}
+            Slowest Team: {ins['by_team'].to_dict()}
+            Slowest Agent: {ins['by_person'].to_dict()}
+            By Month: {ins['by_month'].to_dict()}
+            By Weekday: {ins['by_weekday'].to_dict()}
+            Breach by Category: {ins['breach_by_category'].to_dict()}
+            Total Tickets: {len(filtered_df)}, Breach Rate: {breach_rate:.1f}%
+
+            Question from user: {user_question}
+
+            Please answer in 2-3 sentences using the numbers above, and give one helpful suggestion.
+            """
+            answer = get_llm_summary(prompt)
+            st.success(answer)
+    else:
+        st.warning("Please type a question first!")
+
+st.divider()
+st.subheader("Raw Data")
+st.dataframe(filtered_df)

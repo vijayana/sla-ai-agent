@@ -80,6 +80,16 @@ streamlit run dashboard.py
 - [ ] Auto-assign tickets via AI
 - [ ] Connect to real ServiceNow / Jira API
 
+## 📝 Lessons Learned
+
+Full details: See `Lessons_Learned.md`
+
+**Key Takeaways:**
+1. Small LLM (Llama 3.2:1b) hallucinated rankings - said SecOps / Eng Tier 2 instead of Cloud Ops.
+2. Strict RULES + ALL CAPS prompt made it worse - AI returned only "5".
+3. Simple prompt + Bigger Model (Qwen 2.5:7b) + temperature 0.2 = FIXED. Correct answer: Cloud Ops 1487.1 mins.
+4. For number tasks, use 7B+ model, low temperature, and always validate against charts.
+
 ## 👨‍💻 Author
 **Vijayan Aravamudhan**
 GitHub: https://github.com/vijayana
