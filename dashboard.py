@@ -1,137 +1,128 @@
+# dashboard.py - SLA Dashboard + Ask Your Data
 import streamlit as st
 import pandas as pd
+import sqlite3
 import plotly.express as px
-from insights import get_insights
-from llm_summary import get_llm_summary
+
+from ask_data import get_schema, is_safe_sql, ask_llm_for_sql, run_query
 
 st.set_page_config(page_title="SLA AI Agent", layout="wide")
-st.title("🔮 SLA AI Agent - Dashboard")
+st.title("📊 SLA AI Agent - Dashboard")
 
-def big_bar(data, title, y_label="Avg Mins"):
-    df_plot = pd.DataFrame({'Label': data.index, 'Value': data.values})
-    fig = px.bar(
-        df_plot, x='Label', y='Value',
-        title=title,
-        labels={'Label': '', 'Value': y_label},
-        text=[f"{v:.2f}" for v in data.values],
-        height=400
-    )
-    fig.update_layout(xaxis_tickangle=-30)
-    st.plotly_chart(fig, use_container_width=True)
+DB = "itsm.db"
 
 @st.cache_data
 def load_data():
-    df = pd.read_excel('sla_service_records_300.xlsx')
-    df['Created At'] = pd.to_datetime(df['Created At'], errors='coerce')
+    conn = sqlite3.connect(DB)
+    df = pd.read_sql_query("SELECT * FROM tickets", conn)
+    conn.close()
+    for col in ["created_at", "first_response_at", "resolved_at"]:
+        if col in df.columns:
+            df[col] = pd.to_datetime(df[col], errors="coerce")
     return df
 
 df = load_data()
 
-st.sidebar.header("Filters")
-all_cats = sorted(df['Category'].unique().tolist())
-all_teams = sorted(df['Assigned Team'].unique().tolist())
-cat_filter = st.sidebar.multiselect("Category", all_cats, default=all_cats, key="cat_filter")
-team_filter = st.sidebar.multiselect("Team", all_teams, default=all_teams, key="team_filter")
-if not cat_filter:
-    cat_filter = all_cats
-if not team_filter:
-    team_filter = all_teams
-filtered_df = df[(df['Category'].isin(cat_filter)) & (df['Assigned Team'].isin(team_filter))]
-st.write(f"Showing {len(filtered_df)} of {len(df)} tickets")
+# ===== TABS =====
+tab1, tab2 = st.tabs(["📊 Dashboard", "💬 Ask Your Data"])
 
-col1, col2, col3, col4 = st.columns(4)
-col1.metric("Total Tickets", len(filtered_df))
-col2.metric("Avg Resolution (Mins)", round(filtered_df['Actual Resolution (Mins)'].mean(), 1))
-breach_rate = (filtered_df['Resolution SLA Status'] == 'Breached').mean() * 100
-col3.metric("Breach Rate %", f"{breach_rate:.1f}%")
-col4.metric("Avg CSAT", round(filtered_df['CSAT Score (1-5)'].mean(), 2))
+# ================= TAB 1 - DASHBOARD =================
+with tab1:
+    st.subheader("SLA Overview")
 
-st.subheader("Tickets by Category")
-big_bar(filtered_df['Category'].value_counts(), "Tickets by Category", "Count")
-st.subheader("Tickets by Status")
-big_bar(filtered_df['Resolution SLA Status'].value_counts(), "Tickets by Status", "Count")
+    total = len(df)
+    breached = len(df[df["resolution_sla_status"].astype(str).str.contains("Breach", case=False, na=False)]) if "resolution_sla_status" in df.columns else 0
+    compliance = round((total - breached) / total * 100, 1) if total > 0 else 0
+    avg_res = round(df["actual_resolution_mins"].mean(), 1) if "actual_resolution_mins" in df.columns else 0
+    avg_csat = round(df["csat_score_1_5"].mean(), 2) if "csat_score_1_5" in df.columns else 0
 
-st.divider()
-st.header("🔮 AI Training Insights - Pattern Analysis")
-ins = get_insights(filtered_df)
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Total Tickets", total)
+    c2.metric("Breached", breached)
+    c3.metric("SLA Compliance %", f"{compliance}%")
+    c4.metric("Avg CSAT", f"{avg_csat} / 5")
 
-c1, c2 = st.columns(2)
-with c1:
-    big_bar(ins['by_category'], "1. Slowest Category")
-    big_bar(ins['by_team'], "2. Slowest Team")
-with c2:
-    big_bar(ins['by_person'], "3. Slowest Agent")
-    big_bar(ins['breach_by_category'], "Highest Breach % by Category", "Breach %")
+    st.divider()
 
-st.subheader("4. When Does It Take Longer?")
-m1, m2 = st.columns(2)
-with m1:
-    big_bar(ins['by_month'], "By Month")
-with m2:
-    big_bar(ins['by_weekday'], "By Weekday")
+    col1, col2, col3 = st.columns(3)
+    with col1:
+        team_filter = st.multiselect("Team", sorted(df["assigned_team"].dropna().unique().tolist()), default=sorted(df["assigned_team"].dropna().unique().tolist()))
+    with col2:
+        prio_filter = st.multiselect("Priority", sorted(df["priority"].dropna().unique().tolist()), default=sorted(df["priority"].dropna().unique().tolist()))
+    with col3:
+        status_filter = st.multiselect("Resolution SLA Status", sorted(df["resolution_sla_status"].dropna().unique().tolist()), default=sorted(df["resolution_sla_status"].dropna().unique().tolist()))
 
-# --- NEW: CSAT ANALYSIS ---
-st.subheader("5. CSAT vs Speed - Does slow = unhappy?")
-csat_by_cat = filtered_df.groupby('Category')['CSAT Score (1-5)'].mean().sort_values()
-big_bar(csat_by_cat, "Lowest CSAT by Category", "CSAT (1-5)")
-csat_by_team = filtered_df.groupby('Assigned Team')['CSAT Score (1-5)'].mean().sort_values()
-big_bar(csat_by_team, "Lowest CSAT by Team", "CSAT (1-5)")
+    filtered = df[
+        (df["assigned_team"].isin(team_filter)) &
+        (df["priority"].isin(prio_filter)) &
+        (df["resolution_sla_status"].isin(status_filter))
+    ]
 
-st.divider()
-st.header("🤖 AI Insight (Ollama LLM)")
-if st.button("Generate AI Insight"):
-    with st.spinner("AI is analyzing..."):
-        insight_text = f"""
-        You are a helpful SLA analyst.
-        Slowest Category: {ins['by_category'].to_dict()}
-        Slowest Team: {ins['by_team'].to_dict()}
-        Slowest Agent: {ins['by_person'].to_dict()}
-        By Month: {ins['by_month'].to_dict()}
-        By Weekday: {ins['by_weekday'].to_dict()}
-        Breach by Category: {ins['breach_by_category'].to_dict()}
-        Lowest CSAT Category: {csat_by_cat.to_dict()}
-        Lowest CSAT Team: {csat_by_team.to_dict()}
-        Total: {len(filtered_df)}, Breach Rate: {breach_rate:.1f}%
-        Please give 3 key findings and 3 recommendations.
-        """
-        summary = get_llm_summary(insight_text)
-        st.success(summary)
+    st.caption(f"Showing {len(filtered)} of {total} tickets")
 
-st.divider()
-st.header("💬 Ask AI - Chat with Your Data")
-st.write("Ask anything like: Why is Cloud Ops slow? Which agent needs help? Why Saturday is worst? Does slow cause low CSAT?")
+    ch1, ch2 = st.columns(2)
+    with ch1:
+        st.subheader("Breaches by Team")
+        breach_by_team = filtered[filtered["resolution_sla_status"].astype(str).str.contains("Breach", case=False, na=False)].groupby("assigned_team").size().reset_index(name="breaches")
+        if not breach_by_team.empty:
+            fig = px.bar(breach_by_team, x="assigned_team", y="breaches", title="Breaches by Team", color="breaches")
+            st.plotly_chart(fig, width='stretch')
+        else:
+            st.info("No breaches in filtered data")
 
-user_question = st.text_input(
-    "Ask a question about your SLA data:",
-    placeholder="e.g. Does slow resolution cause low CSAT?"
-)
+    with ch2:
+        st.subheader("Breaches by Priority")
+        breach_by_prio = filtered[filtered["resolution_sla_status"].astype(str).str.contains("Breach", case=False, na=False)].groupby("priority").size().reset_index(name="breaches")
+        if not breach_by_prio.empty:
+            fig2 = px.pie(breach_by_prio, names="priority", values="breaches", title="Breaches by Priority")
+            st.plotly_chart(fig2, width='stretch')
+        else:
+            st.info("No breaches in filtered data")
 
-if st.button("Ask AI 🤖"):
-    if user_question:
-        with st.spinner("AI is thinking..."):
-            prompt = f"""
-            You are a helpful SLA analyst.
+    ch3, ch4 = st.columns(2)
+    with ch3:
+        st.subheader("Avg Resolution Time by Team (mins)")
+        avg_by_team = filtered.groupby("assigned_team")["actual_resolution_mins"].mean().reset_index()
+        fig3 = px.bar(avg_by_team, x="assigned_team", y="actual_resolution_mins", title="Avg Resolution Time")
+        st.plotly_chart(fig3, width='stretch')
 
-            Here is the data:
-            Slowest Category: {ins['by_category'].to_dict()}
-            Slowest Team: {ins['by_team'].to_dict()}
-            Slowest Agent: {ins['by_person'].to_dict()}
-            By Month: {ins['by_month'].to_dict()}
-            By Weekday: {ins['by_weekday'].to_dict()}
-            Breach by Category: {ins['breach_by_category'].to_dict()}
-            Lowest CSAT Category: {csat_by_cat.to_dict()}
-            Lowest CSAT Team: {csat_by_team.to_dict()}
-            Total Tickets: {len(filtered_df)}, Breach Rate: {breach_rate:.1f}%
+    with ch4:
+        st.subheader("Tickets by Category")
+        cat_counts = filtered.groupby("category").size().reset_index(name="count").sort_values("count", ascending=False)
+        fig4 = px.bar(cat_counts, x="category", y="count", title="Tickets by Category")
+        st.plotly_chart(fig4, width='stretch')
 
-            Question from user: {user_question}
+    st.subheader("Ticket Details")
+    st.dataframe(filtered, width='stretch')
 
-            Please answer in 2-3 sentences using the numbers above, and give one helpful suggestion.
-            """
-            answer = get_llm_summary(prompt)
-            st.success(answer)
-    else:
-        st.warning("Please type a question first!")
+# ================= TAB 2 - ASK YOUR DATA =================
+with tab2:
+    st.subheader("Ask your data in plain English")
+    st.caption("Example: Which team breached most in September? | Show breach % by priority | Top 5 clients with most breaches")
+    st.caption("Table: tickets | Breach column: resolution_sla_status (Met, Breached, At Risk) | Date: created_at (2026-09 to 2026-11) | Team: assigned_team | Client: client_account")
 
-st.divider()
-st.subheader("Raw Data")
-st.dataframe(filtered_df)
+    q = st.text_input("Your question:", placeholder="Which team breached most in September?", key="ask_q")
+
+    if st.button("Ask", key="ask_btn"):
+        if not q:
+            st.warning("Type a question first")
+        else:
+            with st.spinner("Thinking..."):
+                schema = get_schema()
+                sql = ask_llm_for_sql(q, schema)
+
+            st.code(sql, language="sql")
+
+            if sql == "CANNOT_ANSWER" or not is_safe_sql(sql):
+                st.warning("I can't answer that safely with the available columns. Try rephrasing.")
+            else:
+                try:
+                    result_df = run_query(sql)
+                    st.dataframe(result_df, width='stretch')
+                    st.caption(f"{len(result_df)} rows")
+                    if len(result_df.columns) == 2 and len(result_df) > 0 and pd.api.types.is_numeric_dtype(result_df.iloc[:, 1]):
+                        fig = px.bar(result_df, x=result_df.columns[0], y=result_df.columns[1], title=q)
+                        st.plotly_chart(fig, width='stretch')
+                except Exception as e:
+                    st.error(f"SQL failed: {e}")
+                    st.info("Tip: Check if the column name in SQL matches the schema above.")

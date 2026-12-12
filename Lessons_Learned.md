@@ -110,3 +110,12 @@
 3. Checked README: `grep -i "email|alert" README.md` = empty, no false promise
 
 **Lesson:** When you delete a file, always `grep` for anything that still references it. And always `grep "import"` to check if `requirements.txt` is complete.
+
+## LL-10: Ask Your Data - Safe Text-to-SQL
+- What: Added "Ask Your Data" tab - plain English -> SQL -> table + chart
+- Files: prompts.py (NEW), ask_data.py (NEW), dashboard.py (tab 2)
+- Safety: LLM only proposes SQL, validator blocks DROP/DELETE/INSERT, only SELECT, LIMIT 100, SQL always shown to user
+- Bug 1: LLM used = 'breached' lowercase, real value is 'Breached' -> fixed with LOWER() LIKE '%breach%'
+- Bug 2: LLM guessed year 2023, real data is 2026-09 to 2026-11 -> fixed with strftime('%m') + known values in prompt
+- Bug 3: LLM did ORDER BY COUNT(*) but didn't SELECT it -> fixed with "MUST SELECT COUNT(*) AS count" rule
+- Result: "Which team breached most in September?" -> IAM Support: 5 breaches
