@@ -123,8 +123,8 @@
 
 ## LL-11: Breach Explainer
 - Problem: Dashboard showed WHAT breached, not WHY
-- Fix: Added explain_breach() in insights.py + explain_breach_db() in dashboard.py
-- Rules: First response > 30 mins = Late, Resolution > 240 mins = Slow
-- Lesson: Column names differ - Excel uses 'Created At', DB uses 'created_at'. Need separate function for each.
-- Result: New Tab 3 - Breach Explainer with Explanation column + Inspect one ticket
-- - v2 Fix: Hardcoded targets 30 mins / 240 mins were WRONG. P4 target is 480 / 4320 mins. Fixed to use real columns response_sla_target_mins / resolution_sla_target_mins. Tested: INC-20260010 now correctly shows only Slow resolution, not Late first response.
+- Fix: Added explain_breach() in insights.py, dashboard.py imports it - ONE function only
+- v2 Fix: Hardcoded targets 30 mins / 240 mins were WRONG. P4 target is 480 / 4320 mins. Fixed to use real columns response_sla_target_mins / resolution_sla_target_mins. Tested: INC-20260010 now correctly shows only Slow resolution, not Late first response.
+- v3 Fix: Tab 3 missed 34 response-only breaches. Now breach = resolution OR response. Total 53 -> 87. No hardcoded targets - skip if missing. WHY signals computed live: Weekend, High-breach Team/Channel, Pending Vendor. Columns normalized once, so one function works for Excel + DB.
+- Lesson: Column names differ - Excel uses 'Created At', DB uses 'created_at'. Fixed by normalizing columns once on load, not by duplicating functions.
+- Result: New Tab 3 - Breach Explainer with Explanation column + Inspect one ticket, tested 87 breached
