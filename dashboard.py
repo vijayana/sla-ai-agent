@@ -13,7 +13,7 @@ def big_bar(data, title, y_label="Avg Mins"):
         df_plot, x='Label', y='Value',
         title=title,
         labels={'Label': '', 'Value': y_label},
-        text=[f"{v:.0f}" for v in data.values],
+        text=[f"{v:.2f}" for v in data.values],
         height=400
     )
     fig.update_layout(xaxis_tickangle=-30)
@@ -70,6 +70,13 @@ with m1:
 with m2:
     big_bar(ins['by_weekday'], "By Weekday")
 
+# --- NEW: CSAT ANALYSIS ---
+st.subheader("5. CSAT vs Speed - Does slow = unhappy?")
+csat_by_cat = filtered_df.groupby('Category')['CSAT Score (1-5)'].mean().sort_values()
+big_bar(csat_by_cat, "Lowest CSAT by Category", "CSAT (1-5)")
+csat_by_team = filtered_df.groupby('Assigned Team')['CSAT Score (1-5)'].mean().sort_values()
+big_bar(csat_by_team, "Lowest CSAT by Team", "CSAT (1-5)")
+
 st.divider()
 st.header("🤖 AI Insight (Ollama LLM)")
 if st.button("Generate AI Insight"):
@@ -82,6 +89,8 @@ if st.button("Generate AI Insight"):
         By Month: {ins['by_month'].to_dict()}
         By Weekday: {ins['by_weekday'].to_dict()}
         Breach by Category: {ins['breach_by_category'].to_dict()}
+        Lowest CSAT Category: {csat_by_cat.to_dict()}
+        Lowest CSAT Team: {csat_by_team.to_dict()}
         Total: {len(filtered_df)}, Breach Rate: {breach_rate:.1f}%
         Please give 3 key findings and 3 recommendations.
         """
@@ -90,11 +99,11 @@ if st.button("Generate AI Insight"):
 
 st.divider()
 st.header("💬 Ask AI - Chat with Your Data")
-st.write("Ask anything like: Why is Cloud Ops slow? Which agent needs help? Why Saturday is worst?")
+st.write("Ask anything like: Why is Cloud Ops slow? Which agent needs help? Why Saturday is worst? Does slow cause low CSAT?")
 
 user_question = st.text_input(
     "Ask a question about your SLA data:",
-    placeholder="e.g. Why is Cloud Infrastructure taking so long?"
+    placeholder="e.g. Does slow resolution cause low CSAT?"
 )
 
 if st.button("Ask AI 🤖"):
@@ -110,6 +119,8 @@ if st.button("Ask AI 🤖"):
             By Month: {ins['by_month'].to_dict()}
             By Weekday: {ins['by_weekday'].to_dict()}
             Breach by Category: {ins['breach_by_category'].to_dict()}
+            Lowest CSAT Category: {csat_by_cat.to_dict()}
+            Lowest CSAT Team: {csat_by_team.to_dict()}
             Total Tickets: {len(filtered_df)}, Breach Rate: {breach_rate:.1f}%
 
             Question from user: {user_question}
