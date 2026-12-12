@@ -1,0 +1,9 @@
+streamlit==1.68.0
+pandas==3.1.2
+plotly==7.2.0
+openpyxl==3.1.5
+ollama==0.6.5
+python-dotenv==1.2.4
+requests==2.34.2
+numpy==2.5.5
+pillow==13.0.0
