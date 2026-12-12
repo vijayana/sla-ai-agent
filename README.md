@@ -1,138 +1,88 @@
 # SLA AI Agent 🔮
-
 Automated SLA Breach Detection + Prediction Agent
 
-## What it does
-- **V2 Detection:** Finds tickets that HAVE breached SLA (Open / In Progress only)
-- **V3 Prediction (NEW):** Predicts tickets that WILL breach SLA using Risk Score
-- **Automated:** Runs daily at 9 AM via macOS launchd — no manual run needed
-- **Secure:** Uses .env for Gmail credentials, .gitignore protects secrets
-
-## V3 Prediction Logic
-Risk Score = (Now - created_at) / resolution_sla_target_mins * 100
-
-- 🔴 CRITICAL >= 90% — Will breach very soon
-- 🟡 HIGH 70-90% — Will breach in next 24h
-- 🟢 SAFE < 70% — Ignored
-
-## Latest Run Result
-- 🚨 1 Already Breached (P2 - Apex Logistics)
-- 🔮 4 Predicted to Breach (Risk >= 70%)
-- 📧 Email sent with 2 sections: Breached + Predicted
-
-## Tech Stack
-Python, SQLite, Pandas, SQLAlchemy, Gmail SMTP, launchd
-
-## Setup
-1. `pip install -r requirements.txt`
-2. Create `.env` with GMAIL_EMAIL + GMAIL_APP_PASSWORD
-3. `python sla_agent.py`
-
-## Automation
-`com.vijayan.slaagent.plist` in ~/Library/LaunchAgents — runs daily 9 AM
-
-## Author
-Vijayan Aravamudhan
-EOF
-## Troubleshooting
-
-### Issue: `zsh: command not found: streamlit` when running dashboard
-**Cause:** Virtual environment (venv) was not activated in the new Terminal window. Streamlit is installed inside venv, not globally.
-
-**How to check:**
-- If your Terminal prompt does NOT show `(venv)` at the start, venv is OFF.
-- Check with: `which python` — should show `.../sla-ai-agent/venv/bin/python`
-
-**Solution:**
-```bash
-source venv/bin/activate
-# Now you should see (venv) in prompt
-streamlit run dashboard.py
-
-# If still not found, use:
-python -m streamlit run dashboard.py
-
-### Issue: Dashboard charts looked weird - flat bars, Y-axis showed `00`
-**Cause:** `st.bar_chart()` cannot handle long ticket IDs on X-axis + Dark Mode. It renders flat bars and cuts off Y-axis labels.
-
-**Solution (Fixed in dashboard.py):**
-- Replaced `st.bar_chart()` with Altair charts (`alt.Chart`)
-- Added data labels on top of bars using `mark_text(dy=-10)` so values are readable even if axis is cut off
-- Age chart: Blue bars with Age (Days) on top, Tooltip shows Ticket / Client / Risk
-- Breaches by Client chart: Red bars with Count on top
-
-### Issue: Dashboard tables cut off on right side
-**Cause:** Too many columns, table wider than screen.
-
-**Solution:**
-- Removed `SLA Target (mins)` column from Predicted table
-- Removed `response_sla_status` from Breached table (kept `resolution_sla_status`)
-- Added `hide_index=True` to tables to save space
-
-### Best Practice: How to show Age / Days in Corporate Reports
-**Don't show decimals for Days.** `89.8 days` looks like a student project.
-
-Corporate standard:
-- **Whole Days:** `90 days`, `55 days`, `38 days` - for Executive / Manager dashboards
-- **Days + Hours:** `89d 19h` - for ITSM / ServiceNow / Jira
-- **Hours:** `14 hrs` - for tickets < 1 day old
-- **1 decimal (`38.3 days`):** Only for data analysis, never for exec slides
-
-**Fix applied:**
-```python
-df_pred['age_days'] = (df_pred['age_mins'] / 1440).round(0).astype(int)
-# Chart label: format='d' for integer, not '.1f'
-
-
-### Issue: Dashboard charts looked weird - flat bars, Y-axis showed `00`
-**Cause:** `st.bar_chart()` cannot handle long ticket IDs on X-axis + Dark Mode. It renders flat bars and cuts off Y-axis labels.
-
-**Solution (Fixed in dashboard.py):**
-- Replaced `st.bar_chart()` with Altair charts (`alt.Chart`)
-- Added data labels on top of bars using `mark_text(dy=-10)` so values are readable even if axis is cut off
-- Age chart: Blue bars with Age (Days) on top, Tooltip shows Ticket / Client / Risk
-- Breaches by Client chart: Red bars with Count on top
-
-### Issue: Dashboard tables cut off on right side
-**Cause:** Too many columns, table wider than screen.
-
-**Solution:**
-- Removed `SLA Target (mins)` column from Predicted table
-- Removed `response_sla_status` from Breached table (kept `resolution_sla_status`)
-- Added `hide_index=True` to tables to save space
-
-### Best Practice: How to show Age / Days in Corporate Reports
-**Don't show decimals for Days.** `89.8 days` looks like a student project.
-
-Corporate standard:
-- **Whole Days:** `90 days`, `55 days`, `38 days` - for Executive / Manager dashboards
-- **Days + Hours:** `89d 19h` - for ITSM / ServiceNow / Jira
-- **Hours:** `14 hrs` - for tickets < 1 day old
-- **1 decimal (`38.3 days`):** Only for data analysis, never for exec slides
-
-**Fix applied:**
-```python
-df_pred['age_days'] = (df_pred['age_mins'] / 1440).round(0).astype(int)
-# Chart label: format='d' for integer, not '.1f'
-
-## 📊 Dashboard (Streamlit)
+An AI-powered agent that automatically detects SLA breaches, predicts tickets at risk, visualizes them in a dashboard, and uses a FREE local LLM to suggest root-cause + next action.
 
 ![Dashboard](dashboard.png)
 
-### What it shows
-- **Already Breached:** Tickets where Response SLA OR Resolution SLA = Breached and Status = Open / In Progress
-- **Predicted to Breach:** Open tickets with Risk >= 70%
-- **Age (Days):** `(Now - Created_At) / 1440`, rounded to whole days (corporate standard, no decimals)
-- **Risk %:** `(Age_Mins / Resolution_SLA_Target_Mins) * 100`, rounded to integer
-- **Risk Label:** `OVERDUE` if Risk >= 100%, `CRITICAL` if >= 90%, `HIGH` if 70-90%
+## ✨ Features
+- ✅ Breach Detection: Flags tickets where Response SLA OR Resolution SLA = Breached
+- 📊 Breach Prediction: Predicts tickets likely to breach with Risk Score
+- 📈 Interactive Dashboard: Streamlit + Altair charts, filter by Client / Priority / Risk
+- 🤖 AI Insight - NEW! Free local LLM (Ollama + Llama 3.2) gives root-cause + next action. No API key, no cost, works offline.
+- 📧 Email Alerts: Auto email for breached / high-risk tickets
+- 🔄 Automation: GitHub Actions ready
 
+## 🛠️ Tech Stack
+- Language: Python 3.11
+- Data: Pandas, NumPy
+- Dashboard: Streamlit, Altair
+- LLM: Ollama + Llama 3.2 (Local, Free)
+- Automation: GitHub Actions
+
+## 📁 Project Structure
+
+- dashboard.py - Streamlit Dashboard + AI Insight UI
+- llm_summary.py - Free LLM (Ollama) - Root Cause + Next Action
+- sla_agent.py - Core SLA logic
+- send_email.py - Email alerts
+- dashboard.png - Dashboard screenshot
+- requirements.txt - Dependencies
+- README.md - This file
+- 
+## 📊 Dashboard
 ### Charts (Altair)
-- **Age of At-Risk Tickets:** Blue bars, Age (Days) label on top of each bar, Tooltip = Ticket / Client / Risk
-- **Breaches by Client:** Red bars, Count label on top of each bar
-- Why Altair? `st.bar_chart()` renders flat bars + `00` Y-axis with long Ticket IDs in Dark Mode. Altair fixes it.
+- Age of At-Risk Tickets: Blue bars, Age label on top, Tooltip = Ticket / Client / Risk
+- Breaches by Client: Red bars, Count label on top
+- Why Altair? st.bar_chart() renders flat bars + 00 Y-axis in Dark Mode. Altair fixes it.
 
-### How to run
+### Filters
+- Filter by Client, Priority, Risk Label
+- Search by Ticket ID
+
+## 🤖 AI Insight - NEW! (Free Local LLM)
+No OpenAI API key needed. Uses Ollama on your Mac.
+For any ticket, AI explains:
+1. Why it might be stuck
+2. What action to take next
+
+Example:
+> Ticket INC001 for Cisco, P1, 90 days old, 9000% Risk
+> AI: "Likely stuck due to vendor dependency. Action: Escalate to senior engineer + email client today."
+
+Setup (One-time):
 ```bash
+brew install ollama
+ollama pull llama3.2
+```
+Use: Dashboard -> Select ticket -> Click Get AI Insight
+Test: python llm_summary.py
+
+## 📧 Email Alerts
+- Sends email when ticket breaches or Risk >= 70%
+- Includes Ticket ID, Client, Priority, Age, Risk %
+- Configure SMTP in send_email.py
+
+## 🚀 How to Run
+```bash
+git clone https://github.com/vijayana/sla-ai-agent.git
+cd sla-ai-agent
+python -m venv venv
 source venv/bin/activate
+pip install -r requirements.txt
 streamlit run dashboard.py
-eof
+
+```
+
+## 📈 Future Improvements
+- [ ] Add AI Insight to Email Alerts
+- [ ] Chat with your tickets
+- [ ] Auto-assign tickets via AI
+- [ ] Connect to real ServiceNow / Jira API
+
+## 👨‍💻 Author
+**Vijayan Aravamudhan**
+GitHub: https://github.com/vijayana
+
+---
+⭐ If you like this project, give it a star!
