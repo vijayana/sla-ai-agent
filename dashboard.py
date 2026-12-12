@@ -1,8 +1,11 @@
+
 import streamlit as st
 import altair as alt
 import pandas as pd
 from sqlalchemy import create_engine
 from datetime import datetime
+from llm_summary import get_llm_summary
+
 
 st.set_page_config(page_title="SLA AI Agent - Dashboard", layout="wide")
 st.title("📊 SLA AI Agent - Dashboard")
@@ -71,3 +74,19 @@ if len(df_breached)>0:
     chart2 = (bars2 + labels2).properties(height=350)
     st.altair_chart(chart2, use_container_width=True)
 st.caption("SLA AI Agent by Vijayan Aravamudhan | Risk = Age / SLA Target")
+
+st.divider()
+st.subheader("🤖 AI Insight - Ask LLM (Free Ollama)")
+
+# Let user pick a ticket
+ticket_ids = df['ticket_id'].tolist()
+selected_id = st.selectbox("Select Ticket for AI Analysis:", ticket_ids)
+
+if st.button("Get AI Insight"):
+    ticket_row = df[df['ticket_id'] == selected_id].iloc[0]
+    ticket_dict = ticket_row.to_dict()
+    
+    with st.spinner("AI is thinking..."):
+        insight = get_llm_summary(ticket_dict)
+    
+    st.success(insight)
