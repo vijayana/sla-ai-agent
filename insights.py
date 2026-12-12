@@ -4,7 +4,7 @@ def normalize_cols(df):
     df = df.copy()
     df.columns = (
         df.columns.str.lower()
-        .str.replace(r"[ ()]+", "_", regex=True)
+        .str.replace(r"[ ()\-]+", "_", regex=True)
         .str.strip("_")
     )
     return df
@@ -51,7 +51,7 @@ def explain_breach(row, ctx=None):
 
     # WHY signals - computed from data, not hardcoded
     why = []
-    if ctx.get('is_weekend') and ctx.get('weekend_rate') is not None:
+    if ctx.get('is_weekend') and ctx.get('weekend_rate') is not None and ctx['weekend_rate'] > ctx['weekday_rate']:
         why.append(f"Weekend arrival: weekend tickets breach {ctx['weekend_rate']:.0f}% vs {ctx['weekday_rate']:.0f}% weekday")
     if ctx.get('team_rate') is not None and ctx.get('avg_rate') is not None and ctx['team_rate'] > ctx['avg_rate'] + 3:
         why.append(f"High-breach team: {row.get('assigned_team')} breaches {ctx['team_rate']:.0f}% vs {ctx['avg_rate']:.0f}% avg")
@@ -73,7 +73,7 @@ def add_breach_explanations(df):
     res_b = df.get('resolution_sla_status', '').astype(str).str.contains('Breach', case=False, na=False) if 'resolution_sla_status' in df.columns else False
     resp_b = df.get('response_sla_status', '').astype(str).str.contains('Breach', case=False, na=False) if 'response_sla_status' in df.columns else False
     df['is_breached_any'] = res_b | resp_b
-    df['is_weekend'] = df['created_at'].dt.dayofweek >= 5
+    df['is_weekend'] = df['created_at'].dt.day_of_week >= 5
     avg_rate = df['is_breached_any'].mean() * 100
     wk = df.groupby('is_weekend')['is_breached_any'].mean() * 100
     team_rates = df.groupby('assigned_team')['is_breached_any'].mean() * 100 if 'assigned_team' in df.columns else {}

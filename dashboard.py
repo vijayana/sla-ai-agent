@@ -32,14 +32,15 @@ with tab1:
     st.subheader("SLA Overview")
     total = len(df)
     breached = len(df[df["resolution_sla_status"].astype(str).str.contains("Breach", case=False, na=False)]) if "resolution_sla_status" in df.columns else 0
+    resp_breached = len(df[df["response_sla_status"].astype(str).str.contains("Breach", case=False, na=False)]) if "response_sla_status" in df.columns else 0
     compliance = round((total - breached) / total * 100, 1) if total > 0 else 0
-    avg_res = round(df["actual_resolution_mins"].mean(), 1) if "actual_resolution_mins" in df.columns else 0
     avg_csat = round(df["csat_score_1_5"].mean(), 2) if "csat_score_1_5" in df.columns else 0
-    c1, c2, c3, c4 = st.columns(4)
+    c1, c2, c3, c4, c5 = st.columns(5)
     c1.metric("Total Tickets", total)
-    c2.metric("Breached", breached)
-    c3.metric("SLA Compliance %", f"{compliance}%")
-    c4.metric("Avg CSAT", f"{avg_csat} / 5")
+    c2.metric("Resolution Breached", breached)
+    c3.metric("Response Breached", resp_breached)
+    c4.metric("SLA Compliance %", f"{compliance}%")
+    c5.metric("Avg CSAT", f"{avg_csat} / 5")
     st.divider()
     col1, col2, col3 = st.columns(3)
     with col1:
