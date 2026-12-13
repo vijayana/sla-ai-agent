@@ -11,6 +11,7 @@ Ask your SLA data in plain English, see breaches, trends, and AI summaries — a
 - 📊 Interactive Dashboard - SLA compliance, breaches by team / priority / category, avg resolution time, CSAT
 - 💬 Ask Your Data - Ask in plain English, e.g. "Which team breached most in September?"
 - 🧠 Local-LLM Insights - Qwen via Ollama summarizes breaches in plain English
+- 🔍 Breach Explainer - Plain English why each ticket breached + ✨ Generate AI Summary button
 - 🔒 Safe Text-to-SQL - LLM only proposes SQL. Validator blocks DROP / DELETE / INSERT / UPDATE
 - 📈 Plotly Charts - Interactive bar / pie charts
 
@@ -22,9 +23,15 @@ Ask your SLA data in plain English, see breaches, trends, and AI summaries — a
 - Pandas + SQLAlchemy + SQLite (itsm.db) - Data
 - Ollama + Qwen2.5:7b - Local LLM
 - openpyxl - Excel import
-cat >> README.md << 'EOF'
 
 ## Project Structure
+dashboard.py    - Streamlit dashboard (3 tabs)
+ask_data.py     - Safe Text-to-SQL
+llm_summary.py  - Helper to talk to Ollama, for Breach AI Summary
+config.py       - ONE place for Ollama model name + URL
+insights.py     - Breach Explainer logic: WHY signals
+prompts.py      - System prompt for Text-to-SQL
+setup_db.py     - Build itsm.db from Excel
 
 ## Data
 
@@ -36,7 +43,7 @@ cat >> README.md << 'EOF'
 - created_at, first_response_at, resolved_at
 - resolution_sla_status - Met, Breached, At Risk
 - actual_resolution_mins, csat_score_1_5
-cat >> README.md << 'EOF'
+- Note: itsm.db and *.xlsx are in .gitignore. Demo data, not in GitHub. Run setup_db.py to rebuild DB.
 
 ## Setup
 
@@ -49,22 +56,31 @@ pip install -r requirements.txt
 ollama pull qwen2.5:7b
 ollama serve
 python3 setup_db.py
+streamlit run dashboard.py
+## Change the LLM Model
 
-cat >> README.md << 'EOF'
+Edit only one file: config.py
+
+```python
+OLLAMA_MODEL = "qwen2.5:7b"
+```
+
+Both llm_summary.py and ask_data.py read from here.
 
 ## Lessons Learned
 
-See Lessons_Learned.md for LL-01 to LL-10:
+See Lessons_Learned.md for LL-01 to LL-11:
 - LL-01 to LL-06: Dashboard, DB, LLM setup
 - LL-07: Missing requirements.txt
 - LL-08: Dead sla_agent.py cleanup
 - LL-09: Dead scheduler + missing sqlalchemy
 - LL-10: Ask Your Data - Safe Text-to-SQL
+- LL-11: Breach Explainer + Wire llm_summary + Shared config.py
 
 ## Roadmap
 
 1. ✅ Ask Your Data (Text-to-SQL) - DONE
-2. Breach Explainer - Plain English why each ticket breached
+2. ✅ Breach Explainer - DONE
 3. Weekly Executive Brief - One-page narrative + top 3 actions
 4. Auto-triage new tickets
 5. Resolution Suggester (RAG)
@@ -73,5 +89,3 @@ See Lessons_Learned.md for LL-01 to LL-10:
 ## License
 
 For learning / portfolio use.
-EOF
-
