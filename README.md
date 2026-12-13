@@ -12,6 +12,8 @@ Ask your SLA data in plain English, see breaches, trends, and AI summaries — a
 - 💬 Ask Your Data - Ask in plain English, e.g. "Which team breached most in September?"
 - 🧠 Local-LLM Insights - Qwen via Ollama summarizes breaches in plain English
 - 🔍 Breach Explainer - Plain English why each ticket breached + ✨ Generate AI Summary button
+- 📄 Weekly Executive Brief - One-page narrative + Top 3 Actions + Breach Breakdown tables (By Team / Priority / Category)
+- 🤖 Auto-Triage + Resolution Suggester - Paste Title + Description, get Suggested Team + Priority + Resolution + Top 3 Similar Past Tickets
 - 🔒 Safe Text-to-SQL - LLM only proposes SQL. Validator blocks DROP / DELETE / INSERT / UPDATE
 - 📈 Plotly Charts - Interactive bar / pie charts
 
@@ -23,15 +25,17 @@ Ask your SLA data in plain English, see breaches, trends, and AI summaries — a
 - Pandas + SQLAlchemy + SQLite (itsm.db) - Data
 - Ollama + Qwen2.5:7b - Local LLM
 - openpyxl - Excel import
-
 ## Project Structure
-dashboard.py    - Streamlit dashboard (3 tabs)
-ask_data.py     - Safe Text-to-SQL
-llm_summary.py  - Helper to talk to Ollama, for Breach AI Summary
-config.py       - ONE place for Ollama model name + URL
-insights.py     - Breach Explainer logic: WHY signals
-prompts.py      - System prompt for Text-to-SQL
-setup_db.py     - Build itsm.db from Excel
+
+- dashboard.py - Streamlit dashboard (5 tabs)
+- ask_data.py - Safe Text-to-SQL
+- llm_summary.py - Helper to talk to Ollama, for Breach AI Summary
+- config.py - ONE place for Ollama model name + URL
+- insights.py - Breach Explainer logic: WHY signals
+- executive_brief.py - Weekly Brief stats + narrative
+- auto_triage.py - Auto-Triage: Team + Priority + Resolution Suggester
+- prompts.py - System prompt for Text-to-SQL
+- setup_db.py - Build itsm.db from Excel
 
 ## Data
 
@@ -50,21 +54,9 @@ setup_db.py     - Build itsm.db from Excel
 ### Venv Commands (Mac) - By Vijayan Aravamudhan
 
 ```bash
-# Create venv - only once
 python3 -m venv venv
-
-# Activate venv - every time you open terminal
 source venv/bin/activate
-
-# You will see (venv) at start = success
-
-# Deactivate when done
 deactivate
-```
-
-### Full Run
-
-```bash
 git clone https://github.com/vijayana/sla-ai-agent.git
 cd sla-ai-agent
 python3 -m venv venv
@@ -73,5 +65,4 @@ pip install -r requirements.txt
 ollama pull qwen2.5:7b
 ollama serve
 python3 setup_db.py
-streamlit run dashboard.py
-```
+streamlit run dashboard.pyHow to Use Auto-TriageGo to Auto-Triage tabEnter Title, e.g. Payment failedEnter Description, e.g. Customer payment deducted but invoice still unpaidSelect Category, e.g. Billing & AccountClick Triage This TicketYou get: Suggested Team, Suggested Priority + Reason, Suggested Resolution, Top 3 Similar Past Tickets + Avg Resolution TimeExample: Payment failed -> Customer Operations / P1 - Critical (keyword: payment failed)
