@@ -128,3 +128,19 @@
 - v3 Fix: Tab 3 missed 34 response-only breaches. Now breach = resolution OR response. Total 53 -> 87. No hardcoded targets - skip if missing. WHY signals computed live: Weekend, High-breach Team/Channel, Pending Vendor. Columns normalized once, so one function works for Excel + DB.
 - Lesson: Column names differ - Excel uses 'Created At', DB uses 'created_at'. Fixed by normalizing columns once on load, not by duplicating functions.
 - Result: New Tab 3 - Breach Explainer with Explanation column + Inspect one ticket, tested 87 breached
+
+
+## LL-12: Weekly Executive Brief - NEW
+Added 4th tab "Weekly Brief" in dashboard.py.
+New file executive_brief.py: get_weekly_stats(), get_breach_breakdown(), generate_brief_narrative(), get_breached_tickets().
+User picks Last 7 days / Last 30 days / All data -> Click Generate -> KPI cards + LLM narrative + Top 3 Actions + Breach table.
+Note: Last 7 days shows "No tickets" because data is Sep-Nov 2026, not Dec. Use All data for demo.
+Uses same Ollama + Qwen2.5:7b, same config.py. No data leaves machine.
+
+## LL-13: OLLAMA_URL double /api/generate bug
+Symptom: Weekly Brief showed fallback template summary, not real LLM summary.
+Cause: config.py had OLLAMA_URL = "http://localhost:11434/api/generate"
+But code did f"{OLLAMA_URL}/api/generate" -> called /api/generate/api/generate -> failed -> fallback used.
+Fix: Keep OLLAMA_URL as BASE only: "http://localhost:11434"
+Rule: Base URL in config.py, endpoint path in code - never both.
+Lesson: If LLM shows fallback text, check URL first, not model. Also "bind: address already in use" means Ollama already running - that's good, not an error.
