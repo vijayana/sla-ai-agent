@@ -47,6 +47,23 @@ setup_db.py     - Build itsm.db from Excel
 
 ## Setup
 
+### Venv Commands (Mac) - By Vijayan Aravamudhan
+
+```bash
+# Create venv - only once
+python3 -m venv venv
+
+# Activate venv - every time you open terminal
+source venv/bin/activate
+
+# You will see (venv) at start = success
+
+# Deactivate when done
+deactivate
+```
+
+### Full Run
+
 ```bash
 git clone https://github.com/vijayana/sla-ai-agent.git
 cd sla-ai-agent
@@ -57,37 +74,4 @@ ollama pull qwen2.5:7b
 ollama serve
 python3 setup_db.py
 streamlit run dashboard.py
-## Change the LLM Model
-
-Edit only one file: config.py
-
-```python
-OLLAMA_MODEL = "qwen2.5:7b"
 ```
-
-Both llm_summary.py and ask_data.py read from here.
-
-## Lessons Learned
-
-See Lessons_Learned.md for LL-01 to LL-13:
-- LL-01 to LL-06: Dashboard, DB, LLM setup
-- LL-07: Missing requirements.txt
-- LL-08: Dead sla_agent.py cleanup
-- LL-09: Dead scheduler + missing sqlalchemy
-- LL-10: Ask Your Data - Safe Text-to-SQL
-- LL-11: Breach Explainer + Wire llm_summary + Shared config.py
-- LL-12: Weekly Executive Brief
-- LL-13: OLLAMA_URL double endpoint bug
-
-## Roadmap
-
-1. ✅ Ask Your Data (Text-to-SQL) - DONE
-2. ✅ Breach Explainer - DONE
-3. ✅ Weekly Executive Brief - One-page narrative + top 3 actions
-4. Auto-triage new tickets
-5. Resolution Suggester (RAG)
-6. Breach Predictor + LLM reasoning
-
-## License
-
-For learning / portfolio use.
