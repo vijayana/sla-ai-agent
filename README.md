@@ -76,6 +76,8 @@ See Lessons_Learned.md for LL-01 to LL-11:
 - LL-09: Dead scheduler + missing sqlalchemy
 - LL-10: Ask Your Data - Safe Text-to-SQL
 - LL-11: Breach Explainer + Wire llm_summary + Shared config.py
+- LL-12: Weekly Executive Brief
+- LL-13: OLLAMA_URL double endpoint bug
 
 ## Roadmap
 
