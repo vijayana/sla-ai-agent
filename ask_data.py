@@ -4,6 +4,7 @@ import re
 import pandas as pd
 import ollama
 from prompts import TEXT_TO_SQL_SYSTEM
+from config import OLLAMA_MODEL
 
 DB = "itsm.db"
 
@@ -35,7 +36,7 @@ def is_safe_sql(sql: str) -> bool:
 
 def ask_llm_for_sql(question, schema):
     prompt = TEXT_TO_SQL_SYSTEM.format(schema=schema) + f"\nQuestion: {question}\nSQL:"
-    res = ollama.chat(model="qwen2.5:7b", messages=[{"role": "user", "content": prompt}])
+    res = ollama.chat(model=OLLAMA_MODEL, messages=[{"role": "user", "content": prompt}])
     sql = res["message"]["content"].strip()
     # Clean markdown if LLM adds it
     sql = sql.replace("```sql", "").replace("```", "").strip()

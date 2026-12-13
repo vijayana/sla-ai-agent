@@ -1,11 +1,12 @@
 import requests
+from config import OLLAMA_MODEL, OLLAMA_URL
 
 def get_llm_summary(prompt):
     try:
         response = requests.post(
-            "http://localhost:11434/api/generate",
+            OLLAMA_URL,
             json={
-                "model": "qwen2.5:7b",
+                "model": OLLAMA_MODEL,
                 "prompt": prompt,
                 "stream": False,
                 "options": {
