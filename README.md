@@ -69,7 +69,7 @@ Both llm_summary.py and ask_data.py read from here.
 
 ## Lessons Learned
 
-See Lessons_Learned.md for LL-01 to LL-11:
+See Lessons_Learned.md for LL-01 to LL-13:
 - LL-01 to LL-06: Dashboard, DB, LLM setup
 - LL-07: Missing requirements.txt
 - LL-08: Dead sla_agent.py cleanup
@@ -83,7 +83,7 @@ See Lessons_Learned.md for LL-01 to LL-11:
 
 1. ✅ Ask Your Data (Text-to-SQL) - DONE
 2. ✅ Breach Explainer - DONE
-3. Weekly Executive Brief - One-page narrative + top 3 actions
+3. ✅ Weekly Executive Brief - One-page narrative + top 3 actions
 4. Auto-triage new tickets
 5. Resolution Suggester (RAG)
 6. Breach Predictor + LLM reasoning
