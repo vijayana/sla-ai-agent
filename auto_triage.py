@@ -48,7 +48,6 @@ PRIORITY_RULES = [
     ("P3 - Medium", ["slow", "delay", "incorrect", "billing", "invoice"]),
 ]
 
-# FIX: Keys = YOUR 8 REAL categories exactly - no more "Access & Login"
 SUGGESTIONS = {
     "Billing & Account": "Check invoice in billing system, verify payment gateway logs, then refund / re-issue invoice if needed.",
     "Access & Permissions": "Reset password, verify MFA, check account lock status and permissions in IAM.",
@@ -61,23 +60,24 @@ SUGGESTIONS = {
 }
 
 def predict_triage(title, description, category=""):
+    # FIX: Priority uses ONLY title + description, NOT category
+    text_prio = f"{title} {description}".lower()
     text = f"{title} {description} {category}".lower()
 
     priority = "P4 - Low"
     reason_prio = "No urgent keywords found"
     for prio, keywords in PRIORITY_RULES:
         for kw in keywords:
-            if _whole_word(text, kw):
+            if _whole_word(text_prio, kw):
                 priority = prio
                 reason_prio = f"Keyword found: '{kw}'"
                 break
         if priority != "P4 - Low":
             break
 
-    # Team: Category wins first (most reliable), then keywords
+    # Team: Category wins first
     best_team = CATEGORY_TO_TEAM.get(category, "Customer Operations")
 
-    # If category is empty / unknown, use keyword scoring
     if category not in CATEGORY_TO_TEAM:
         best_score = 0
         for team, keywords in TEAM_RULES.items():
@@ -86,11 +86,11 @@ def predict_triage(title, description, category=""):
                 best_score = score
                 best_team = team
 
-    # Keyword overrides for tricky cases
-    if _whole_word(text, "login") or _whole_word(text, "password") or _whole_word(text, "cannot login") or _whole_word(text, "mfa"):
-        best_team = "IAM Support"
-    if _whole_word(text, "data breach") or _whole_word(text, "security breach") or _whole_word(text, "security incident") or _whole_word(text, "phishing") or _whole_word(text, "malware"):
-        best_team = "SecOps Team"
+        # FIX: Login / SecOps overrides ONLY when no category chosen
+        if _whole_word(text, "login") or _whole_word(text, "password") or _whole_word(text, "cannot login") or _whole_word(text, "mfa"):
+            best_team = "IAM Support"
+        if _whole_word(text, "data breach") or _whole_word(text, "security breach") or _whole_word(text, "security incident") or _whole_word(text, "phishing") or _whole_word(text, "malware"):
+            best_team = "SecOps Team"
 
     if best_team not in REAL_TEAMS:
         best_team = "Customer Operations"
@@ -121,7 +121,6 @@ def find_similar(category, team, limit=3):
     return sim.head(limit)
 
 def get_suggestion(category, team):
-    # Exact match first
     if category in SUGGESTIONS:
         return SUGGESTIONS[category]
     for key, val in SUGGESTIONS.items():

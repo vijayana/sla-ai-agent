@@ -1,7 +1,13 @@
-venv/
+# Python
 __pycache__/
-*.log
 *.pyc
-.env
-itsm.db
-*.xlsx
+.venv/
+venv/
+*.db
+*.sqlite
+
+# macOS
+.DS_Store
+
+# Streamlit
+.streamlit/
