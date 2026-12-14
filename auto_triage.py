@@ -19,11 +19,16 @@ PRIORITY_RULES = [
     ("P3 - Medium", ["slow", "delay", "incorrect", "billing", "invoice"]),
 ]
 
+# FIX POINT 3: Keyed on your 8 real categories - no generic fallback
 SUGGESTIONS = {
     "Billing & Account": "Check invoice in billing system, verify payment gateway logs, then refund / re-issue invoice if needed.",
     "Technical Issue": "Reproduce error, check logs, clear cache / reset, escalate to Engineering if reproducible.",
     "Access & Login": "Reset password, verify MFA, check account lock status in IAM.",
     "Performance": "Check server load, DB slow queries, restart service if needed.",
+    "Network & Connectivity": "Check VPN / network status, ping server, check outage board, restart router / switch if needed.",
+    "Hardware": "Check device power / cables, run diagnostics, replace part if faulty, log asset tag.",
+    "Software & Application": "Check app version, reinstall / update app, check logs, escalate to Engineering if bug.",
+    "Security": "Isolate account/device, reset credentials, check audit logs, escalate to Security team immediately.",
 }
 
 def predict_triage(title, description, category=""):
@@ -73,9 +78,14 @@ def find_similar(category, team, limit=3):
     if sim.empty:
         sim = df
 
-    # Prefer resolved / breached examples
-    if "status" in sim.columns:
-        sim = sim.sort_values(by="actual_resolution_mins", ascending=False)
+    # FIX POINT 2: Prefer GOOD examples - fast, SLA Met, not breached
+    if "resolution_sla_status" in sim.columns:
+        met = sim[sim["resolution_sla_status"].astype(str).str.lower() == "met"]
+        if not met.empty:
+            sim = met
+
+    if "actual_resolution_mins" in sim.columns:
+        sim = sim.sort_values(by="actual_resolution_mins", ascending=True)  # fastest first
     return sim.head(limit)
 
 def get_suggestion(category, team):

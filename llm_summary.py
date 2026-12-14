@@ -4,7 +4,7 @@ from config import OLLAMA_MODEL, OLLAMA_URL
 def get_llm_summary(prompt):
     try:
         response = requests.post(
-            OLLAMA_URL,
+            f"{OLLAMA_URL}/api/generate",
             json={
                 "model": OLLAMA_MODEL,
                 "prompt": prompt,

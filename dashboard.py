@@ -28,7 +28,8 @@ def load_data():
 df = load_data()
 
 # ===== TABS =====
-tab1, tab2, tab3, tab4, tab5 = st.tabs(["Dashboard", "Ask Your Data", "Breach Explainer", "Weekly Brief", "Auto-Triage"])
+# FIX 6: Label honestly - Rule-Based
+tab1, tab2, tab3, tab4, tab5 = st.tabs(["Dashboard", "Ask Your Data", "Breach Explainer", "Weekly Brief", "Auto-Triage (Rule-Based)"])
 
 # ================= TAB 1 - DASHBOARD =================
 with tab1:
@@ -196,8 +197,10 @@ with tab4:
 
 # ================= TAB 5 - AUTO-TRIAGE + RESOLUTION SUGGESTER =================
 with tab5:
-    st.header("🤖 Auto-Triage + Resolution Suggester")
-    st.write("Paste a new ticket — AI predicts Team + Priority and suggests how to resolve it from similar past tickets.")
+    # FIX 6: Honest labeling - rule-based, not AI predicts, similarity by category only
+    st.header("🤖 Auto-Triage + Resolution Suggester (Rule-Based)")
+    st.write("Paste a new ticket — Rule-based triage predicts Team + Priority from keywords and suggests how to resolve it from similar past tickets.")
+    st.caption("⚠️ v1 is rule-based (keyword rules + category match), not LLM. Similarity is by category only.")
     title = st.text_input("Ticket Title:", placeholder="e.g. Payment failed for invoice #1234")
     desc = st.text_area("Description:", placeholder="e.g. Customer tried to pay, got error, payment deducted but invoice still unpaid...", height=100)
     cats = sorted(df["category"].dropna().unique().tolist()) if "category" in df.columns else ["Billing & Account", "Technical Issue", "Access & Login"]
@@ -222,3 +225,5 @@ with tab5:
                 st.dataframe(sim[cols], hide_index=True, use_container_width=True)
                 if "actual_resolution_mins" in sim.columns:
                     st.caption(f"Avg resolution for similar tickets: {round(sim['actual_resolution_mins'].mean(), 1)} mins")
+    st.divider()
+    st.caption("🗺️ Roadmap: Real RAG (Resolution Suggester) — retrieve similar tickets by meaning (embeddings) + LLM resolution — still to do, core of capstone.")
