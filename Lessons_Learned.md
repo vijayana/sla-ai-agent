@@ -144,3 +144,15 @@ But code did f"{OLLAMA_URL}/api/generate" -> called /api/generate/api/generate -
 Fix: Keep OLLAMA_URL as BASE only: "http://localhost:11434"
 Rule: Base URL in config.py, endpoint path in code - never both.
 Lesson: If LLM shows fallback text, check URL first, not model. Also "bind: address already in use" means Ollama already running - that's good, not an error.
+
+
+## LL-14: Auto-Triage - Rule-Based Triage + Real Teams
+Added 5th tab "Auto-Triage (Rule-Based)". New file auto_triage.py.
+Bug 1: Rule teams (Technical Support, IT Infrastructure, Customer Success) did not exist in data -> 7 of 8 real teams could never be predicted.
+Fix 1: Data shows each category maps to exactly ONE team (100%). Team now comes from category -> 100% correct on all 300 tickets.
+Bug 2: Substring matching -> "Download" matched "down", "SLA breach report" matched "breach" -> false P1.
+Fix 2: Whole-word regex (\b...\b). Category name no longer used for priority.
+Bug 3: Similar tickets sorted slowest first -> showed breached examples.
+Fix 3: Only SLA-Met tickets, fastest first.
+Also: phishing/malware -> P2, .DS_Store removed, .env + *.log restored to .gitignore.
+Lesson: Check rules against REAL data values before trusting them. Label honestly - rule-based, not AI. Real RAG still to do.
