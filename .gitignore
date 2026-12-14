@@ -6,6 +6,10 @@ venv/
 *.db
 *.sqlite
 
+# Secrets - NEVER commit
+.env
+*.log
+
 # macOS
 .DS_Store
 

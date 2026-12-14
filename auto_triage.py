@@ -44,7 +44,9 @@ TEAM_RULES = {
 
 PRIORITY_RULES = [
     ("P1 - Critical", ["system down", "server down", "outage", "payment failed", "data loss", "data breach", "security breach", "security incident", "cannot login", "cannot log in", "system is down"]),
-    ("P2 - High", ["error", "failed", "not working", "crash", "urgent", "blocked"]),
+
+    ("P2 - High", ["error", "failed", "not working", "crash", "urgent", "blocked", "phishing", "malware", "security incident"]),
+    
     ("P3 - Medium", ["slow", "delay", "incorrect", "billing", "invoice"]),
 ]
 
