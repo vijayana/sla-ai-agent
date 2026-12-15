@@ -164,7 +164,7 @@ Verified: Ran python rag_answer.py "laptop not working" - Top-5 had 3x Field Ser
 Also: Cleaned requirements.txt (removed duplicates, added sentence-transformers + scikit-learn) so fresh clone can run RAG.
 Lesson: In RAG, Generate must use ONLY retrieved context. Fixed answer breaks grounding and trust, even if retrieval is correct.
 
-## RAG - What I Learned (Dec 15)
+### RAG - What I Learned (Dec 15)
 - RAG = Retrieve first, then Generate. Without retrieval, LLM hallucinates.
 - Embedding turns text into numbers. Similar meaning = similar numbers.
 - Cosine similarity finds closest tickets, better than keyword search (it found "network issue" -> "Network & Connectivity" even with different words).
