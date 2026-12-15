@@ -157,6 +157,13 @@ Fix 3: Only SLA-Met tickets, fastest first.
 Also: phishing/malware -> P2, .DS_Store removed, .env + *.log restored to .gitignore.
 Lesson: Check rules against REAL data values before trusting them. Label honestly - rule-based, not AI. Real RAG DONE Dec 15 - rag_build.py + rag_query.py + rag_answer.py working.
 
+## LL-15: RAG recommendation must be computed, not fixed text
+Bug: rag_answer.py first had a fixed recommendation line - same team every time, no matter what Top-5 said.
+Fix: Count teams from actual Top-5 with Counter(top_teams), recommend most common team + count, e.g. Route to Field Services - it handled 3 of top 5 similar tickets.
+Verified: Ran python rag_answer.py "laptop not working" - Top-5 had 3x Field Services, recommendation matched.
+Also: Cleaned requirements.txt (removed duplicates, added sentence-transformers + scikit-learn) so fresh clone can run RAG.
+Lesson: In RAG, Generate must use ONLY retrieved context. Fixed answer breaks grounding and trust, even if retrieval is correct.
+
 ## RAG - What I Learned (Dec 15)
 - RAG = Retrieve first, then Generate. Without retrieval, LLM hallucinates.
 - Embedding turns text into numbers. Similar meaning = similar numbers.
