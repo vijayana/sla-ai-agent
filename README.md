@@ -66,3 +66,22 @@ ollama pull qwen2.5:7b
 ollama serve
 python3 setup_db.py
 streamlit run dashboard.pyHow to Use Auto-TriageGo to Auto-Triage tabEnter Title, e.g. Payment failedEnter Description, e.g. Customer payment deducted but invoice still unpaidSelect Category, e.g. Billing & AccountClick Triage This TicketYou get: Suggested Team, Suggested Priority + Reason, Suggested Resolution, Top 3 Similar Past Tickets + Avg Resolution TimeExample: Payment failed -> Customer Operations / P1 - Critical (keyword: payment failed)
+## RAG - Retrieval Augmented Generation (Local)
+
+**Problem:** LLM hallucinates if it answers ITSM questions from memory alone.
+**Solution:** Ground answers in 300 real past tickets from `itsm.db`.
+
+### Architecture
+Query -> Embedding (all-MiniLM-L6-v2, 384-dim) -> Cosine Similarity -> Top-5 Tickets -> Answer
+
+### Files
+- `rag_build.py` - Builds index: embeds tickets, saves `rag_index.pkl`
+- `rag_query.py` - Retrieval only: `python3 rag_query.py "high priority network issue"`
+- `rag_answer.py` - Full RAG: retrieval + grounded answer
+
+### How to Run
+```bash
+export HF_HUB_OFFLINE=1
+python3 rag_build.py
+python3 rag_query.py "high priority network issue"
+python3 rag_answer.py "How to handle high priority network issue?"

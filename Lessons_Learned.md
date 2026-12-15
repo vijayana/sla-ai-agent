@@ -155,4 +155,14 @@ Fix 2: Whole-word regex (\b...\b). Category name no longer used for priority.
 Bug 3: Similar tickets sorted slowest first -> showed breached examples.
 Fix 3: Only SLA-Met tickets, fastest first.
 Also: phishing/malware -> P2, .DS_Store removed, .env + *.log restored to .gitignore.
-Lesson: Check rules against REAL data values before trusting them. Label honestly - rule-based, not AI. Real RAG still to do.
+Lesson: Check rules against REAL data values before trusting them. Label honestly - rule-based, not AI. Real RAG DONE Dec 15 - rag_build.py + rag_query.py + rag_answer.py working.
+
+## RAG - What I Learned (Dec 15)
+- RAG = Retrieve first, then Generate. Without retrieval, LLM hallucinates.
+- Embedding turns text into numbers. Similar meaning = similar numbers.
+- Cosine similarity finds closest tickets, better than keyword search (it found "network issue" -> "Network & Connectivity" even with different words).
+- Local model (all-MiniLM-L6-v2) is free, private, no data leaves MacBook.
+- Challenge: HF Hub 429 rate limit. Fix: HF_HUB_OFFLINE=1 to use cached model.
+- Challenge: DB had no title/description. Fix: Built text from structured fields (category + client + priority + team).
+- Result: Query "high priority network issue" correctly retrieved 5x Infrastructure Team tickets.
+- Next: Replace template answer with Ollama LLM using retrieved context as prompt.
