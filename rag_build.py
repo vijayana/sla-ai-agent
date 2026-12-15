@@ -7,8 +7,24 @@ cur.execute("SELECT ticket_id, client_account, priority, category, assigned_team
 rows = cur.fetchall()
 print(f"Loaded {len(rows)} tickets")
 
-# Build text from structured fields - this is what we embed
-texts = [f"{r[3]} ticket for {r[1]} priority {r[2]} assigned to {r[4]} team via {r[6]} status {r[7]}" for r in rows]
+# Plain-English meaning of each category, so search matches meaning, not labels
+CATEGORY_HINTS = {
+    "Access & Permissions": "login, password reset, MFA, account locked, access request, permissions",
+    "Application Bug": "app error, crash, bug, feature not working",
+    "Billing & Account": "invoice, payment, charge, refund, billing",
+    "Cloud Infrastructure": "cloud, server, VM, deployment, scaling",
+    "Database & Storage": "database, slow query, storage, disk full, backup",
+    "Hardware & Endpoint": "laptop, desktop, printer, device not working",
+    "Network & Connectivity": "network, VPN, wifi, connectivity, outage",
+    "Security & Compliance": "phishing, malware, security incident, compliance",
+}
+
+# Build text from category meaning + key fields (client name left out - it's noise)
+texts = [
+    f"{r[3]}: {CATEGORY_HINTS.get(r[3], '')}. "
+    f"Priority {r[2]}, handled by {r[4]}, via {r[6]}, status {r[7]}"
+    for r in rows
+]
 
 model = SentenceTransformer('all-MiniLM-L6-v2')
 embeddings = model.encode(texts, show_progress_bar=True)

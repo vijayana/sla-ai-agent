@@ -3,6 +3,8 @@ from sentence_transformers import SentenceTransformer
 from sklearn.metrics.pairwise import cosine_similarity
 from collections import Counter
 import numpy as np
+import re, requests
+from config import OLLAMA_URL, OLLAMA_MODEL
 
 with open('rag_index.pkl', 'rb') as f:
     data = pickle.load(f)
@@ -24,7 +26,35 @@ top_team_count = Counter(top_teams).most_common(1)[0][1]
 
 print(f"\n=== QUERY ===\n{query}")
 print(f"\n=== RETRIEVED CONTEXT (Top 5) ===\n{context}")
-print(f"=== RAG ANSWER ===")
-print(f"Based on {len(top_idx)} similar past tickets:")
-print(context)
-print(f"Recommendation: Route to {top_team} team - it handled {top_team_count} of top 5 similar tickets. Follow high-priority SLA, check CSAT patterns.")
+
+
+
+
+prompt = f"""You are an IT service desk assistant.
+Use ONLY the 5 past tickets below. Do not invent teams, fixes or numbers.
+Cite ticket IDs in brackets, e.g. [INC-20260012].
+If the tickets don't answer the question, say so.
+
+Question: {query}
+
+Past tickets:
+{context}
+Answer in 2-3 short sentences: which team should handle it, and what pattern
+the past tickets show (priority, status, CSAT)."""
+
+try:
+    r = requests.post(f"{OLLAMA_URL}/api/generate",
+        json={"model": OLLAMA_MODEL, "prompt": prompt, "stream": False,
+              "options": {"temperature": 0.2}}, timeout=60)
+    answer = r.json()["response"].strip()
+    source = "LLM (Qwen, grounded on top 5)"
+except Exception:
+    answer = f"Route to {top_team} team - it handled {top_team_count} of top 5 similar tickets."
+    source = "Fallback (Ollama not reachable)"
+
+print(f"=== RAG ANSWER [{source}] ===\n{answer}")
+
+# Grounding check: every cited ticket must be one of the 5 retrieved
+top_ids = {rows[i][0] for i in top_idx}
+bad = [c for c in re.findall(r"INC-\d+", answer) if c not in top_ids]
+print("⚠️ Cited tickets not in top 5:", bad) if bad else print("✅ All citations grounded")
