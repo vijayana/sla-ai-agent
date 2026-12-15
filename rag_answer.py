@@ -58,3 +58,9 @@ print(f"=== RAG ANSWER [{source}] ===\n{answer}")
 top_ids = {rows[i][0] for i in top_idx}
 bad = [c for c in re.findall(r"INC-\d+", answer) if c not in top_ids]
 print("⚠️ Cited tickets not in top 5:", bad) if bad else print("✅ All citations grounded")
+# Extra checks: an answer with no sources, or a team the evidence doesn't support, is flagged
+cited = re.findall(r"INC-\d+", answer)
+if not cited:
+    print("⚠️ No ticket IDs cited - answer can't be traced to sources")
+if top_team.lower() not in answer.lower():
+    print(f"⚠️ Answer's team not backed by retrieval (top 5 says {top_team})")
