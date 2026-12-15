@@ -173,3 +173,13 @@ Lesson: In RAG, Generate must use ONLY retrieved context. Fixed answer breaks gr
 - Challenge: DB had no title/description. Fix: Built text from structured fields (category + client + priority + team).
 - Result: Query "high priority network issue" correctly retrieved 5x Infrastructure Team tickets.
 - Next: Replace template answer with Ollama LLM using retrieved context as prompt.
+
+
+## LL-16: Grounded is not the same as correct
+Bug: Text built from labels only -> "cannot login" retrieved 4x Billing (matched "Customer"/"Account" words).
+Hidden bug: Qwen still said IAM Support from its own knowledge, and citation check passed -> wrong evidence, right answer by luck.
+Fix: Added plain-English CATEGORY_HINTS to embedded text, removed client name (noise). Rebuilt index.
+Checks: Flag answers with no cited tickets, and answers whose team doesn't match the Top-5.
+Eval: rag_eval.py - 8 test queries, one per category -> 8/8 (each 5/5). Before fix: login query 1/5.
+Lesson: Measure retrieval, don't trust the LLM to cover for it. Grounding checks must test claims, not just IDs.
+
