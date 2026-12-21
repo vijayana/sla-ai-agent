@@ -9,4 +9,4 @@ numpy==2.5.5
 pillow==13.0.0
 sqlalchemy==2.0.43
 sentence-transformers==5.1.2
-scikit-learn==1.7.2
+scikit-learn==1.10.0
