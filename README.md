@@ -1,5 +1,7 @@
 # SLA AI Agent
 
+[![CI](https://github.com/vijayana/sla-ai-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/vijayana/sla-ai-agent/actions/workflows/ci.yml)
+
 AI-powered SLA dashboard with local-LLM insights and safe Text-to-SQL.
 
 Ask your SLA data in plain English, see breaches, trends, and AI summaries — all running locally, no data leaves your machine.
@@ -14,17 +16,19 @@ Ask your SLA data in plain English, see breaches, trends, and AI summaries — a
 - 🔍 Breach Explainer - Plain English why each ticket breached + ✨ Generate AI Summary button
 - 📄 Weekly Executive Brief - One-page narrative + Top 3 Actions + Breach Breakdown tables (By Team / Priority / Category)
 - 🤖 Auto-Triage + Resolution Suggester - Paste Title + Description, get Suggested Team + Priority + Resolution + Top 3 Similar Past Tickets
-- 🔒 Safe Text-to-SQL - LLM only proposes SQL. Validator blocks DROP / DELETE / INSERT / UPDATE
+- 🔒 Safe Text-to-SQL - LLM only proposes SQL. Validator blocks writes, plus a read-only DB connection (see Security model)
 - 📈 Plotly Charts - Interactive bar / pie charts
 
 ## Tech Stack
 
-- Python 3.10+
+- Python 3.12+ (numpy and scikit-learn pins need 3.12)
 - Streamlit - Dashboard
 - Plotly - Charts
 - Pandas + SQLAlchemy + SQLite (itsm.db) - Data
 - Ollama + Qwen2.5:7b - Local LLM
+- sentence-transformers (all-MiniLM-L6-v2) - RAG embeddings
 - openpyxl - Excel import
+
 ## Project Structure
 
 - dashboard.py - Streamlit dashboard (5 tabs)
@@ -36,10 +40,12 @@ Ask your SLA data in plain English, see breaches, trends, and AI summaries — a
 - auto_triage.py - Auto-Triage: Team + Priority + Resolution Suggester
 - prompts.py - System prompt for Text-to-SQL
 - setup_db.py - Build itsm.db from Excel
+- rag_common.py, rag_build.py, rag_query.py, rag_answer.py, rag_eval.py - RAG (see below)
+- tests/ - pytest suite (no Ollama or model needed)
 
 ## Data
 
-- Source: sla_service_records_300.xlsx - 300 tickets
+- Source: sla_service_records_300.xlsx - 300 synthetic tickets (demo data, committed)
 - DB: itsm.db, table tickets
 - Date range: 2026-09-01 to 2026-11-29
 - Key columns: ticket_id, client_account, priority, category
@@ -47,41 +53,90 @@ Ask your SLA data in plain English, see breaches, trends, and AI summaries — a
 - created_at, first_response_at, resolved_at
 - resolution_sla_status - Met, Breached, At Risk
 - actual_resolution_mins, csat_score_1_5
-- Note: itsm.db and *.xlsx are in .gitignore. Demo data, not in GitHub. Run setup_db.py to rebuild DB.
+
+`itsm.db` and `rag_index.pkl` are generated files and are not in Git. Rebuild them from the spreadsheet:
+
+```bash
+python3 setup_db.py     # sla_service_records_300.xlsx -> itsm.db
+python3 rag_build.py    # itsm.db -> rag_index.pkl (first run downloads the embedding model)
+```
+
+Both rebuild exactly the same as the versions that used to be committed.
 
 ## Setup
 
 ### Venv Commands (Mac) - By Vijayan Aravamudhan
 
 ```bash
-python3 -m venv venv
-source venv/bin/activate
-deactivate
 git clone https://github.com/vijayana/sla-ai-agent.git
 cd sla-ai-agent
 python3 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
+
 ollama pull qwen2.5:7b
-ollama serve
-python3 setup_db.py
-streamlit run dashboard.pyHow to Use Auto-TriageGo to Auto-Triage tabEnter Title, e.g. Payment failedEnter Description, e.g. Customer payment deducted but invoice still unpaidSelect Category, e.g. Billing & AccountClick Triage This TicketYou get: Suggested Team, Suggested Priority + Reason, Suggested Resolution, Top 3 Similar Past Tickets + Avg Resolution TimeExample: Payment failed -> Customer Operations / P1 - Critical (keyword: payment failed)
+ollama serve            # leave running in its own terminal
+
+python3 setup_db.py     # builds itsm.db
+python3 rag_build.py    # builds rag_index.pkl (only needed for RAG)
+streamlit run dashboard.py
+```
+
+Run `deactivate` to leave the venv.
+
+## How to Use Auto-Triage
+
+1. Go to the Auto-Triage tab
+2. Enter Title, e.g. Payment failed
+3. Enter Description, e.g. Customer payment deducted but invoice still unpaid
+4. Select Category, e.g. Billing & Account
+5. Click Triage This Ticket
+
+You get: Suggested Team, Suggested Priority + Reason, Suggested Resolution, Top 3 Similar Past Tickets + Avg Resolution Time.
+
+Example: Payment failed -> Customer Operations / P1 - Critical (keyword: payment failed)
+
 ## RAG - Retrieval Augmented Generation (Local)
 
 **Problem:** LLM hallucinates if it answers ITSM questions from memory alone.
-**Solution:** Ground answers in 300 real past tickets from `itsm.db`.
+**Solution:** Ground answers in the 300 past tickets in `itsm.db`.
 
 ### Architecture
 Query -> Embedding (all-MiniLM-L6-v2, 384-dim) -> Cosine Similarity -> Top-5 Tickets -> Answer
 
 ### Files
+- `rag_common.py` - Shared logic: ticket text, top-k search, grounding checks
 - `rag_build.py` - Builds index: embeds tickets, saves `rag_index.pkl`
 - `rag_query.py` - Retrieval only: `python3 rag_query.py "high priority network issue"`
 - `rag_answer.py` - Full RAG: retrieval + grounded answer
+- `rag_eval.py` - Retrieval eval: 8 test queries, must score 8/8 (exits non-zero otherwise)
 
 ### How to Run
 ```bash
-export HF_HUB_OFFLINE=1
-python3 rag_build.py
+python3 rag_build.py                     # first run needs internet to download the model
+export HF_HUB_OFFLINE=1                  # after that, run fully offline
 python3 rag_query.py "high priority network issue"
 python3 rag_answer.py "How to handle high priority network issue?"
+python3 rag_eval.py
+```
+
+Only load a `rag_index.pkl` you built yourself: pickle files can run code when loaded.
+
+## Security model (Text-to-SQL)
+
+The LLM only proposes SQL. Two layers stop it from changing anything:
+
+1. `is_safe_sql` - accepts one `SELECT` (or `WITH ... SELECT`). Rejects stacked statements, comments, write/DDL keywords, `ATTACH`, `PRAGMA` and `load_extension`. String values like `'Pending Update'` are ignored when checking keywords.
+2. `run_query` - opens `itsm.db` read-only (`mode=ro`) with a SQLite authorizer that only allows reads. If something gets past layer 1, it fails instead of writing.
+
+## Running Tests
+
+```bash
+pip install -r requirements-dev.txt
+ruff check .
+pytest --cov
+```
+
+Tests use a small synthetic database and mock Ollama, so they don't need `itsm.db`, Ollama or the embedding model.
+
+CI (GitHub Actions) runs ruff + pytest on every push and pull request. A separate RAG eval workflow rebuilds the DB and index from the spreadsheet and requires 8/8 retrieval. It runs when RAG files change, weekly, or on demand. Dependabot opens weekly update PRs for pip packages and GitHub Actions.
