@@ -1,0 +1,16 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra"
+
+[tool.coverage.run]
+source = ["."]
+omit = ["tests/*", "venv/*", ".venv/*", ".github/*"]
+
+[tool.ruff]
+target-version = "py312"
+extend-exclude = ["venv", ".github/modernize"]
+
+[tool.ruff.lint]
+# Pyflakes + pycodestyle errors only: catch real bugs, don't restyle existing code
+select = ["F", "E9"]
