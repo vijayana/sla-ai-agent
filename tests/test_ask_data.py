@@ -109,3 +109,48 @@ def test_run_query_does_not_create_missing_db(monkeypatch, tmp_path):
     with pytest.raises(Exception):
         run_query("SELECT 1")
     assert not missing.exists()
+
+
+# --- Stored values in the prompt --------------------------------------------------------
+
+def test_get_column_values_reads_distinct_values_from_db(patch_db):
+    values = ask_data.get_column_values()
+    assert values["priority"] == ["P1 - Critical", "P2 - High", "P3 - Medium", "P4 - Low"]
+    assert values["resolution_sla_status"] == ["At Risk", "Breached", "Met"]
+    assert values["status"] == ["Closed", "Pending Vendor", "Resolved"]
+    assert "SecOps Team" in values["assigned_team"]
+
+
+def test_get_column_values_skips_missing_and_high_cardinality_columns(patch_db, monkeypatch):
+    assert "nope" not in ask_data.get_column_values(columns=["priority", "nope"])
+    monkeypatch.setattr(ask_data, "MAX_VALUES", 3)
+    values = ask_data.get_column_values()
+    assert "priority" not in values               # 4 values > 3
+    assert values["resolution_sla_status"] == ["At Risk", "Breached", "Met"]
+
+
+def test_schema_lists_exact_values_as_sql_literals(patch_db):
+    import sqlite3
+    with sqlite3.connect(patch_db) as c:
+        c.execute("UPDATE tickets SET assigned_team = 'O''Brien Ops' WHERE ticket_id = 'INC-8'")
+    c.close()
+    schema = get_schema()
+    assert "- priority: 'P1 - Critical', 'P2 - High', 'P3 - Medium', 'P4 - Low'" in schema
+    assert "'O''Brien Ops'" in schema             # quotes escaped the SQL way
+
+
+def test_llm_prompt_contains_stored_priority_values(patch_db, monkeypatch):
+    """Regression: 'How many P1 tickets are breached?' produced priority = 'P1' (0 rows)."""
+    seen = {}
+
+    def fake_chat(model, messages):
+        seen["prompt"] = messages[0]["content"]
+        return {"message": {"content": "SELECT COUNT(*) AS count FROM tickets WHERE priority = 'P1 - Critical' "
+                                       "AND LOWER(resolution_sla_status) LIKE '%breach%'"}}
+
+    monkeypatch.setattr(ask_data.ollama, "chat", fake_chat)
+    sql = ask_data.ask_llm_for_sql("How many P1 tickets are breached?", get_schema())
+    assert "'P1 - Critical'" in seen["prompt"]
+    assert "exact stored values" in seen["prompt"]
+    assert is_safe_sql(sql)
+    assert run_query(sql)["count"].item() == 1    # fixture has one breached P1 (INC-1)

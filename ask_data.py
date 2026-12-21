@@ -9,6 +9,32 @@ from config import OLLAMA_MODEL
 
 DB = "itsm.db"
 
+# Columns whose exact stored values the LLM must see, so 'P1' becomes 'P1 - Critical'
+VALUE_COLUMNS = ["priority", "status", "resolution_sla_status", "assigned_team"]
+MAX_VALUES = 30  # skip a column with more distinct values than this; keeps the prompt small
+
+def get_column_values(table="tickets", columns=VALUE_COLUMNS):
+    """Distinct stored values per column, read from the DB. Missing columns are skipped."""
+    conn = sqlite3.connect(DB)
+    try:
+        existing = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+        values = {}
+        for col in columns:
+            if col not in existing:
+                continue
+            rows = conn.execute(
+                f'SELECT DISTINCT "{col}" FROM "{table}" WHERE "{col}" IS NOT NULL ORDER BY 1 LIMIT ?',
+                (MAX_VALUES + 1,),
+            ).fetchall()
+            if 0 < len(rows) <= MAX_VALUES:
+                values[col] = [str(r[0]) for r in rows]
+        return values
+    finally:
+        conn.close()
+
+def _sql_literal(value):
+    return "'" + value.replace("'", "''") + "'"
+
 def get_schema():
     conn = sqlite3.connect(DB)
     cur = conn.cursor()
@@ -20,6 +46,12 @@ def get_schema():
         cols = [r[1] for r in cur.fetchall()]
         schema += f"Table {t}: {', '.join(cols)}\n"
     conn.close()
+    if "tickets" in tables:
+        values = get_column_values()
+        if values:
+            schema += "\nExact stored values (use these verbatim in WHERE filters):\n"
+            for col, vals in values.items():
+                schema += f"- {col}: {', '.join(_sql_literal(v) for v in vals)}\n"
     return schema
 
 # 'text' with '' as an escaped quote
