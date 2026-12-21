@@ -1,0 +1,22 @@
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      # Big frameworks get their own PRs - they're the ones likely to break things
+      minor-and-patch:
+        update-types: [minor, patch]
+        exclude-patterns: [streamlit, pandas, numpy, sentence-transformers, scikit-learn]
+    labels: [dependencies]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+    labels: [dependencies]
