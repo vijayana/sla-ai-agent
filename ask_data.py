@@ -1,13 +1,41 @@
 # ask_data.py - Safe Text-to-SQL logic
 import sqlite3
+import numbers
 import re
 from pathlib import Path
+import numpy as np
 import pandas as pd
 import ollama
 from prompts import TEXT_TO_SQL_SYSTEM
 from config import OLLAMA_MODEL
 
 DB = "itsm.db"
+
+# Columns whose exact stored values the LLM must see, so 'P1' becomes 'P1 - Critical'
+VALUE_COLUMNS = ["priority", "status", "resolution_sla_status", "assigned_team"]
+MAX_VALUES = 30  # skip a column with more distinct values than this; keeps the prompt small
+
+def get_column_values(table="tickets", columns=VALUE_COLUMNS):
+    """Distinct stored values per column, read from the DB. Missing columns are skipped."""
+    conn = sqlite3.connect(DB)
+    try:
+        existing = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+        values = {}
+        for col in columns:
+            if col not in existing:
+                continue
+            rows = conn.execute(
+                f'SELECT DISTINCT "{col}" FROM "{table}" WHERE "{col}" IS NOT NULL ORDER BY 1 LIMIT ?',
+                (MAX_VALUES + 1,),
+            ).fetchall()
+            if 0 < len(rows) <= MAX_VALUES:
+                values[col] = [str(r[0]) for r in rows]
+        return values
+    finally:
+        conn.close()
+
+def _sql_literal(value):
+    return "'" + value.replace("'", "''") + "'"
 
 def get_schema():
     conn = sqlite3.connect(DB)
@@ -20,7 +48,46 @@ def get_schema():
         cols = [r[1] for r in cur.fetchall()]
         schema += f"Table {t}: {', '.join(cols)}\n"
     conn.close()
+    if "tickets" in tables:
+        values = get_column_values()
+        if values:
+            schema += "\nExact stored values (use these verbatim in WHERE filters):\n"
+            for col, vals in values.items():
+                schema += f"- {col}: {', '.join(_sql_literal(v) for v in vals)}\n"
     return schema
+
+def _is_number(value):
+    # numbers.Real also covers numpy ints/floats, which is what pandas returns
+    return isinstance(value, numbers.Real) and not isinstance(value, (bool, np.bool_)) and not pd.isna(value)
+
+def _format_value(value):
+    if value is None or (isinstance(value, float) and pd.isna(value)):
+        return "No value"
+    if _is_number(value):
+        if float(value).is_integer():
+            return f"{int(value):,}"
+        return f"{value:,.2f}"
+    return str(value)
+
+def single_value(df):
+    """(label, display text) for a big-number display, else None.
+
+    - one cell: label is the column name, e.g. ("count", "3")
+    - one row of one text + one number: label is the text, e.g. ("Cloud Ops", "8")
+    """
+    if df.shape == (1, 1):
+        return str(df.columns[0]), _format_value(df.iat[0, 0])
+    if df.shape == (1, 2):
+        a, b = df.iat[0, 0], df.iat[0, 1]
+        if isinstance(a, str) and (_is_number(b) or pd.isna(b)):
+            return a, _format_value(b)
+        if isinstance(b, str) and (_is_number(a) or pd.isna(a)):
+            return b, _format_value(a)
+    return None
+
+def should_chart(df):
+    """Bar chart only for 2+ rows of (label, number) - one bar tells you nothing."""
+    return len(df.columns) == 2 and len(df) >= 2 and pd.api.types.is_numeric_dtype(df.iloc[:, 1])
 
 # 'text' with '' as an escaped quote
 _STRING_LITERAL = re.compile(r"'(?:[^']|'')*'")

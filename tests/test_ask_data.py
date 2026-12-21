@@ -1,3 +1,4 @@
+import pandas as pd
 import pytest
 
 import ask_data
@@ -109,3 +110,112 @@ def test_run_query_does_not_create_missing_db(monkeypatch, tmp_path):
     with pytest.raises(Exception):
         run_query("SELECT 1")
     assert not missing.exists()
+
+
+# --- Stored values in the prompt --------------------------------------------------------
+
+def test_get_column_values_reads_distinct_values_from_db(patch_db):
+    values = ask_data.get_column_values()
+    assert values["priority"] == ["P1 - Critical", "P2 - High", "P3 - Medium", "P4 - Low"]
+    assert values["resolution_sla_status"] == ["At Risk", "Breached", "Met"]
+    assert values["status"] == ["Closed", "Pending Vendor", "Resolved"]
+    assert "SecOps Team" in values["assigned_team"]
+
+
+def test_get_column_values_skips_missing_and_high_cardinality_columns(patch_db, monkeypatch):
+    assert "nope" not in ask_data.get_column_values(columns=["priority", "nope"])
+    monkeypatch.setattr(ask_data, "MAX_VALUES", 3)
+    values = ask_data.get_column_values()
+    assert "priority" not in values               # 4 values > 3
+    assert values["resolution_sla_status"] == ["At Risk", "Breached", "Met"]
+
+
+def test_schema_lists_exact_values_as_sql_literals(patch_db):
+    import sqlite3
+    with sqlite3.connect(patch_db) as c:
+        c.execute("UPDATE tickets SET assigned_team = 'O''Brien Ops' WHERE ticket_id = 'INC-8'")
+    c.close()
+    schema = get_schema()
+    assert "- priority: 'P1 - Critical', 'P2 - High', 'P3 - Medium', 'P4 - Low'" in schema
+    assert "'O''Brien Ops'" in schema             # quotes escaped the SQL way
+
+
+def test_llm_prompt_contains_stored_priority_values(patch_db, monkeypatch):
+    """Regression: 'How many P1 tickets are breached?' produced priority = 'P1' (0 rows)."""
+    seen = {}
+
+    def fake_chat(model, messages):
+        seen["prompt"] = messages[0]["content"]
+        return {"message": {"content": "SELECT COUNT(*) AS count FROM tickets WHERE priority = 'P1 - Critical' "
+                                       "AND LOWER(resolution_sla_status) LIKE '%breach%'"}}
+
+    monkeypatch.setattr(ask_data.ollama, "chat", fake_chat)
+    sql = ask_data.ask_llm_for_sql("How many P1 tickets are breached?", get_schema())
+    assert "'P1 - Critical'" in seen["prompt"]
+    assert "exact stored values" in seen["prompt"]
+    assert is_safe_sql(sql)
+    assert run_query(sql)["count"].item() == 1    # fixture has one breached P1 (INC-1)
+
+
+# --- Single-number results --------------------------------------------------------------
+
+@pytest.mark.parametrize("df,expected", [
+    (pd.DataFrame({"count": [3]}), ("count", "3")),
+    (pd.DataFrame({"count": [1200]}), ("count", "1,200")),
+    (pd.DataFrame({"pct": [76.24]}), ("pct", "76.24")),
+    (pd.DataFrame({"avg": [5.0]}), ("avg", "5")),
+    (pd.DataFrame({"avg": [None]}, dtype=float), ("avg", "No value")),
+    (pd.DataFrame({"team": ["SecOps Team"]}), ("team", "SecOps Team")),
+    (pd.DataFrame({"ok": [True]}), ("ok", "True")),
+])
+def test_single_value(df, expected):
+    assert ask_data.single_value(df) == expected
+
+
+@pytest.mark.parametrize("df,expected", [
+    (pd.DataFrame({"assigned_team": ["Cloud Ops"], "count": [8]}), ("Cloud Ops", "8")),
+    (pd.DataFrame({"count": [8], "assigned_team": ["Cloud Ops"]}), ("Cloud Ops", "8")),   # either order
+    (pd.DataFrame({"priority": ["P1 - Critical"], "avg_mins": [177.24]}), ("P1 - Critical", "177.24")),
+    (pd.DataFrame({"team": ["Cloud Ops"], "avg": [None]}, dtype=object), ("Cloud Ops", "No value")),
+])
+def test_single_value_one_row_label_and_number(df, expected):
+    assert ask_data.single_value(df) == expected
+
+
+@pytest.mark.parametrize("df", [
+    pd.DataFrame({"count": [1, 2]}),                              # 2 rows
+    pd.DataFrame({"team": ["A", "B"], "count": [1, 2]}),          # 2 rows
+    pd.DataFrame({"count": []}),                                  # no rows
+    pd.DataFrame({"a": ["x"], "b": ["y"]}),                       # two text columns
+    pd.DataFrame({"a": [1], "b": [2]}),                           # two numbers
+    pd.DataFrame({"team": ["A"], "ok": [True]}),                  # bool isn't a number
+    pd.DataFrame({"t": ["A"], "n": [1], "m": [2]}),               # three columns
+])
+def test_single_value_none_for_other_shapes(df):
+    assert ask_data.single_value(df) is None
+
+
+@pytest.mark.parametrize("df,expected", [
+    (pd.DataFrame({"team": ["A", "B"], "count": [1, 2]}), True),
+    (pd.DataFrame({"team": ["A"], "count": [1]}), False),         # one bar: no chart
+    (pd.DataFrame({"team": [], "count": []}, dtype=int), False),
+    (pd.DataFrame({"team": ["A", "B"], "label": ["x", "y"]}), False),
+    (pd.DataFrame({"t": ["A", "B"], "n": [1, 2], "m": [3, 4]}), False),
+])
+def test_should_chart_only_for_two_or_more_rows(df, expected):
+    assert ask_data.should_chart(df) is expected
+
+
+def test_label_and_number_from_real_group_query(patch_db):
+    # What the LLM generates for "How many breached tickets does <team> have?"
+    df = run_query("SELECT assigned_team, COUNT(*) AS count FROM tickets "
+                   "WHERE assigned_team = 'Infrastructure Team' AND resolution_sla_status = 'Breached' "
+                   "GROUP BY assigned_team")
+    assert ask_data.single_value(df) == ("Infrastructure Team", "1")
+    assert not ask_data.should_chart(df)
+
+
+def test_single_value_on_real_count_query(patch_db):
+    # pandas returns numpy ints here, not Python ints
+    df = run_query("SELECT COUNT(*) AS count FROM tickets")
+    assert ask_data.single_value(df) == ("count", "8")
