@@ -20,8 +20,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 3.12 is the floor set by numpy/scikit-learn pins; 3.15 is the current release
-        python-version: ["3.12", "3.15"]
+        # 3.12 is the floor set by the numpy/scikit-learn pins. scikit-learn==1.7.2 has no
+        # wheels for 3.14+, so newer Pythons need a newer pin (Dependabot will propose one).
+        python-version: ["3.12", "3.13"]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
