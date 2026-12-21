@@ -1,36 +1,21 @@
-import pickle, sys
-from sentence_transformers import SentenceTransformer
-from sklearn.metrics.pairwise import cosine_similarity
-from collections import Counter
-import numpy as np
-import re, requests
-from config import OLLAMA_URL, OLLAMA_MODEL
+import sys
 
-with open('rag_index.pkl', 'rb') as f:
-    data = pickle.load(f)
-rows, embeddings = data['rows'], data['embeddings']
-model = SentenceTransformer('all-MiniLM-L6-v2')
-query = sys.argv[1] if len(sys.argv) > 1 else "How to handle high priority network issue?"
-q_emb = model.encode([query])
-sims = cosine_similarity(q_emb, embeddings)[0]
-top_idx = np.argsort(sims)[-5:][::-1]
-context = ""
-top_teams = []
-for i in top_idx:
-    r = rows[i]
-    top_teams.append(r[4])
-    context += f"- Ticket {r[0]}: {r[3]} for {r[1]}, Priority {r[2]}, Team {r[4]}, Channel {r[6]}, Status {r[7]}, CSAT {r[8]}\n"
+import requests
 
-top_team = Counter(top_teams).most_common(1)[0][0]
-top_team_count = Counter(top_teams).most_common(1)[0][1]
-
-print(f"\n=== QUERY ===\n{query}")
-print(f"\n=== RETRIEVED CONTEXT (Top 5) ===\n{context}")
+from config import OLLAMA_MODEL, OLLAMA_URL
+from rag_common import MODEL_NAME, grounding_warnings, load_index, majority, top_k
 
 
+def build_context(rows, top_idx):
+    return "".join(
+        f"- Ticket {rows[i][0]}: {rows[i][3]} for {rows[i][1]}, Priority {rows[i][2]}, Team {rows[i][4]}, "
+        f"Channel {rows[i][6]}, Status {rows[i][7]}, CSAT {rows[i][8]}\n"
+        for i in top_idx
+    )
 
 
-prompt = f"""You are an IT service desk assistant.
+def build_prompt(query, context):
+    return f"""You are an IT service desk assistant.
 Use ONLY the 5 past tickets below. Do not invent teams, fixes or numbers.
 Cite ticket IDs in brackets, e.g. [INC-20260012].
 If the tickets don't answer the question, say so.
@@ -42,25 +27,38 @@ Past tickets:
 Answer in 2-3 short sentences: which team should handle it, and what pattern
 the past tickets show (priority, status, CSAT)."""
 
-try:
-    r = requests.post(f"{OLLAMA_URL}/api/generate",
-        json={"model": OLLAMA_MODEL, "prompt": prompt, "stream": False,
-              "options": {"temperature": 0.2}}, timeout=60)
-    answer = r.json()["response"].strip()
-    source = "LLM (Qwen, grounded on top 5)"
-except Exception:
-    answer = f"Route to {top_team} team - it handled {top_team_count} of top 5 similar tickets."
-    source = "Fallback (Ollama not reachable)"
 
-print(f"=== RAG ANSWER [{source}] ===\n{answer}")
+def main(query):
+    from sentence_transformers import SentenceTransformer
 
-# Grounding check: every cited ticket must be one of the 5 retrieved
-top_ids = {rows[i][0] for i in top_idx}
-bad = [c for c in re.findall(r"INC-\d+", answer) if c not in top_ids]
-print("⚠️ Cited tickets not in top 5:", bad) if bad else print("✅ All citations grounded")
-# Extra checks: an answer with no sources, or a team the evidence doesn't support, is flagged
-cited = re.findall(r"INC-\d+", answer)
-if not cited:
-    print("⚠️ No ticket IDs cited - answer can't be traced to sources")
-if top_team.lower() not in answer.lower():
-    print(f"⚠️ Answer's team not backed by retrieval (top 5 says {top_team})")
+    rows, embeddings = load_index()
+    model = SentenceTransformer(MODEL_NAME)
+    top_idx, _ = top_k(model.encode([query]), embeddings)
+    context = build_context(rows, top_idx)
+    top_team, top_team_count = majority([rows[i][4] for i in top_idx])
+
+    print(f"\n=== QUERY ===\n{query}")
+    print(f"\n=== RETRIEVED CONTEXT (Top 5) ===\n{context}")
+
+    try:
+        r = requests.post(f"{OLLAMA_URL}/api/generate",
+            json={"model": OLLAMA_MODEL, "prompt": build_prompt(query, context), "stream": False,
+                  "options": {"temperature": 0.2}}, timeout=60)
+        answer = r.json()["response"].strip()
+        source = "LLM (Qwen, grounded on top 5)"
+    except Exception:
+        answer = f"Route to {top_team} team - it handled {top_team_count} of top 5 similar tickets."
+        source = "Fallback (Ollama not reachable)"
+
+    print(f"=== RAG ANSWER [{source}] ===\n{answer}")
+
+    # Grounding check: every cited ticket must be one of the 5 retrieved; flag no sources or unsupported team
+    warnings = grounding_warnings(answer, {rows[i][0] for i in top_idx}, top_team)
+    if not any("not in top 5" in w for w in warnings):
+        print("✅ All citations grounded")
+    for w in warnings:
+        print(w)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1] if len(sys.argv) > 1 else "How to handle high priority network issue?")

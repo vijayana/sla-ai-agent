@@ -6,7 +6,6 @@ import pandas as pd
 from datetime import datetime, timedelta
 from config import OLLAMA_MODEL, OLLAMA_URL
 import requests
-import json
 
 DB_PATH = "itsm.db"
 
@@ -118,7 +117,7 @@ TOP 3 ACTIONS:
             return summary, actions[:3]
         else:
             return text, ["Review breached tickets with team leads", "Coach lowest compliance team on triage", "Check P1 tickets daily"]
-    except Exception as e:
+    except Exception:
         fallback_summary = f"This week we handled {stats['total']} tickets with {stats['compliance']}% compliance. {stats['breached']} tickets breached SLA. Average resolution was {stats['avg_resolution']} mins with CSAT {stats['avg_csat']}/5."
         fallback_actions = ["Review breached tickets with team leads", "Coach lowest compliance team on triage", "Check P1 tickets daily"]
         return fallback_summary, fallback_actions
