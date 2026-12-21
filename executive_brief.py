@@ -3,28 +3,37 @@
 
 import sqlite3
 import pandas as pd
-from datetime import datetime, timedelta
+from datetime import date, timedelta
 from config import OLLAMA_MODEL, OLLAMA_URL
 import requests
 
 DB_PATH = "itsm.db"
 
 def get_weekly_stats(days=7):
-    """Get KPI numbers for last N days, or all data if days=None"""
+    """Get KPI numbers for the last N calendar days of data, or all data if days=None.
+
+    The window ends on the newest ticket's date, not today, so a dataset that
+    stopped some time ago still shows its final week.
+    """
     conn = sqlite3.connect(DB_PATH)
 
     if days is None:
         df = pd.read_sql("SELECT * FROM tickets", conn)
         label = "All data"
     else:
-        end_date = datetime.now()
-        start_date = end_date - timedelta(days=days)
-        query = """
-        SELECT * FROM tickets
-        WHERE date(created_at) >= date(?)
-        """
-        df = pd.read_sql(query, conn, params=[start_date.strftime("%Y-%m-%d")])
-        label = f"Last {days} days ({start_date.strftime('%Y-%m-%d')} to {end_date.strftime('%Y-%m-%d')})"
+        newest = conn.execute("SELECT MAX(date(created_at)) FROM tickets").fetchone()[0]
+        if newest is None:
+            df = pd.read_sql("SELECT * FROM tickets WHERE 0", conn)
+            label = f"Last {days} days of data (no tickets)"
+        else:
+            end_date = date.fromisoformat(newest)
+            start_date = end_date - timedelta(days=days - 1)
+            query = """
+            SELECT * FROM tickets
+            WHERE date(created_at) BETWEEN date(?) AND date(?)
+            """
+            df = pd.read_sql(query, conn, params=[start_date.isoformat(), end_date.isoformat()])
+            label = f"Last {days} days of data ({start_date.isoformat()} to {end_date.isoformat()})"
 
     conn.close()
 
