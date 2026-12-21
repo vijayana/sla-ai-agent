@@ -10,12 +10,6 @@ from executive_brief import (
 )
 
 
-class FixedNow(datetime):
-    @classmethod
-    def now(cls, tz=None):
-        return cls(2026, 11, 30, 12, 0, 0)
-
-
 def test_weekly_stats_all_data(patch_db):
     stats, label, df = get_weekly_stats(days=None)
     assert label == "All data"
@@ -24,21 +18,39 @@ def test_weekly_stats_all_data(patch_db):
     assert stats["compliance"] == 75.0
 
 
-def test_weekly_stats_last_7_days(patch_db, monkeypatch):
-    monkeypatch.setattr(executive_brief, "datetime", FixedNow)
-    stats, label, _ = get_weekly_stats(days=7)
-    assert stats["total"] == 5  # INC-1..5, created 23-29 Nov
-    assert label == "Last 7 days (2026-11-23 to 2026-11-30)"
+def test_weekly_stats_counts_back_from_newest_ticket(patch_db):
+    # Newest fixture ticket is 2026-11-29; 7 calendar days back is 2026-11-23
+    stats, label, df = get_weekly_stats(days=7)
+    assert sorted(df["ticket_id"]) == ["INC-1", "INC-2", "INC-3", "INC-4", "INC-5"]
+    assert stats["total"] == 5
+    assert label == "Last 7 days of data (2026-11-23 to 2026-11-29)"
 
 
-def test_weekly_stats_empty_window(patch_db, monkeypatch):
+def test_weekly_stats_ignores_todays_date(patch_db, monkeypatch):
+    # Old demo data must still give a full week, whatever today is
     class Later(datetime):
         @classmethod
         def now(cls, tz=None):
             return cls(2027, 6, 1)
-    monkeypatch.setattr(executive_brief, "datetime", Later)
-    stats, _, df = get_weekly_stats(days=7)
+    monkeypatch.setattr(executive_brief, "datetime", Later, raising=False)
+    stats, _, _ = get_weekly_stats(days=7)
+    assert stats["total"] == 5
+
+
+def test_weekly_stats_window_size(patch_db):
+    stats, label, _ = get_weekly_stats(days=1)
+    assert stats["total"] == 1  # only INC-5 on 2026-11-29
+    assert label == "Last 1 days of data (2026-11-29 to 2026-11-29)"
+
+
+def test_weekly_stats_empty_table(patch_db):
+    import sqlite3
+    with sqlite3.connect(patch_db) as c:
+        c.execute("DELETE FROM tickets")
+    c.close()
+    stats, label, df = get_weekly_stats(days=7)
     assert stats is None and df.empty
+    assert label == "Last 7 days of data (no tickets)"
 
 
 def test_breach_breakdown_and_table(tickets_df):

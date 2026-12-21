@@ -21,7 +21,7 @@ Ask your SLA data in plain English, see breaches, trends, and AI summaries — a
 
 ## Tech Stack
 
-- Python 3.12 or 3.13 with the pinned requirements (numpy/scikit-learn need 3.12+; scikit-learn 1.7.2 has no wheels for 3.14+)
+- Python 3.12+ (numpy and scikit-learn pins need 3.12; CI tests 3.12, 3.13 and 3.15)
 - Streamlit - Dashboard
 - Plotly - Charts
 - Pandas + SQLAlchemy + SQLite (itsm.db) - Data
