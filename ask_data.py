@@ -1,6 +1,7 @@
 # ask_data.py - Safe Text-to-SQL logic
 import sqlite3
 import re
+from pathlib import Path
 import pandas as pd
 import ollama
 from prompts import TEXT_TO_SQL_SYSTEM
@@ -21,16 +22,28 @@ def get_schema():
     conn.close()
     return schema
 
+# 'text' with '' as an escaped quote
+_STRING_LITERAL = re.compile(r"'(?:[^']|'')*'")
+_BANNED = [
+    "insert", "update", "delete", "drop", "alter", "create", "truncate", "replace",
+    "attach", "detach", "pragma", "vacuum", "reindex", "load_extension",
+]
+
 def is_safe_sql(sql: str) -> bool:
+    """First layer: one read-only SELECT (or WITH ... SELECT). run_query is the second layer."""
     sql_clean = sql.strip().lower()
-    if not sql_clean.startswith("select"):
+    if not (sql_clean.startswith("select") or sql_clean.startswith("with")):
+        return False
+    # Check the SQL with string values blanked out, so 'Pending Update' or 'a;b' don't count
+    code = _STRING_LITERAL.sub("''", sql_clean)
+    # Comments can hide intent; the LLM is told to return bare SQL
+    if "--" in code or "/*" in code:
         return False
     # No second statement
-    if ";" in sql_clean.rstrip(";"):
+    if ";" in code.rstrip().rstrip(";"):
         return False
-    banned = ["insert", "update", "delete", "drop", "alter", "create", "truncate", "replace"]
-    for word in banned:
-        if re.search(rf"\b{word}\b", sql_clean):
+    for word in _BANNED:
+        if re.search(rf"\b{word}\b", code):
             return False
     return True
 
@@ -42,8 +55,22 @@ def ask_llm_for_sql(question, schema):
     sql = sql.replace("```sql", "").replace("```", "").strip()
     return sql
 
+_ALLOWED_ACTIONS = {sqlite3.SQLITE_SELECT, sqlite3.SQLITE_READ, getattr(sqlite3, "SQLITE_RECURSIVE", 33)}
+
+def _read_only_authorizer(action, arg1, arg2, db_name, trigger):
+    if action in _ALLOWED_ACTIONS:
+        return sqlite3.SQLITE_OK
+    if action == sqlite3.SQLITE_FUNCTION and (arg2 or "").lower() != "load_extension":
+        return sqlite3.SQLITE_OK
+    return sqlite3.SQLITE_DENY
+
 def run_query(sql):
-    conn = sqlite3.connect(DB)
-    df = pd.read_sql_query(sql, conn)
-    conn.close()
-    return df
+    """Second layer: read-only connection + authorizer, so nothing that slips past
+    is_safe_sql can write, ATTACH files or load extensions."""
+    uri = Path(DB).resolve().as_uri() + "?mode=ro"
+    conn = sqlite3.connect(uri, uri=True)
+    try:
+        conn.set_authorizer(_read_only_authorizer)
+        return pd.read_sql_query(sql, conn)
+    finally:
+        conn.close()
