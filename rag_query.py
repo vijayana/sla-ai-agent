@@ -1,17 +1,19 @@
-import pickle, sys
-from sentence_transformers import SentenceTransformer
-from sklearn.metrics.pairwise import cosine_similarity
-import numpy as np
+import sys
 
-with open('rag_index.pkl', 'rb') as f:
-    data = pickle.load(f)
-rows, embeddings = data['rows'], data['embeddings']
-model = SentenceTransformer('all-MiniLM-L6-v2')
-query = sys.argv[1] if len(sys.argv) > 1 else "high priority network issue"
-q_emb = model.encode([query])
-sims = cosine_similarity(q_emb, embeddings)[0]
-top_idx = np.argsort(sims)[-5:][::-1]
-print(f"\nQuery: {query}\nTop 5 similar tickets:")
-for i in top_idx:
-    r = rows[i]
-    print(f"  Score {sims[i]:.3f} | {r[0]} | {r[3]} | {r[1]} | {r[2]} | {r[4]} | {r[7]} | CSAT {r[8]}")
+from rag_common import MODEL_NAME, load_index, top_k
+
+
+def main(query):
+    from sentence_transformers import SentenceTransformer
+
+    rows, embeddings = load_index()
+    model = SentenceTransformer(MODEL_NAME)
+    top_idx, sims = top_k(model.encode([query]), embeddings)
+    print(f"\nQuery: {query}\nTop 5 similar tickets:")
+    for i in top_idx:
+        r = rows[i]
+        print(f"  Score {sims[i]:.3f} | {r[0]} | {r[3]} | {r[1]} | {r[2]} | {r[4]} | {r[7]} | CSAT {r[8]}")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1] if len(sys.argv) > 1 else "high priority network issue")
