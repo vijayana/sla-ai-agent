@@ -183,3 +183,37 @@ Checks: Flag answers with no cited tickets, and answers whose team doesn't match
 Eval: rag_eval.py - 8 test queries, one per category -> 8/8 (each 5/5). Before fix: login query 1/5.
 Lesson: Measure retrieval, don't trust the LLM to cover for it. Grounding checks must test claims, not just IDs.
 
+
+
+## LL-17: AI answers can be wrong but look right (Dec 21)
+Bug: "How many P1 tickets are breached?" -> Qwen wrote priority = 'P1', but the data holds 'P1 - Critical' -> query matched nothing, answer 0 instead of 3. Valid SQL, no error, looked fine.
+Fix: get_schema() now gives the prompt the real distinct values of priority, status, resolution_sla_status and assigned_team, read from the DB. No hardcoded "P1 means P1 - Critical" example - the DB values alone fixed it.
+Verified: Before 3/3 runs gave 0. After 5/5 runs gave 3. Short names work too: "SecOps" -> 'SecOps Team'.
+Lesson: Test AI answers against a number you already know. A wrong answer that looks right is worse than an error.
+
+## LL-18: A text check on AI-written SQL is not enough (Dec 21)
+Bug: is_safe_sql() blocked CREATE TABLE and ATTACH, but let SELECT load_extension(...) and comments through. It also rejected valid queries: WITH ..., and words like 'Pending Update' inside values.
+Hidden bug: run_query() opened itsm.db read-write. Tests sent SQL straight to run_query(), as if it had slipped past the text check -> CREATE TABLE was saved for good, ATTACH created a new file, a wrong DB path created an empty DB.
+Fix: Two layers. Text check fixed. run_query() opens the DB read-only (mode=ro) + a SQLite authorizer that only allows reads.
+Lesson: A text check can always be fooled. The database itself must refuse to write. Write the failing tests first, then fix.
+
+## LL-19: Pins had drifted from the venv (Dec 21)
+Bug: Worked on my Mac, failed in CI on Python 3.15. My venv had scikit-learn 1.10.0, but requirements.txt still pinned 1.7.2 (also sentence-transformers 5.1.2 vs 6.3.0, sqlalchemy 2.0.43 vs 2.1.10).
+Cause: scikit-learn 1.7.2 has no ready-made package for Python 3.15 -> pip tried to build it from source -> failed (no OpenBLAS).
+Fix: Updated the 3 pins to match the venv. Checked every pin has a package for 3.12-3.15. CI now tests 3.12, 3.13 and 3.15. Python 3.12 is the minimum (numpy, scikit-learn).
+Lesson: "Works on my Mac" proves nothing. Only a clean install from requirements.txt in CI tells the truth.
+
+## LL-20: When Git stops tracking a file, pulling deletes the local copy (Dec 21)
+What Happened: itsm.db and rag_index.pkl were removed from Git (git rm --cached) - they can be rebuilt with setup_db.py and rag_build.py. After merging, switching to main and pulling deleted both files from my Mac, even though .gitignore now ignores them.
+Fix: Backed up both to ~/sla-ai-agent-backup BEFORE switching branches, restored after pull, checked SHA-256 matched.
+Lesson: Back up itsm.db and rag_index.pkl first. Untracking a file is only safe if a script can rebuild it - check that before removing it.
+
+## LL-21: "Last 7 days" was empty (Dec 21)
+Bug: Weekly Brief counted back from today (datetime.now()), but the demo data ends on 29 Nov -> 7 and 30 day views always empty. Also the old filter covered 8 dates, not 7.
+Fix: Count back from the newest ticket date in the data, exactly 7 dates. Now: 23-29 Nov, 21 tickets. LL-12 workaround ("use All data for demo") no longer needed.
+Lesson: Never use today's date with demo or historical data. Use the data's own newest date.
+
+## LL-22: Stacked PRs - merge order matters (Dec 21)
+What Happened: PR #2 was built on top of PR #1's branch, so #2 pointed at #1's branch, not main.
+Order: 1) Check repo setting "auto-delete head branches" is off. 2) Merge #1. 3) Change #2's base to main, check it only shows its own commits. 4) Start a fresh CI run - changing the base does NOT re-run CI. 5) Merge #2. 6) Only then delete branches.
+Lesson: Merge the first PR, change the second one's base to main, and only then delete branches.
