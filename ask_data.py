@@ -56,20 +56,38 @@ def get_schema():
                 schema += f"- {col}: {', '.join(_sql_literal(v) for v in vals)}\n"
     return schema
 
-def single_value(df):
-    """(label, display text) if the result is one cell, else None - for a big-number display."""
-    if df.shape != (1, 1):
-        return None
-    label = str(df.columns[0])
-    value = df.iat[0, 0]
-    if value is None or (isinstance(value, float) and pd.isna(value)):
-        return label, "No value"
+def _is_number(value):
     # numbers.Real also covers numpy ints/floats, which is what pandas returns
-    if isinstance(value, numbers.Real) and not isinstance(value, (bool, np.bool_)):
+    return isinstance(value, numbers.Real) and not isinstance(value, (bool, np.bool_)) and not pd.isna(value)
+
+def _format_value(value):
+    if value is None or (isinstance(value, float) and pd.isna(value)):
+        return "No value"
+    if _is_number(value):
         if float(value).is_integer():
-            return label, f"{int(value):,}"
-        return label, f"{value:,.2f}"
-    return label, str(value)
+            return f"{int(value):,}"
+        return f"{value:,.2f}"
+    return str(value)
+
+def single_value(df):
+    """(label, display text) for a big-number display, else None.
+
+    - one cell: label is the column name, e.g. ("count", "3")
+    - one row of one text + one number: label is the text, e.g. ("Cloud Ops", "8")
+    """
+    if df.shape == (1, 1):
+        return str(df.columns[0]), _format_value(df.iat[0, 0])
+    if df.shape == (1, 2):
+        a, b = df.iat[0, 0], df.iat[0, 1]
+        if isinstance(a, str) and (_is_number(b) or pd.isna(b)):
+            return a, _format_value(b)
+        if isinstance(b, str) and (_is_number(a) or pd.isna(a)):
+            return b, _format_value(a)
+    return None
+
+def should_chart(df):
+    """Bar chart only for 2+ rows of (label, number) - one bar tells you nothing."""
+    return len(df.columns) == 2 and len(df) >= 2 and pd.api.types.is_numeric_dtype(df.iloc[:, 1])
 
 # 'text' with '' as an escaped quote
 _STRING_LITERAL = re.compile(r"'(?:[^']|'')*'")

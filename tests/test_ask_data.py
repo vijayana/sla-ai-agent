@@ -172,13 +172,47 @@ def test_single_value(df, expected):
     assert ask_data.single_value(df) == expected
 
 
-@pytest.mark.parametrize("df", [
-    pd.DataFrame({"count": [1, 2]}),
-    pd.DataFrame({"team": ["A"], "count": [1]}),
-    pd.DataFrame({"count": []}),
+@pytest.mark.parametrize("df,expected", [
+    (pd.DataFrame({"assigned_team": ["Cloud Ops"], "count": [8]}), ("Cloud Ops", "8")),
+    (pd.DataFrame({"count": [8], "assigned_team": ["Cloud Ops"]}), ("Cloud Ops", "8")),   # either order
+    (pd.DataFrame({"priority": ["P1 - Critical"], "avg_mins": [177.24]}), ("P1 - Critical", "177.24")),
+    (pd.DataFrame({"team": ["Cloud Ops"], "avg": [None]}, dtype=object), ("Cloud Ops", "No value")),
 ])
-def test_single_value_only_for_one_cell(df):
+def test_single_value_one_row_label_and_number(df, expected):
+    assert ask_data.single_value(df) == expected
+
+
+@pytest.mark.parametrize("df", [
+    pd.DataFrame({"count": [1, 2]}),                              # 2 rows
+    pd.DataFrame({"team": ["A", "B"], "count": [1, 2]}),          # 2 rows
+    pd.DataFrame({"count": []}),                                  # no rows
+    pd.DataFrame({"a": ["x"], "b": ["y"]}),                       # two text columns
+    pd.DataFrame({"a": [1], "b": [2]}),                           # two numbers
+    pd.DataFrame({"team": ["A"], "ok": [True]}),                  # bool isn't a number
+    pd.DataFrame({"t": ["A"], "n": [1], "m": [2]}),               # three columns
+])
+def test_single_value_none_for_other_shapes(df):
     assert ask_data.single_value(df) is None
+
+
+@pytest.mark.parametrize("df,expected", [
+    (pd.DataFrame({"team": ["A", "B"], "count": [1, 2]}), True),
+    (pd.DataFrame({"team": ["A"], "count": [1]}), False),         # one bar: no chart
+    (pd.DataFrame({"team": [], "count": []}, dtype=int), False),
+    (pd.DataFrame({"team": ["A", "B"], "label": ["x", "y"]}), False),
+    (pd.DataFrame({"t": ["A", "B"], "n": [1, 2], "m": [3, 4]}), False),
+])
+def test_should_chart_only_for_two_or_more_rows(df, expected):
+    assert ask_data.should_chart(df) is expected
+
+
+def test_label_and_number_from_real_group_query(patch_db):
+    # What the LLM generates for "How many breached tickets does <team> have?"
+    df = run_query("SELECT assigned_team, COUNT(*) AS count FROM tickets "
+                   "WHERE assigned_team = 'Infrastructure Team' AND resolution_sla_status = 'Breached' "
+                   "GROUP BY assigned_team")
+    assert ask_data.single_value(df) == ("Infrastructure Team", "1")
+    assert not ask_data.should_chart(df)
 
 
 def test_single_value_on_real_count_query(patch_db):
