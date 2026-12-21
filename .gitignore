@@ -16,3 +16,10 @@ venv/
 # Streamlit
 .streamlit/
 VIVA_PREP_PRIVATE.md
+
+# Generated - rebuild with setup_db.py (itsm.db) and rag_build.py (rag_index.pkl)
+rag_index.pkl
+.pytest_cache/
+.ruff_cache/
+.coverage
+coverage.xml
