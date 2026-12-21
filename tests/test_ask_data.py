@@ -53,3 +53,59 @@ def test_ask_llm_for_sql_strips_markdown_fences(monkeypatch):
     assert sql == "SELECT 1 FROM tickets"
     assert "Table tickets: a, b" in calls["prompt"]
     assert calls["prompt"].rstrip().endswith("Question: how many?\nSQL:")
+
+
+# --- SQL guard hardening -------------------------------------------------------------
+
+@pytest.mark.parametrize("sql", [
+    "WITH b AS (SELECT * FROM tickets WHERE resolution_sla_status = 'Breached') SELECT COUNT(*) FROM b",
+    "SELECT * FROM tickets WHERE status = 'Pending Update'",       # banned word inside a string value
+    "SELECT * FROM tickets WHERE client_account = 'Drop Zone Ltd'",
+    "SELECT * FROM tickets WHERE ticket_id = 'a;b'",               # ';' inside a string value
+])
+def test_safe_sql_accepts_valid_read_queries(sql):
+    assert is_safe_sql(sql)
+
+
+@pytest.mark.parametrize("sql", [
+    "SELECT load_extension('/tmp/evil.so')",
+    "WITH x AS (SELECT 1) DELETE FROM tickets",
+    "SELECT 1 -- it's\n; DELETE FROM tickets WHERE 'a'='a'",       # comment + quote trick
+    "SELECT 1 /* hidden */ FROM tickets",
+])
+def test_safe_sql_rejects_tricks(sql):
+    assert not is_safe_sql(sql)
+
+
+def _count(db_path, sql):
+    import sqlite3
+    with sqlite3.connect(db_path) as c:
+        return c.execute(sql).fetchone()[0]
+
+
+@pytest.mark.parametrize("sql", [
+    "CREATE TABLE pwned (x INTEGER)",
+    "DELETE FROM tickets",
+    "UPDATE tickets SET status = 'x'",
+])
+def test_run_query_cannot_write_even_if_guard_is_bypassed(patch_db, sql):
+    with pytest.raises(Exception):
+        run_query(sql)
+    assert _count(patch_db, "SELECT COUNT(*) FROM sqlite_master WHERE name = 'pwned'") == 0
+    assert _count(patch_db, "SELECT COUNT(*) FROM tickets WHERE status = 'x'") == 0
+    assert _count(patch_db, "SELECT COUNT(*) FROM tickets") == 8
+
+
+def test_run_query_cannot_attach_other_files(patch_db, tmp_path):
+    target = tmp_path / "evil.db"
+    with pytest.raises(Exception):
+        run_query(f"ATTACH DATABASE '{target}' AS evil")
+    assert not target.exists()
+
+
+def test_run_query_does_not_create_missing_db(monkeypatch, tmp_path):
+    missing = tmp_path / "missing.db"
+    monkeypatch.setattr(ask_data, "DB", str(missing))
+    with pytest.raises(Exception):
+        run_query("SELECT 1")
+    assert not missing.exists()
