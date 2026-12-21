@@ -1,3 +1,4 @@
+import pandas as pd
 import pytest
 
 import ask_data
@@ -154,3 +155,33 @@ def test_llm_prompt_contains_stored_priority_values(patch_db, monkeypatch):
     assert "exact stored values" in seen["prompt"]
     assert is_safe_sql(sql)
     assert run_query(sql)["count"].item() == 1    # fixture has one breached P1 (INC-1)
+
+
+# --- Single-number results --------------------------------------------------------------
+
+@pytest.mark.parametrize("df,expected", [
+    (pd.DataFrame({"count": [3]}), ("count", "3")),
+    (pd.DataFrame({"count": [1200]}), ("count", "1,200")),
+    (pd.DataFrame({"pct": [76.24]}), ("pct", "76.24")),
+    (pd.DataFrame({"avg": [5.0]}), ("avg", "5")),
+    (pd.DataFrame({"avg": [None]}, dtype=float), ("avg", "No value")),
+    (pd.DataFrame({"team": ["SecOps Team"]}), ("team", "SecOps Team")),
+    (pd.DataFrame({"ok": [True]}), ("ok", "True")),
+])
+def test_single_value(df, expected):
+    assert ask_data.single_value(df) == expected
+
+
+@pytest.mark.parametrize("df", [
+    pd.DataFrame({"count": [1, 2]}),
+    pd.DataFrame({"team": ["A"], "count": [1]}),
+    pd.DataFrame({"count": []}),
+])
+def test_single_value_only_for_one_cell(df):
+    assert ask_data.single_value(df) is None
+
+
+def test_single_value_on_real_count_query(patch_db):
+    # pandas returns numpy ints here, not Python ints
+    df = run_query("SELECT COUNT(*) AS count FROM tickets")
+    assert ask_data.single_value(df) == ("count", "8")

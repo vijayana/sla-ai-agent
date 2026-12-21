@@ -1,7 +1,9 @@
 # ask_data.py - Safe Text-to-SQL logic
 import sqlite3
+import numbers
 import re
 from pathlib import Path
+import numpy as np
 import pandas as pd
 import ollama
 from prompts import TEXT_TO_SQL_SYSTEM
@@ -53,6 +55,21 @@ def get_schema():
             for col, vals in values.items():
                 schema += f"- {col}: {', '.join(_sql_literal(v) for v in vals)}\n"
     return schema
+
+def single_value(df):
+    """(label, display text) if the result is one cell, else None - for a big-number display."""
+    if df.shape != (1, 1):
+        return None
+    label = str(df.columns[0])
+    value = df.iat[0, 0]
+    if value is None or (isinstance(value, float) and pd.isna(value)):
+        return label, "No value"
+    # numbers.Real also covers numpy ints/floats, which is what pandas returns
+    if isinstance(value, numbers.Real) and not isinstance(value, (bool, np.bool_)):
+        if float(value).is_integer():
+            return label, f"{int(value):,}"
+        return label, f"{value:,.2f}"
+    return label, str(value)
 
 # 'text' with '' as an escaped quote
 _STRING_LITERAL = re.compile(r"'(?:[^']|'')*'")

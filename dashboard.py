@@ -4,7 +4,7 @@ import pandas as pd
 import sqlite3
 import plotly.express as px
 
-from ask_data import get_schema, is_safe_sql, ask_llm_for_sql, run_query
+from ask_data import get_schema, is_safe_sql, ask_llm_for_sql, run_query, single_value
 from insights import add_breach_explanations
 from llm_summary import get_llm_summary
 from executive_brief import get_weekly_stats, get_breach_breakdown, generate_brief_narrative, get_breached_tickets
@@ -105,8 +105,12 @@ with tab2:
             else:
                 try:
                     result_df = run_query(sql)
-                    st.dataframe(result_df, width='stretch')
-                    st.caption(f"{len(result_df)} rows")
+                    one = single_value(result_df)
+                    if one:
+                        st.metric(label=one[0], value=one[1])
+                    else:
+                        st.dataframe(result_df, width='stretch', hide_index=True)
+                        st.caption(f"{len(result_df)} rows")
                     if len(result_df.columns) == 2 and len(result_df) > 0 and pd.api.types.is_numeric_dtype(result_df.iloc[:, 1]):
                         fig = px.bar(result_df, x=result_df.columns[0], y=result_df.columns[1], title=q)
                         st.plotly_chart(fig, width='stretch')
