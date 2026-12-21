@@ -8,5 +8,5 @@ requests==2.34.2
 numpy==2.5.5
 pillow==13.0.0
 sqlalchemy==2.0.43
-sentence-transformers==5.1.2
+sentence-transformers==6.3.0
 scikit-learn==1.7.2
