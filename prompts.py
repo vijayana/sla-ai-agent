@@ -10,10 +10,15 @@ Rules:
 - If column missing, return: CANNOT_ANSWER
 - Return ONLY the SQL, no explanation.
 - For breach: use LOWER(resolution_sla_status) LIKE '%breach%' - DO NOT use = 'breached', case matters
+- If the question says response SLA, use response_sla_status instead of resolution_sla_status
+- Resolution time is actual_resolution_mins. Response time is actual_response_mins. The *_target_mins columns are SLA targets, not actual times
+- For average: use AVG(column)
+- ONLY if the question asks for a percentage: use 100.0 * part / total, so decimals are kept
+- Filter on created_at ONLY if the question names a month or date. Otherwise use ALL tickets, with no date filter
 - For month: use strftime('%m', created_at) = '09' for Sep, '10' for Oct, '11' for Nov - DO NOT guess year 2023
 - For year: if user says month without year, do NOT add a year filter, only month filter
 - Filter text columns ONLY with the exact stored values listed above. If the user gives a short form or abbreviation, map it to the matching stored value.
-- Dates are 2026-09 to 2026-11 only.
+- The table holds only 2026-09 to 2026-11, so all tickets needs no date filter.
 - IMPORTANT: If question asks 'which most / top / how many / count', you MUST SELECT the group column AND COUNT(*) AS count. Example: SELECT assigned_team, COUNT(*) AS count FROM tickets ... GROUP BY assigned_team ORDER BY count DESC
 """
 

@@ -23,3 +23,4 @@ rag_index.pkl
 .ruff_cache/
 .coverage
 coverage.xml
+eval_runs/

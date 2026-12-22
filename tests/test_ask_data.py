@@ -45,7 +45,7 @@ def test_run_query_returns_dataframe(patch_db):
 def test_ask_llm_for_sql_strips_markdown_fences(monkeypatch):
     calls = {}
 
-    def fake_chat(model, messages):
+    def fake_chat(model, messages, **kwargs):
         calls["prompt"] = messages[0]["content"]
         return {"message": {"content": "```sql\nSELECT 1 FROM tickets\n```"}}
 
@@ -144,7 +144,7 @@ def test_llm_prompt_contains_stored_priority_values(patch_db, monkeypatch):
     """Regression: 'How many P1 tickets are breached?' produced priority = 'P1' (0 rows)."""
     seen = {}
 
-    def fake_chat(model, messages):
+    def fake_chat(model, messages, **kwargs):
         seen["prompt"] = messages[0]["content"]
         return {"message": {"content": "SELECT COUNT(*) AS count FROM tickets WHERE priority = 'P1 - Critical' "
                                        "AND LOWER(resolution_sla_status) LIKE '%breach%'"}}

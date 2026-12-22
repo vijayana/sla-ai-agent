@@ -217,3 +217,21 @@ Lesson: Never use today's date with demo or historical data. Use the data's own 
 What Happened: PR #2 was built on top of PR #1's branch, so #2 pointed at #1's branch, not main.
 Order: 1) Check repo setting "auto-delete head branches" is off. 2) Merge #1. 3) Change #2's base to main, check it only shows its own commits. 4) Start a fresh CI run - changing the base does NOT re-run CI. 5) Merge #2. 6) Only then delete branches.
 Lesson: Merge the first PR, change the second one's base to main, and only then delete branches.
+
+## LL-23: LLM Health - measure, don't guess (Dec 22)
+Gap: No record of how slow the LLM was, how often it failed, or how often Ask Your Data was wrong. Weekly Brief hides failures: it shows a template when Ollama is down (LL-13).
+Added: llm_log.py logs all 4 LLM call sites (Ask Your Data, Breach Summary, Weekly Brief, RAG answer) to llm_log.db - time, tokens, errors. An accuracy test compares answers with hand-written SQL (first version sql_eval.py, replaced by llm_eval.py in LL-24). New tab 6 "LLM Health".
+Design: Separate DB, because Ask Your Data shows the LLM every table in itsm.db. If logging fails, the app carries on. Compare results, not SQL text, because different SQL can be equally right.
+Result: See LL-24 for the accuracy scores.
+Lesson: A fallback keeps the demo alive but hides the failure. Log it.
+
+
+## LL-24: Measure the answers, not just the SQL (Dec 22)
+What: llm_eval.py asks Qwen each question 3 times and compares results with hand-written SQL. Every call is saved in eval_runs/ (prompt, SQL, time, score).
+Before: 10/15. Bug 1: Qwen added a month filter nobody asked for -> one month shown as the full total. Bug 2: "response SLA" used the resolution column -> 53 instead of 40. Bug 3: refused average resolution time.
+Fix: Clearer rules in prompts.py -> 13/15. Then the new percentage rule leaked into averages (17,717.86 instead of 177.18) -> rule narrowed, temperature set to 0 in ask_data.py -> 15/15.
+Hidden bug: The test itself passed a right team name with a wrong number -> now checks both.
+New questions the prompt was not tuned on: 4/5. "by phone" was refused -> channel values added to the prompt.
+Final: 16/16 tuned, 10/10 new, 3 runs each.
+Also: Two chats built the same test on the same day (sql_eval.py and llm_eval.py) -> merged into one. Check open PRs before starting new work.
+Lesson: A prompt fix can break something else, so re-run every question after each change. Trust the score on new questions, not the tuned ones.

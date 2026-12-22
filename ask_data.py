@@ -8,11 +8,12 @@ import pandas as pd
 import ollama
 from prompts import TEXT_TO_SQL_SYSTEM
 from config import OLLAMA_MODEL
+from llm_log import LLMCall
 
 DB = "itsm.db"
 
 # Columns whose exact stored values the LLM must see, so 'P1' becomes 'P1 - Critical'
-VALUE_COLUMNS = ["priority", "status", "resolution_sla_status", "assigned_team"]
+VALUE_COLUMNS = ["priority", "status", "resolution_sla_status", "assigned_team", "channel"]
 MAX_VALUES = 30  # skip a column with more distinct values than this; keeps the prompt small
 
 def get_column_values(table="tickets", columns=VALUE_COLUMNS):
@@ -114,9 +115,16 @@ def is_safe_sql(sql: str) -> bool:
             return False
     return True
 
-def ask_llm_for_sql(question, schema):
+def ask_llm_for_sql(question, schema, feature="text_to_sql"):
     prompt = TEXT_TO_SQL_SYSTEM.format(schema=schema) + f"\nQuestion: {question}\nSQL:"
-    res = ollama.chat(model=OLLAMA_MODEL, messages=[{"role": "user", "content": prompt}])
+    with LLMCall(feature, OLLAMA_MODEL, prompt) as call:
+        # Temperature 0: the same question should give the same SQL every time
+        res = ollama.chat(
+            model=OLLAMA_MODEL,
+            messages=[{"role": "user", "content": prompt}],
+            options={"temperature": 0},
+        )
+        call.done(res)
     sql = res["message"]["content"].strip()
     # Clean markdown if LLM adds it
     sql = sql.replace("```sql", "").replace("```", "").strip()

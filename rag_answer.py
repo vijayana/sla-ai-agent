@@ -3,6 +3,7 @@ import sys
 import requests
 
 from config import OLLAMA_MODEL, OLLAMA_URL
+from llm_log import LLMCall
 from rag_common import MODEL_NAME, grounding_warnings, load_index, majority, top_k
 
 
@@ -41,10 +42,14 @@ def main(query):
     print(f"\n=== RETRIEVED CONTEXT (Top 5) ===\n{context}")
 
     try:
-        r = requests.post(f"{OLLAMA_URL}/api/generate",
-            json={"model": OLLAMA_MODEL, "prompt": build_prompt(query, context), "stream": False,
-                  "options": {"temperature": 0.2}}, timeout=60)
-        answer = r.json()["response"].strip()
+        prompt = build_prompt(query, context)
+        with LLMCall("rag_answer", OLLAMA_MODEL, prompt) as call:
+            r = requests.post(f"{OLLAMA_URL}/api/generate",
+                json={"model": OLLAMA_MODEL, "prompt": prompt, "stream": False,
+                      "options": {"temperature": 0.2}}, timeout=60)
+            data = r.json()
+            call.done(data)
+        answer = data["response"].strip()
         source = "LLM (Qwen, grounded on top 5)"
     except Exception:
         answer = f"Route to {top_team} team - it handled {top_team_count} of top 5 similar tickets."
