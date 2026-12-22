@@ -86,7 +86,7 @@ Test 4 makes 78 calls to the model (26 questions x 3).
 | 22 Dec 2026 | Original prompt | 10/15 | - |
 | 22 Dec 2026 | Clearer prompt rules | 13/15 | - |
 | 22 Dec 2026 | Rules corrected, temperature 0 | 15/15 | 4/5 |
-| | Channel values added, 26 questions | Pending | Pending |
+| 22 Dec 2026 | Channel values added, 26 questions | 16/16 | 10/10 |
 
 ## Changing the prompt or the model
 

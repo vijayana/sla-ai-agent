@@ -166,6 +166,6 @@ python3 llm_eval.py --only Q02,Q07
 | Original prompt | 10/15 | - |
 | Clearer prompt rules | 13/15 | - |
 | Rules corrected + temperature 0 | 15/15 | 4/5 |
-| Channel values added, 26 questions | not run yet | not run yet |
+| Channel values added, 26 questions | 16/16 | 10/10 |
 
 Each call is saved in `eval_runs/` (prompt, answer, SQL, time, score), which is not in Git. The score of the latest full run shows in the LLM Health tab. Prompts and answers are logged to `llm_log.db`, which stays on your machine and is not in Git. Delete the file to clear the log.

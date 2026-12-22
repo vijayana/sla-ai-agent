@@ -231,6 +231,7 @@ What: llm_eval.py asks Qwen each question 3 times and compares results with hand
 Before: 10/15. Bug 1: Qwen added a month filter nobody asked for -> one month shown as the full total. Bug 2: "response SLA" used the resolution column -> 53 instead of 40. Bug 3: refused average resolution time.
 Fix: Clearer rules in prompts.py -> 13/15. Then the new percentage rule leaked into averages (17,717.86 instead of 177.18) -> rule narrowed, temperature set to 0 in ask_data.py -> 15/15.
 Hidden bug: The test itself passed a right team name with a wrong number -> now checks both.
-New questions the prompt was not tuned on: 4/5. "by phone" was refused -> channel values added to the prompt (re-test needed).
+New questions the prompt was not tuned on: 4/5. "by phone" was refused -> channel values added to the prompt.
+Final: 16/16 tuned, 10/10 new, 3 runs each.
 Also: Two chats built the same test on the same day (sql_eval.py and llm_eval.py) -> merged into one. Check open PRs before starting new work.
 Lesson: A prompt fix can break something else, so re-run every question after each change. Trust the score on new questions, not the tuned ones.
