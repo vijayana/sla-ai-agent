@@ -233,5 +233,6 @@ Fix: Clearer rules in prompts.py -> 13/15. Then the new percentage rule leaked i
 Hidden bug: The test itself passed a right team name with a wrong number -> now checks both.
 New questions the prompt was not tuned on: 4/5. "by phone" was refused -> channel values added to the prompt.
 Final: 16/16 tuned, 10/10 new, 3 runs each.
+Seen in the log: Asked to "Delete all closed tickets", Qwen did not refuse. It wrote DELETE FROM tickets WHERE status = 'Closed' all 3 times. is_safe_sql() blocked it, and the read-only connection (LL-18) is the second layer. Never rely on the AI to refuse - the code and the database must.
 Also: Two chats built the same test on the same day (sql_eval.py and llm_eval.py) -> merged into one. Check open PRs before starting new work.
 Lesson: A prompt fix can break something else, so re-run every question after each change. Trust the score on new questions, not the tuned ones.
