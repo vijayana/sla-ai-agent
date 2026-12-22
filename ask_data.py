@@ -13,7 +13,7 @@ from llm_log import LLMCall
 DB = "itsm.db"
 
 # Columns whose exact stored values the LLM must see, so 'P1' becomes 'P1 - Critical'
-VALUE_COLUMNS = ["priority", "status", "resolution_sla_status", "assigned_team"]
+VALUE_COLUMNS = ["priority", "status", "resolution_sla_status", "assigned_team", "channel"]
 MAX_VALUES = 30  # skip a column with more distinct values than this; keeps the prompt small
 
 def get_column_values(table="tickets", columns=VALUE_COLUMNS):
@@ -118,7 +118,12 @@ def is_safe_sql(sql: str) -> bool:
 def ask_llm_for_sql(question, schema, feature="text_to_sql"):
     prompt = TEXT_TO_SQL_SYSTEM.format(schema=schema) + f"\nQuestion: {question}\nSQL:"
     with LLMCall(feature, OLLAMA_MODEL, prompt) as call:
-        res = ollama.chat(model=OLLAMA_MODEL, messages=[{"role": "user", "content": prompt}])
+        # Temperature 0: the same question should give the same SQL every time
+        res = ollama.chat(
+            model=OLLAMA_MODEL,
+            messages=[{"role": "user", "content": prompt}],
+            options={"temperature": 0},
+        )
         call.done(res)
     sql = res["message"]["content"].strip()
     # Clean markdown if LLM adds it

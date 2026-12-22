@@ -1,0 +1,137 @@
+# MOP - SLA AI Agent
+
+Method of Procedure: how to install, run, test, change and roll back. By Vijayan Aravamudhan.
+
+## Overview
+
+A dashboard that runs on your own machine and answers questions about 300 demo IT support tickets. The AI model also runs locally, so no ticket data leaves the machine.
+
+| Component | Role | Runs on |
+|---|---|---|
+| Streamlit (`dashboard.py`) | 6-tab dashboard | Mac, http://localhost:8501 |
+| Ollama + `qwen2.5:7b` | Writes SQL, summaries and RAG answers | Mac, http://localhost:11434 |
+| SQLite (`itsm.db`) | 300 tickets | File in the project folder |
+| `rag_index.pkl` | Search-by-meaning index | File in the project folder |
+| `llm_log.db` | Log of every AI call, and test scores | File in the project folder |
+| GitHub Actions | Runs the automatic tests on every pull request | GitHub |
+
+## Prerequisites
+
+| Item | Check command | Expected |
+|---|---|---|
+| Python | `python3 --version` | 3.12 or newer |
+| Git | `git --version` | Any version |
+| Ollama | `ollama --version` | Any version |
+| Qwen model | `ollama list` | `qwen2.5:7b` in the list (after Step 2) |
+
+Accounts and keys: a GitHub account to push changes. The app itself needs no keys.
+
+Never put passwords in this document or in Git. If real tickets ever replace the demo spreadsheet, do not commit that file.
+
+## Step 1 - Get the project and its libraries
+
+```bash
+git clone https://github.com/vijayana/sla-ai-agent.git ~/sla-ai-agent
+cd ~/sla-ai-agent
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt -r requirements-dev.txt
+```
+
+Verify: the prompt starts with `(venv)`.
+
+## Step 2 - Get the AI model
+
+Open the Ollama app, or run `ollama serve` in its own terminal and leave it running. Then:
+
+```bash
+ollama pull qwen2.5:7b
+ollama list
+```
+
+Verify: `qwen2.5:7b` is in the list.
+
+## Step 3 - Build the data files
+
+```bash
+python3 setup_db.py
+python3 rag_build.py
+```
+
+Verify: the first prints `Done! Created itsm.db with 300 tickets`. The second prints `Loaded 300 tickets`, then `Saved rag_index.pkl`. Its first run needs internet to download the embedding model.
+
+## Step 4 - Run the dashboard
+
+```bash
+streamlit run dashboard.py
+```
+
+Verify: http://localhost:8501 opens and shows 300 total tickets. Press Ctrl+C in the terminal to stop it.
+
+## Testing
+
+| # | Command | What it checks | Expected result | Needs Ollama |
+|---|---|---|---|---|
+| 1 | `ruff check .` | Code mistakes | `All checks passed!` | No |
+| 2 | `pytest` | Program logic | All tests pass | No |
+| 3 | `python3 rag_eval.py` | RAG finds the right tickets | 8/8 | No |
+| 4 | `python3 llm_eval.py --runs 3` | AI answers are correct | No lower than the last score below | Yes |
+
+Test 4 makes 78 calls to the model (26 questions x 3).
+
+### AI answer test results
+
+| Date | Change | Tuned questions | New questions |
+|---|---|---|---|
+| 22 Dec 2026 | Original prompt | 10/15 | - |
+| 22 Dec 2026 | Clearer prompt rules | 13/15 | - |
+| 22 Dec 2026 | Rules corrected, temperature 0 | 15/15 | 4/5 |
+| | Channel values added, 26 questions | Pending | Pending |
+
+## Changing the prompt or the model
+
+Applies to `prompts.py`, `config.py`, and `get_schema` or `ask_llm_for_sql` in `ask_data.py`.
+
+1. Create a branch: `git checkout -b fix/short-name`
+2. Run `python3 llm_eval.py --runs 3` and note the "before" score.
+3. Make one change.
+4. Run the same command again. Compare every question, not only the total.
+5. If a question that used to pass now fails, fix that before going on.
+6. If you tuned the prompt to fix an N question, move it to the Q group and add a new N question.
+7. Add the score to the table above, commit, push and open a pull request.
+8. Merge only when CI passes and the score has not dropped. CI cannot run Qwen, so it does not check AI answers.
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| `Ollama problem` or connection refused | Open the Ollama app, or run `ollama serve` |
+| `address already in use` from `ollama serve` | Ollama is already running. Carry on |
+| `model not found` | `ollama pull qwen2.5:7b` |
+| `itsm.db not found` | `python3 setup_db.py` |
+| `rag_index.pkl` missing | `python3 rag_build.py` |
+| `unrecognized arguments: # ...` | zsh reads the note after `#` as input. Run the command without it |
+| Hugging Face error 429 | After the first download, run `export HF_HUB_OFFLINE=1` |
+| Weekly Brief shows a template | The AI call failed. See Recent Failures in the LLM Health tab |
+
+## Rollback
+
+Undo an edit that is not committed yet (the edit is lost):
+
+```bash
+git checkout -- prompts.py
+```
+
+Undo a merged pull request. Find its merge commit with `git log --oneline`, then:
+
+```bash
+git checkout -b revert/short-name
+git revert -m 1 MERGE_COMMIT_ID
+git push -u origin revert/short-name
+```
+
+Open a pull request for it, then run tests 1 to 4 again.
+
+Rebuild the data files if they are damaged: repeat Step 3. Both come from the spreadsheet in Git.
+
+Clear the AI log: `rm llm_log.db`. This also removes past scores from the LLM Health tab.

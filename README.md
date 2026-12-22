@@ -40,11 +40,13 @@ Ask your SLA data in plain English, see breaches, trends, and AI summaries — a
 - executive_brief.py - Weekly Brief stats + narrative
 - auto_triage.py - Auto-Triage: Team + Priority + Resolution Suggester
 - llm_log.py - Logs every LLM call (time, tokens, errors) to llm_log.db
-- sql_eval.py - Ask Your Data accuracy: 16 questions checked against hand-written SQL (needs Ollama)
+- llm_eval.py - Ask Your Data accuracy: 26 questions checked against hand-written SQL (needs Ollama)
 - prompts.py - System prompt for Text-to-SQL
 - setup_db.py - Build itsm.db from Excel
 - rag_common.py, rag_build.py, rag_query.py, rag_answer.py, rag_eval.py - RAG (see below)
 - tests/ - pytest suite (no Ollama or model needed)
+- docs/MOP.md - Install, run, test, change and rollback steps
+- docs/SLA-Agent-Plain-English-Doc.md - What the project does, without the code
 
 ## Data
 
@@ -142,12 +144,28 @@ pytest --cov
 
 Tests use a small synthetic database and mock Ollama, so they don't need `itsm.db`, Ollama or the embedding model.
 
-To score Ask Your Data with the real model (Ollama must be running):
+CI (GitHub Actions) runs ruff + pytest on every push and pull request. A separate RAG eval workflow rebuilds the DB and index from the spreadsheet and requires 8/8 retrieval. It runs when RAG files change, weekly, or on demand. Dependabot opens weekly update PRs for pip packages and GitHub Actions.
+
+## Checking the LLM's Answers
+
+SQL from an LLM can run without an error and still give the wrong answer. `llm_eval.py` asks the real model 26 questions and compares its results with hand-written SQL (Ollama must be running):
 
 ```bash
-python3 sql_eval.py --runs 3
+python3 llm_eval.py --gold
+python3 llm_eval.py --runs 3
+python3 llm_eval.py --only Q02,Q07
 ```
 
-The latest score shows in the LLM Health tab. Prompts and answers are logged to `llm_log.db`, which stays on your machine and is not in Git. Delete the file to clear the log.
+`--gold` prints the answer key without Ollama. With `--runs 3`, a question passes only if all three runs are right. Run it after any change to the prompt, the schema text or the model.
 
-CI (GitHub Actions) runs ruff + pytest on every push and pull request. A separate RAG eval workflow rebuilds the DB and index from the spreadsheet and requires 8/8 retrieval. It runs when RAG files change, weekly, or on demand. Dependabot opens weekly update PRs for pip packages and GitHub Actions.
+- **Q01-Q16 (tuned):** the prompt was improved using these.
+- **N02-N11 (not tuned):** the fairer score. If you improve the prompt to fix one, move it to the Q group and add a new N question.
+
+| Qwen2.5:7b, 3 runs each, 22 Dec 2026 | Tuned | New |
+|---|---|---|
+| Original prompt | 10/15 | - |
+| Clearer prompt rules | 13/15 | - |
+| Rules corrected + temperature 0 | 15/15 | 4/5 |
+| Channel values added, 26 questions | not run yet | not run yet |
+
+Each call is saved in `eval_runs/` (prompt, answer, SQL, time, score), which is not in Git. The score of the latest full run shows in the LLM Health tab. Prompts and answers are logged to `llm_log.db`, which stays on your machine and is not in Git. Delete the file to clear the log.
