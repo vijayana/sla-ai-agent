@@ -217,3 +217,10 @@ Lesson: Never use today's date with demo or historical data. Use the data's own 
 What Happened: PR #2 was built on top of PR #1's branch, so #2 pointed at #1's branch, not main.
 Order: 1) Check repo setting "auto-delete head branches" is off. 2) Merge #1. 3) Change #2's base to main, check it only shows its own commits. 4) Start a fresh CI run - changing the base does NOT re-run CI. 5) Merge #2. 6) Only then delete branches.
 Lesson: Merge the first PR, change the second one's base to main, and only then delete branches.
+
+## LL-23: LLM Health - measure, don't guess (Dec 22)
+Gap: No record of how slow the LLM was, how often it failed, or how often Ask Your Data was wrong. Weekly Brief hides failures: it shows a template when Ollama is down (LL-13).
+Added: llm_log.py logs all 4 LLM call sites (Ask Your Data, Breach Summary, Weekly Brief, RAG answer) to llm_log.db - time, tokens, errors. sql_eval.py asks 16 questions and compares results with hand-written SQL. New tab 6 "LLM Health".
+Design: Separate DB, because Ask Your Data shows the LLM every table in itsm.db. If logging fails, the app carries on. Compare results, not SQL text, because different SQL can be equally right.
+Result: Ask Your Data accuracy = ___/48 (fill in after: python3 sql_eval.py --runs 3)
+Lesson: A fallback keeps the demo alive but hides the failure. Log it.

@@ -17,6 +17,7 @@ Ask your SLA data in plain English, see breaches, trends, and AI summaries — a
 - 📄 Weekly Executive Brief - One-page narrative + Top 3 Actions + Breach Breakdown tables (By Team / Priority / Category)
 - 🤖 Auto-Triage + Resolution Suggester - Paste Title + Description, get Suggested Team + Priority + Resolution + Top 3 Similar Past Tickets
 - 🔒 Safe Text-to-SQL - LLM only proposes SQL. Validator blocks writes, plus a read-only DB connection (see Security model)
+- 🩺 LLM Health - Response time, error rate and Ask Your Data accuracy for the local LLM
 - 📈 Plotly Charts - Interactive bar / pie charts
 
 ## Tech Stack
@@ -31,13 +32,15 @@ Ask your SLA data in plain English, see breaches, trends, and AI summaries — a
 
 ## Project Structure
 
-- dashboard.py - Streamlit dashboard (5 tabs)
+- dashboard.py - Streamlit dashboard (6 tabs)
 - ask_data.py - Safe Text-to-SQL
 - llm_summary.py - Helper to talk to Ollama, for Breach AI Summary
 - config.py - ONE place for Ollama model name + URL
 - insights.py - Breach Explainer logic: WHY signals
 - executive_brief.py - Weekly Brief stats + narrative
 - auto_triage.py - Auto-Triage: Team + Priority + Resolution Suggester
+- llm_log.py - Logs every LLM call (time, tokens, errors) to llm_log.db
+- sql_eval.py - Ask Your Data accuracy: 16 questions checked against hand-written SQL (needs Ollama)
 - prompts.py - System prompt for Text-to-SQL
 - setup_db.py - Build itsm.db from Excel
 - rag_common.py, rag_build.py, rag_query.py, rag_answer.py, rag_eval.py - RAG (see below)
@@ -138,5 +141,13 @@ pytest --cov
 ```
 
 Tests use a small synthetic database and mock Ollama, so they don't need `itsm.db`, Ollama or the embedding model.
+
+To score Ask Your Data with the real model (Ollama must be running):
+
+```bash
+python3 sql_eval.py --runs 3
+```
+
+The latest score shows in the LLM Health tab. Prompts and answers are logged to `llm_log.db`, which stays on your machine and is not in Git. Delete the file to clear the log.
 
 CI (GitHub Actions) runs ruff + pytest on every push and pull request. A separate RAG eval workflow rebuilds the DB and index from the spreadsheet and requires 8/8 retrieval. It runs when RAG files change, weekly, or on demand. Dependabot opens weekly update PRs for pip packages and GitHub Actions.

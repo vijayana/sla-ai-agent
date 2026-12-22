@@ -5,6 +5,7 @@ import sqlite3
 import pandas as pd
 from datetime import date, timedelta
 from config import OLLAMA_MODEL, OLLAMA_URL
+from llm_log import LLMCall
 import requests
 
 DB_PATH = "itsm.db"
@@ -97,17 +98,19 @@ TOP 3 ACTIONS:
 """
 
     try:
-        response = requests.post(
-            f"{OLLAMA_URL}/api/generate",
-            json={
-                "model": OLLAMA_MODEL,
-                "prompt": prompt,
-                "stream": False,
-                "options": {"temperature": 0.3}
-            },
-            timeout=120
-        )
-        data = response.json()
+        with LLMCall("weekly_brief", OLLAMA_MODEL, prompt) as call:
+            response = requests.post(
+                f"{OLLAMA_URL}/api/generate",
+                json={
+                    "model": OLLAMA_MODEL,
+                    "prompt": prompt,
+                    "stream": False,
+                    "options": {"temperature": 0.3}
+                },
+                timeout=120
+            )
+            data = response.json()
+            call.done(data)
         text = data.get("response", "").strip()
 
         if "TOP 3 ACTIONS:" in text:

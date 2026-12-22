@@ -9,6 +9,7 @@ from insights import add_breach_explanations
 from llm_summary import get_llm_summary
 from executive_brief import get_weekly_stats, get_breach_breakdown, generate_brief_narrative, get_breached_tickets
 from auto_triage import predict_triage, find_similar, get_suggestion
+from llm_log import load_calls, load_evals, summarize
 
 st.set_page_config(page_title="SLA AI Agent", layout="wide")
 st.title("📊 SLA AI Agent - Dashboard")
@@ -29,7 +30,7 @@ df = load_data()
 
 # ===== TABS =====
 # FIX 6: Label honestly - Rule-Based
-tab1, tab2, tab3, tab4, tab5 = st.tabs(["Dashboard", "Ask Your Data", "Breach Explainer", "Weekly Brief", "Auto-Triage (Rule-Based)"])
+tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(["Dashboard", "Ask Your Data", "Breach Explainer", "Weekly Brief", "Auto-Triage (Rule-Based)", "LLM Health"])
 
 # ================= TAB 1 - DASHBOARD =================
 with tab1:
@@ -231,3 +232,36 @@ with tab5:
                     st.caption(f"Avg resolution for similar tickets: {round(sim['actual_resolution_mins'].mean(), 1)} mins")
     st.divider()
     st.caption("🗺️ Roadmap: Real RAG (Resolution Suggester) — retrieve similar tickets by meaning (embeddings) + LLM resolution — still to do, core of capstone.")
+
+# ================= TAB 6 - LLM HEALTH =================
+with tab6:
+    st.header("🩺 LLM Health")
+    st.caption("Speed, failures and accuracy of the local LLM. Stored in llm_log.db on this machine only.")
+    calls, evals = load_calls(), load_evals()
+    app_calls = calls[calls["feature"] != "sql_eval"]
+    ok_secs = app_calls.loc[app_calls["ok"] == 1, "latency_ms"] / 1000
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("LLM Calls", len(app_calls))
+    c2.metric("Error Rate", f"{(app_calls['ok'] == 0).mean() * 100:.1f}%" if len(app_calls) else "-")
+    c3.metric("Median Response", f"{ok_secs.median():.1f} s" if len(ok_secs) else "-")
+    if evals.empty:
+        c4.metric("Ask Your Data Accuracy", "-")
+        st.info("No accuracy score yet. Run: python3 sql_eval.py")
+    else:
+        last = evals.iloc[-1]
+        c4.metric("Ask Your Data Accuracy", f"{last['passed']}/{last['total']}")
+        st.caption(f"Last accuracy test: {last['ts']} with {last['model']}")
+        if last["failed_questions"]:
+            st.warning("Wrong answers in the last test:\n\n" + "\n".join(f"- {q}" for q in last["failed_questions"].split("\n")))
+    if calls.empty:
+        st.info("No LLM calls logged yet. Ask a question in Ask Your Data, then come back.")
+    else:
+        st.subheader("By Feature")
+        st.dataframe(summarize(calls), width='stretch', hide_index=True)
+        st.caption("sql_eval = calls made by the accuracy test. They are left out of the numbers at the top.")
+        failures = calls[calls["ok"] == 0].tail(10).iloc[::-1]
+        if not failures.empty:
+            st.subheader("Recent Failures")
+            st.dataframe(failures[["ts", "feature", "error"]], width='stretch', hide_index=True)
+        st.subheader("Recent Calls")
+        st.dataframe(calls.tail(20).iloc[::-1][["ts", "feature", "latency_ms", "output_tokens", "ok", "response"]], width='stretch', hide_index=True)

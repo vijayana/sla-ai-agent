@@ -24,6 +24,14 @@ COLUMNS = [
 ]
 
 
+@pytest.fixture(autouse=True)
+def temp_llm_log(monkeypatch, tmp_path):
+    """Tests never write to the real llm_log.db."""
+    import llm_log
+
+    monkeypatch.setattr(llm_log, "LOG_DB", str(tmp_path / "llm_log.db"))
+
+
 @pytest.fixture
 def tickets_df():
     return pd.DataFrame(ROWS, columns=COLUMNS)
