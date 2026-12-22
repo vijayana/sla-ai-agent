@@ -169,3 +169,5 @@ python3 llm_eval.py --only Q02,Q07
 | Channel values added, 26 questions | 16/16 | 10/10 |
 
 Each call is saved in `eval_runs/` (prompt, answer, SQL, time, score), which is not in Git. The score of the latest full run shows in the LLM Health tab. Prompts and answers are logged to `llm_log.db`, which stays on your machine and is not in Git. Delete the file to clear the log.
+
+![LLM Health tab](docs/llm-health.png)
