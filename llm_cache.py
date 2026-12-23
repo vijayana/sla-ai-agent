@@ -9,7 +9,8 @@ Kept in its own file, llm_cache.db (git-ignored by *.db), apart from itsm.db and
 - Entries expire after 7 days; at most MAX_ENTRIES are kept.
 - OFF by default. Only the dashboard and the rag_answer.py command line call enable():
   the evals must always call Qwen, or 3 runs would be 1 run repeated.
-- Callers decide what is worth saving (no errors, empty answers, fallbacks or unsafe SQL).
+- Callers decide what is worth saving (no errors, empty answers, fallbacks, unsafe SQL, or SQL
+  that has not run successfully).
 - If anything here fails, it warns and acts as a miss: the app carries on without it.
 """
 import hashlib
@@ -105,6 +106,18 @@ def save(feature, model, options, prompt, response):
                          (key, response, feature, _now().isoformat(timespec="seconds")))
             conn.execute("DELETE FROM answers WHERE key NOT IN "
                          "(SELECT key FROM answers ORDER BY saved_at DESC, rowid DESC LIMIT ?)", (MAX_ENTRIES,))
+    except Exception as e:
+        _warn(e)
+
+
+def forget(model, options, prompt):
+    """Remove one saved answer, e.g. SQL that failed when it ran."""
+    if not ENABLED:
+        return
+    try:
+        key = _key(model, options, prompt)
+        with closing(_connect()) as conn, conn:
+            conn.execute("DELETE FROM answers WHERE key = ?", (key,))
     except Exception as e:
         _warn(e)
 

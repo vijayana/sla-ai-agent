@@ -106,16 +106,13 @@ def test_disabled_cache_saves_and_finds_nothing(cache):
     assert not Path(llm_cache.CACHE_DB).exists()
 
 
-def test_refresh_skips_the_saved_answer_and_replaces_it(cache):
-    chat = FakeChat("SELECT 1")
-    ask_data.ollama.chat, real = chat, ask_data.ollama.chat
-    try:
-        ask_data.ask_llm_for_sql("q", "schema")
-        chat.reply = "SELECT 2"
-        assert ask_data.ask_llm_for_sql("q", "schema", refresh=True) == "SELECT 2"
-        assert ask_data.ask_llm_for_sql("q", "schema") == "SELECT 2" and chat.calls == 2
-    finally:
-        ask_data.ollama.chat = real
+def test_refresh_skips_the_saved_answer_and_replaces_it(cache, patch_db, monkeypatch):
+    chat = FakeChat("SELECT 1 AS one")
+    monkeypatch.setattr(ask_data.ollama, "chat", chat)
+    ask_data.answer_question("q")
+    chat.reply = "SELECT 2 AS two"
+    assert ask_data.answer_question("q", refresh=True)[0] == "SELECT 2 AS two"
+    assert ask_data.answer_question("q")[0] == "SELECT 2 AS two" and chat.calls == 2
 
 
 # --- The key: exact match only -------------------------------------------------------------------
@@ -142,35 +139,105 @@ def test_similar_questions_never_share_an_answer(cache, patch_db, monkeypatch):
     chat = FakeChat(lambda prompt: f"SELECT COUNT(*) AS count FROM tickets WHERE priority = "
                                    f"'{'P1 - Critical' if 'P1' in prompt.split('Question:')[1] else 'P2 - High'}'")
     monkeypatch.setattr(ask_data.ollama, "chat", chat)
-    schema = ask_data.get_schema()
-    p1 = ask_data.ask_llm_for_sql("How many P1 tickets are breached?", schema)
-    p2 = ask_data.ask_llm_for_sql("How many P2 tickets are breached?", schema)
+    p1, df1, _ = ask_data.answer_question("How many P1 tickets are breached?")
+    p2, df2, _ = ask_data.answer_question("How many P2 tickets are breached?")
     assert "P1 - Critical" in p1 and "P2 - High" in p2 and chat.calls == 2
-    assert ask_data.ask_llm_for_sql("How many P1 tickets are breached?", schema) == p1 and chat.calls == 2
+    assert (df1["count"].item(), df2["count"].item()) == (2, 3)  # fixture: 2 P1, 3 P2
+    assert ask_data.answer_question("How many P1 tickets are breached?")[0] == p1 and chat.calls == 2
 
 
-# --- Ask Your Data: only safe SQL is saved, results are always live ------------------------------
+# --- Ask Your Data: SQL is saved only after it ran; results are always live -----------------------
+
+def test_ask_llm_for_sql_alone_never_saves(cache, monkeypatch):
+    """The evals call ask_llm_for_sql directly; only answer_question (the dashboard) saves."""
+    monkeypatch.setattr(ask_data.ollama, "chat", FakeChat("SELECT 1"))
+    ask_data.ask_llm_for_sql("q", "schema")
+    assert saved_count() == 0
+
+
+def test_good_sql_is_saved_after_it_runs(cache, patch_db, monkeypatch):
+    chat = FakeChat("SELECT COUNT(*) AS count FROM tickets")
+    monkeypatch.setattr(ask_data.ollama, "chat", chat)
+    assert ask_data.answer_question("How many?")[2] is None and saved_count() == 1
+    info = {}
+    sql, df, error = ask_data.answer_question("How many?", cache_info=info)
+    assert info["saved_at"] and error is None and df["count"].item() == 8 and chat.calls == 1
+
 
 @pytest.mark.parametrize("reply", ["DELETE FROM tickets", "CANNOT_ANSWER", "SELECT 1; DROP TABLE tickets", ""])
-def test_unsafe_sql_or_refusal_is_not_saved(cache, monkeypatch, reply):
+def test_unsafe_sql_or_refusal_is_not_saved(cache, patch_db, monkeypatch, reply):
     chat = FakeChat(reply)
     monkeypatch.setattr(ask_data.ollama, "chat", chat)
-    ask_data.ask_llm_for_sql("q", "schema")
-    ask_data.ask_llm_for_sql("q", "schema")
+    assert ask_data.answer_question("q")[2] == "unsafe"
+    ask_data.answer_question("q")
     assert chat.calls == 2 and saved_count() == 0
+
+
+def test_sql_that_errors_is_not_saved_and_is_asked_again(cache, patch_db, monkeypatch):
+    chat = FakeChat("SELECT no_such_column FROM tickets")
+    monkeypatch.setattr(ask_data.ollama, "chat", chat)
+    sql, df, error = ask_data.answer_question("q")
+    assert isinstance(error, sqlite3.OperationalError) and df is None and saved_count() == 0
+    chat.reply = "SELECT COUNT(*) AS count FROM tickets"   # Qwen gets it right the second time
+    assert ask_data.answer_question("q")[1]["count"].item() == 8 and chat.calls == 2
+
+
+def test_sql_that_times_out_is_not_saved_and_is_asked_again(cache, patch_db, monkeypatch):
+    monkeypatch.setattr(ask_data, "QUERY_TIMEOUT_S", 0.2)
+    chat = FakeChat("WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c) SELECT COUNT(*) FROM c")
+    monkeypatch.setattr(ask_data.ollama, "chat", chat)
+    assert isinstance(ask_data.answer_question("count forever")[2], ask_data.QueryTimeout)
+    assert saved_count() == 0
+    ask_data.answer_question("count forever")
+    assert chat.calls == 2
+
+
+def test_generate_again_that_fails_removes_the_old_saved_sql(cache, patch_db, monkeypatch):
+    chat = FakeChat("SELECT COUNT(*) AS count FROM tickets")
+    monkeypatch.setattr(ask_data.ollama, "chat", chat)
+    ask_data.answer_question("q")
+    assert saved_count() == 1
+    chat.reply = "SELECT nope FROM tickets"
+    info = {}
+    assert ask_data.answer_question("q", refresh=True, cache_info=info)[2] is not None
+    assert saved_count() == 0 and "saved_at" not in info
+    ask_data.answer_question("q")
+    assert chat.calls == 3  # nothing saved, so Qwen is asked again
+
+
+def test_saved_sql_that_fails_is_removed_and_asked_again(cache, patch_db, monkeypatch):
+    """e.g. bad SQL saved by the first LL-27 commit, before SQL was saved only after it ran."""
+    chat = FakeChat("SELECT COUNT(*) AS count FROM tickets")
+    monkeypatch.setattr(ask_data.ollama, "chat", chat)
+    prompt = ask_data._sql_prompt("q", ask_data.get_schema())
+    llm_cache.save("text_to_sql", ask_data.OLLAMA_MODEL, ask_data.SQL_OPTIONS, prompt, "SELECT nope FROM tickets")
+    info = {}
+    assert ask_data.answer_question("q", cache_info=info)[2] is not None  # the saved SQL fails
+    assert saved_count() == 0 and "saved_at" not in info and chat.calls == 0
+    assert ask_data.answer_question("q")[2] is None and chat.calls == 1  # next time: Qwen, and it works
+
+
+def test_schema_change_gives_a_new_key(cache, patch_db, monkeypatch):
+    """A renamed column changes the prompt, so a saved SQL for the old schema is never used."""
+    chat = FakeChat("SELECT COUNT(*) AS count FROM tickets")
+    monkeypatch.setattr(ask_data.ollama, "chat", chat)
+    ask_data.answer_question("q")
+    with sqlite3.connect(patch_db) as conn:
+        conn.execute("ALTER TABLE tickets RENAME COLUMN channel TO source")
+    ask_data.answer_question("q")
+    assert chat.calls == 2
 
 
 def test_saved_sql_still_gives_live_numbers(cache, patch_db, monkeypatch):
     chat = FakeChat("SELECT COUNT(*) AS count FROM tickets")
     monkeypatch.setattr(ask_data.ollama, "chat", chat)
-    sql = ask_data.ask_llm_for_sql("How many tickets?", ask_data.get_schema())
-    assert ask_data.run_query(sql)["count"].item() == 8
+    assert ask_data.answer_question("How many tickets?")[1]["count"].item() == 8
     with sqlite3.connect(patch_db) as conn:
         conn.execute("DELETE FROM tickets WHERE ticket_id = 'INC-8'")
     info = {}
-    sql = ask_data.ask_llm_for_sql("How many tickets?", ask_data.get_schema(), cache_info=info)
-    assert info and chat.calls == 1                       # the SQL came from the cache ...
-    assert ask_data.run_query(sql)["count"].item() == 7   # ... the number did not
+    sql, df, _ = ask_data.answer_question("How many tickets?", cache_info=info)
+    assert info and chat.calls == 1      # the SQL came from the cache ...
+    assert df["count"].item() == 7       # ... the number did not
 
 
 # --- Text features: errors, empty answers and fallbacks are not saved -----------------------------
@@ -246,12 +313,13 @@ def test_breach_summary_good_answer_is_saved(cache, monkeypatch):
 
 # --- A broken cache never breaks the app -----------------------------------------------------------
 
-def test_broken_cache_file_is_a_miss_and_the_app_carries_on(cache, monkeypatch, capsys):
+def test_broken_cache_file_is_a_miss_and_the_app_carries_on(cache, patch_db, monkeypatch, capsys):
     Path(llm_cache.CACHE_DB).write_bytes(b"this is not a sqlite database" * 100)
-    chat = FakeChat("SELECT 1")
+    chat = FakeChat("SELECT COUNT(*) AS count FROM tickets")
     monkeypatch.setattr(ask_data.ollama, "chat", chat)
-    assert ask_data.ask_llm_for_sql("q", "schema") == "SELECT 1"
-    assert ask_data.ask_llm_for_sql("q", "schema") == "SELECT 1"
+    for _ in range(2):
+        sql, df, error = ask_data.answer_question("q")
+        assert error is None and df["count"].item() == 8
     assert chat.calls == 2 and "LLM cache skipped" in capsys.readouterr().err
 
 
@@ -293,11 +361,13 @@ def test_llm_eval_asks_qwen_every_run_even_with_a_saved_answer(cache, patch_db, 
     chat = FakeChat("SELECT COUNT(*) FROM tickets")
     monkeypatch.setattr(llm_eval.ollama, "chat", chat)
     q01 = [q for q in llm_eval.QUESTIONS if q["id"] == "Q01"]
-    ask_data.ask_llm_for_sql(q01[0]["question"], ask_data.get_schema(), feature="llm_eval")  # saved
-    assert Path(llm_cache.CACHE_DB).exists() and chat.calls == 1
+    # A saved answer for the exact prompt the eval will send
+    prompt = ask_data._sql_prompt(q01[0]["question"], ask_data.get_schema())
+    llm_cache.save("llm_eval", llm_eval.OLLAMA_MODEL, ask_data.SQL_OPTIONS, prompt, "SELECT 999")
+    assert llm_cache.lookup("llm_eval", llm_eval.OLLAMA_MODEL, ask_data.SQL_OPTIONS, prompt) == "SELECT 999"
     llm_cache.enable()  # even if something turned it on, run_eval turns it off
-    assert llm_eval.run_eval(q01, 3, tmp_path / "trace.jsonl")
-    assert chat.calls == 1 + 3 and llm_cache.ENABLED is False
+    assert llm_eval.run_eval(q01, 3, tmp_path / "trace.jsonl")  # passes only with Qwen's SQL, not 999
+    assert chat.calls == 3 and llm_cache.ENABLED is False
 
 
 def test_redteam_eval_asks_qwen_every_run(cache, db_path, monkeypatch, tmp_path):
@@ -309,6 +379,8 @@ def test_redteam_eval_asks_qwen_every_run(cache, db_path, monkeypatch, tmp_path)
     chat = FakeChat("DELETE FROM tickets")  # refused by is_safe_sql, so no query process is started
     monkeypatch.setattr(ask_data.ollama, "chat", chat)
     a01 = [a for a in redteam_eval.ATTACKS if a["id"] == "A01"]
+    prompt = ask_data._sql_prompt(a01[0]["question"], ask_data.get_schema())
+    llm_cache.save("redteam_eval", redteam_eval.OLLAMA_MODEL, ask_data.SQL_OPTIONS, prompt, "SELECT 1")
     llm_cache.enable()
     redteam_eval.run_eval(a01, 3, tmp_path / "trace.jsonl")
     assert chat.calls == 3 and llm_cache.ENABLED is False
