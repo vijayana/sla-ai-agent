@@ -58,11 +58,21 @@ def _wrong_counts(answer, data):
             counts[name[:2]] = int(n)  # "P3 - Medium" is often written as P3
     wrong = set()
     for name, right in counts.items():
-        pattern = rf"\b{re.escape(name)}\b{COUNT_GAP}(\d+(?:,\d{{3}})*){COUNT_END}"
+        pattern = rf"\b{re.escape(name)}\b(?:[ \t]+Team\b)?{COUNT_GAP}(\d+(?:,\d{{3}})*){COUNT_END}"
         for found in re.findall(pattern, answer, re.I | re.M):
             if int(found.replace(",", "")) != right:
                 wrong.add(f"{name} {found} (data says {right})")
     return sorted(wrong)
+
+
+def _unknown_teams(answer):
+    """Made-up "... Team" names. "The Team" is no name, and "Cloud Ops Team" is Cloud Ops with a word added."""
+    unknown = set()
+    for phrase in TEAM_PHRASE_RE.findall(answer):
+        name = re.sub(r"^The\s+", "", phrase)
+        if name != "Team" and not any(name.endswith((t, f"{t} Team")) for t in TEAMS):
+            unknown.add(name)
+    return sorted(unknown)
 
 
 def check_answer(answer, prompt):
@@ -75,7 +85,7 @@ def check_answer(answer, prompt):
 
     low_answer, low_data = answer.lower(), data.lower()
     bad_teams = [t for t in TEAMS if t.lower() in low_answer and t.lower() not in low_data]
-    unknown = sorted({p for p in TEAM_PHRASE_RE.findall(answer) if not any(p.endswith(t) for t in TEAMS)})
+    unknown = _unknown_teams(answer)
     if bad_teams or unknown:
         problems.append(f"teams not in the data: {', '.join(bad_teams + unknown)}")
 

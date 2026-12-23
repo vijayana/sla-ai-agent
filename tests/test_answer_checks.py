@@ -44,7 +44,7 @@ def test_rounded_source_numbers_pass(text):
 
 
 @pytest.mark.parametrize("text", ["Cloud Ops had 11 breaches.", "Cloud Ops: 11", "**Cloud Ops** (11 breaches)",
-                                  "Cloud Ops (11), then others."])
+                                  "Cloud Ops (11), then others.", "The Cloud Ops Team had 11 breaches."])
 def test_real_number_given_to_the_wrong_team_is_flagged(text):
     # 11 is in the data, but it belongs to Customer Operations
     assert check_answer(text, BRIEF_PROMPT) == ["count given to the wrong name: Cloud Ops 11 (data says 8)"]
@@ -76,6 +76,20 @@ def test_team_not_in_the_data_is_flagged():
 
 def test_made_up_team_is_flagged():
     assert check_answer("Route it to the Network Team.", BRIEF_PROMPT) == ["teams not in the data: Network Team"]
+
+
+@pytest.mark.parametrize("text", ["The Customer Operations Team had 11 breaches.", "Coach the Cloud Ops Team.",
+                                  "IAM Support Team is next.", "The Team should act."])
+def test_real_team_with_the_or_team_added_passes(text):
+    assert check_answer(text, BRIEF_PROMPT) == []  # false alarms found by the first human marks
+
+
+def test_real_team_with_team_added_is_still_flagged_when_not_in_the_data():
+    assert check_answer("Ask the Field Services Team.", BRIEF_PROMPT) == ["teams not in the data: Field Services"]
+
+
+def test_made_up_team_after_the_is_flagged():
+    assert check_answer("The Network Team is slow.", BRIEF_PROMPT) == ["teams not in the data: Network Team"]
 
 
 def test_known_team_after_a_capitalised_word_is_not_made_up():
