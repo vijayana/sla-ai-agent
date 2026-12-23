@@ -276,3 +276,17 @@ Local only: The app has no login, so compose publishes on 127.0.0.1 only, and a 
 Hidden test bug: An LL-25 test proved KNOWN_VALUES was hand-written by banning the text "read_" in config.py. Reading the VERSION file broke it, though nothing was wrong. It now checks what matters: KNOWN_VALUES is a plain literal (ast.literal_eval) and config.py imports no database library. A computed list now fails it; before, it could have passed.
 Feedback stays human: The draft question has kind and gold as TODO, so pasting it unfinished fails the eval. The repo is public, so a person removes private data before anything from a report is committed.
 Lesson: When one value must reach two clients, make one setting feed both and test them together. A test should check the rule itself, not a word that usually comes with breaking it.
+
+## LL-29: Five Claude Code habits for every project (Dec 23)
+What: Picked five working habits from claude-code-best-practice (github.com/shanraisshan/claude-code-best-practice), a community list of 84 tips. The full table is in the "Common tools and plugins for all projects" document (H1-H5).
+H1 Plan in phases: Start in plan mode, with tests for each phase. Approve the plan before any file changes.
+H2 Let Claude interview me: Give a short spec, answer its questions, then build in a new session.
+H3 Keep CLAUDE.md short: Under 200 lines, with the exact setup, run and test commands. This repo had none, so PR #15 added one.
+H4 Rewind a failed attempt: Use /rewind and ask again with what I learned, instead of piling corrections on top.
+H5 New task, new session: Commit when a task is done, then /clear.
+Careful: /rewind restores Claude's own file edits, not changes made by Terminal commands. Commit first, and back up ignored files such as itsm.db (LL-20).
+Bug found in review: The first CLAUDE.md, and the README, had "python3 setup_db.py  # ...xlsx -> itsm.db". Pasted into zsh, # is not a comment, so "> itsm.db" writes the script's output over the database. Tested with a dummy file: it was overwritten.
+Fix: No # comments in commands meant for pasting; explain them in text or a table. "ollama serve" has its own block, because it keeps running and holds up the lines after it.
+Skipped for now: agent teams, tmux, autonomous loops and monorepo tips - this project does not need them.
+Status: Adopted, not yet measured. Check after the next feature whether they cut rework.
+Lesson: Pick a few habits that fit the project and check them against real work. A popular list is a starting point, not proof. And test commands the way they will be used: pasted into zsh, not only run by Claude Code.
