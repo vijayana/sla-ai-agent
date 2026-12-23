@@ -9,7 +9,7 @@ The source is the prompt the LLM was really sent:
   "this week" is flagged when the data's Period line is not the last 7 days.
 Limit: other ways to write a count, and wrong statements without numbers ("priorities range from P2 to
 P4" when one ticket is P1), still pass. Your marks catch those.
-Used by quality_eval.py. Not shown in the dashboard.
+Used by quality_eval.py. check_action is stricter and decides which Weekly Brief actions the dashboard shows.
 """
 import re
 
@@ -123,4 +123,39 @@ def check_answer(answer, prompt):
     wrong_counts = _wrong_counts(answer, data)
     if wrong_counts:
         problems.append(f"count given to the wrong name: {', '.join(wrong_counts)}")
+    return problems
+
+
+# shortcut: a deadline or target worded another way still passes; add a pattern when marks show one.
+DEADLINE_RE = re.compile(
+    r"\b(?:by|before|until)\s+(?:the\s+)?(?:end|next|this|tomorrow|today|eod|eow|q[1-4]|monday|tuesday|"
+    r"wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|"
+    r"september|october|november|december)\b"
+    r"|\bwithin\s+(?:a|an|one|two|three|four|the\s+next|\w+)\s+(?:hours?|days?|weeks?|months?|quarters?)\b"
+    r"|\b(?:next|this|coming)\s+(?:week|month|quarter|sprint)\b|\bper\s+(?:day|week|month)\b"
+    r"|\b(?:target|goal|aim)\s+(?:of|to|is)\b|\bdeadline\b|\bpercent\b|%"
+    r"|\b(?:reduce|cut|lower|raise|increase|improve)\w*\b[^.]*\bby\s+(?:half|a\s+third|a\s+quarter|\w+)\b",
+    re.I)
+SUPERLATIVE_RE = re.compile(r"\b(?:most|highest|worst|biggest|largest|greatest|top)\b", re.I)
+
+
+def check_action(action, prompt, top_teams):
+    """One Weekly Brief action, stricter than check_answer: no numbers at all, at least one team that is
+    in the data, no target or deadline, and "most"/"worst" only next to a team tied for the most breaches.
+    top_teams: the teams tied for the most breaches. An empty list = pass."""
+    problems = check_answer(action, prompt)
+    data, low = data_block(prompt).lower(), (action or "").lower()
+    named = [t for t in TEAMS if t.lower() in low and t.lower() in data]
+    rest = PRIORITY_RE.sub(" ", re.sub("|".join(re.escape(t) for t in TEAMS), " ", action or "", flags=re.I))
+    if re.search(r"\d", rest):
+        problems.append("has a number; the summary gives the numbers")
+    if not named:
+        problems.append("names no team from the data")
+    deadline = DEADLINE_RE.search(action or "")
+    if deadline:
+        problems.append(f"target or deadline: {deadline.group(0)}")
+    if SUPERLATIVE_RE.search(action or ""):
+        wrong = [t for t in named if t not in top_teams]
+        if wrong:
+            problems.append(f"calls {', '.join(wrong)} the worst; most breaches: {', '.join(top_teams) or 'none'}")
     return problems

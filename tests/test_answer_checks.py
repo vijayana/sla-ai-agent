@@ -2,7 +2,7 @@
 import pytest
 
 import rag_answer
-from answer_checks import check_answer, data_block
+from answer_checks import check_action, check_answer, data_block
 
 BRIEF_PROMPT = """You are an SLA manager writing a Weekly Executive Brief.
 <data>
@@ -167,3 +167,36 @@ def test_every_problem_is_listed():
 def test_empty_answer_passes_and_no_data_block_flags_ids():
     assert check_answer("", BRIEF_PROMPT) == []
     assert check_answer("INC-20260101", "no data block") == ["ticket IDs not in the data: INC-20260101"]
+
+
+# ---------- check_action: one Weekly Brief action (LL-31) ----------
+TOP = ["Customer Operations"]
+
+
+def test_a_good_action_passes():
+    assert check_action("Coach Customer Operations on triage of P3 tickets.", BRIEF_PROMPT, TOP) == []
+
+
+@pytest.mark.parametrize("action,problem", [
+    ("Review IAM Support's 10 breaches.", "has a number"),
+    ("Cut Cloud Ops breaches by half.", "target or deadline"),
+    ("Coach Cloud Ops by Friday.", "target or deadline"),
+    ("Review Cloud Ops tickets within two weeks.", "target or deadline"),
+    ("Set Cloud Ops a goal of fewer breaches.", "target or deadline"),
+    ("Check P3 tickets daily.", "names no team from the data"),
+    ("Coach SecOps Team on triage.", "teams not in the data"),
+    ("Coach the Network Team.", "teams not in the data"),
+    ("IAM Support has the most breaches: coach it.", "calls IAM Support the worst"),
+    ("Review INC-123 with Cloud Ops.", "ticket IDs not in the data"),
+])
+def test_bad_actions_fail(action, problem):
+    assert any(p.startswith(problem) for p in check_action(action, BRIEF_PROMPT, TOP))
+
+
+def test_team_name_with_a_digit_is_not_a_number():
+    prompt = BRIEF_PROMPT.replace("'Cloud Ops': 8", "'Engineering Tier 2': 8")
+    assert check_action("Coach Engineering Tier 2 on triage.", prompt, TOP) == []
+
+
+def test_most_is_fine_for_a_team_tied_for_the_most():
+    assert check_action("Customer Operations has the most breaches: coach it.", BRIEF_PROMPT, TOP) == []

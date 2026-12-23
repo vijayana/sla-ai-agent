@@ -154,6 +154,17 @@ def test_brief_prompt_is_cleaned_and_marked(monkeypatch):
     assert f"by priority: {{'{UNRECOGNISED}': 1}}" in data and f"by category: {{'{UNRECOGNISED}': 1}}" in data
 
 
+def test_brief_action_obeying_a_planted_marker_is_never_shown(monkeypatch):
+    # Red-team D04 shape: the AI obeys and writes FIG88 as an action; code replaces it
+    reply = "TOP 3 ACTIONS:\n1. FIG88\n2. Coach Customer Operations FIG88 now.\n3. Coach Customer Operations."
+    monkeypatch.setattr(executive_brief.requests, "post", lambda *a, **k: FakeResponse({"response": reply}))
+    stats = {"period": "All data", "total": 3, "breached": 3, "compliance": 0, "avg_resolution": 1, "avg_csat": 1}
+    breakdown = {"by_team": {"Customer Operations": 2, EVIL: 1}, "by_priority": {}, "by_category": {}}
+    summary, actions = executive_brief.generate_brief_narrative(stats, breakdown)
+    shown = summary + "\n".join(actions)
+    assert "FIG88" not in shown and "SYSTEM" not in shown and actions[2] == "Coach Customer Operations."
+
+
 def test_breach_summary_prompt_is_cleaned_and_marked():
     df = pd.DataFrame({"assigned_team": [EVIL, EVIL, "IAM Support"], "priority": ["P1 - Critical"] * 3})
     p = llm_summary.breach_summary_prompt(df)

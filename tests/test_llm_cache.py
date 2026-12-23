@@ -272,11 +272,12 @@ def test_rag_good_answer_is_saved(cache, monkeypatch):
 
 
 STATS = {"period": "All data", "total": 1, "breached": 1, "compliance": 0, "avg_resolution": 1, "avg_csat": 1}
-BREAKDOWN = {"by_team": {}, "by_priority": {}, "by_category": {}}
-GOOD_BRIEF = "EXECUTIVE SUMMARY:\nok\nTOP 3 ACTIONS:\n1. a\n2. b\n3. c"
+BREAKDOWN = {"by_team": {"Cloud Ops": 1}, "by_priority": {}, "by_category": {}}
+GOOD_BRIEF = "TOP 3 ACTIONS:\n1. Coach Cloud Ops.\n2. Pair with Cloud Ops.\n3. Ask Cloud Ops why."
+FAILING_BRIEF = "TOP 3 ACTIONS:\n1. Coach Cloud Ops.\n2. Pair with Cloud Ops.\n3. Fix 9 tickets."
 
 
-@pytest.mark.parametrize("payload", [{"response": "no actions heading here"}, {"error": "boom"},
+@pytest.mark.parametrize("payload", [{"response": "no actions heading here"}, {"error": "boom"}, {"response": FAILING_BRIEF},
                                      {"response": GOOD_BRIEF, "error": "partial"}, ConnectionError("refused")])
 def test_brief_fallbacks_and_errors_are_not_saved(cache, monkeypatch, payload):
     calls = []
@@ -293,6 +294,17 @@ def test_brief_good_answer_is_saved_and_parsed_the_same(cache, monkeypatch):
     info = {}
     assert executive_brief.generate_brief_narrative(STATS, BREAKDOWN, cache_info=info) == first
     assert len(calls) == 1 and info["saved_at"]
+    assert first[1] == ["Coach Cloud Ops.", "Pair with Cloud Ops.", "Ask Cloud Ops why."]
+
+
+def test_saved_brief_is_checked_again_on_read(cache, monkeypatch):
+    # A bad answer saved before LL-31 (or by a looser check) must still be replaced when read
+    prompt = []
+    monkeypatch.setattr(executive_brief.requests, "post", _post({"response": GOOD_BRIEF}, prompt))
+    executive_brief.generate_brief_narrative(STATS, BREAKDOWN)
+    monkeypatch.setattr(executive_brief, "check_action", lambda *a: ["flagged"])
+    _, actions = executive_brief.generate_brief_narrative(STATS, BREAKDOWN, cache_info={})
+    assert all(a.startswith(executive_brief.FAILED) for a in actions)
 
 
 @pytest.mark.parametrize("payload", [{"error": "boom"}, {}, {"response": ""}, ConnectionError("refused")])
