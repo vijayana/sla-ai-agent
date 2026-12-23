@@ -193,6 +193,7 @@ NOT_FINGERPRINTED = {
     "dashboard.py": "UI only: calls functions from fingerprinted files",
     "llm_log.py": "logs calls; does not change prompts or answers",
     "auto_triage.py": "rule-based keyword matching for the Auto-Triage tab; feeds no prompt",
+    "feedback.py": "stores wrong-answer reports in feedback.db; feeds no prompt",
     "check_eval_gate.py": "the gate itself; a weaker gate shows in review, and a threshold change needs no re-run",
 }
 LLM_USE = re.compile(r"^\s*(import ollama|from prompts import|import prompts)|requests\.post\(|LLMCall\(", re.M)

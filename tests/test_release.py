@@ -54,15 +54,17 @@ def test_one_variable_moves_both_the_ollama_library_and_the_requests_calls():
 
 
 def test_every_app_database_moves_to_the_data_folder(tmp_path):
-    paths = _in_fresh_python("import llm_log, llm_cache; print(llm_log.LOG_DB, llm_cache.CACHE_DB)",
+    paths = _in_fresh_python("import llm_log, llm_cache, feedback; "
+                             "print(llm_log.LOG_DB, llm_cache.CACHE_DB, feedback.FEEDBACK_DB)",
                              SLA_DATA_DIR=str(tmp_path))
-    assert [Path(p).parent for p in paths] == [tmp_path] * 2
-    assert [Path(p).name for p in paths] == ["llm_log.db", "llm_cache.db"]
+    assert [Path(p).parent for p in paths] == [tmp_path] * 3
+    assert [Path(p).name for p in paths] == ["llm_log.db", "llm_cache.db", "feedback.db"]
 
 
 def test_without_settings_the_databases_stay_where_they_were():
-    assert _in_fresh_python("import llm_log, llm_cache; print(llm_log.LOG_DB, llm_cache.CACHE_DB)") == \
-        ["llm_log.db", "llm_cache.db"]
+    assert _in_fresh_python("import llm_log, llm_cache, feedback; "
+                            "print(llm_log.LOG_DB, llm_cache.CACHE_DB, feedback.FEEDBACK_DB)") == \
+        ["llm_log.db", "llm_cache.db", "feedback.db"]
 
 
 # --- Docker files ------------------------------------------------------------------------------------
