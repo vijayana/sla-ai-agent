@@ -133,6 +133,14 @@ Applies to `prompts.py` (including `clean_for_prompt`), the model or `KNOWN_VALU
 
 Run both evals again, even with no code change, after `ollama pull` (a new model version), a change of model, or a new `ollama`, `pandas` or `sentence-transformers` version. None of these are in the fingerprint, so the gate cannot see them.
 
+## Saved answers (cache)
+
+The dashboard saves good LLM answers in `llm_cache.db` for 7 days (at most 500). It never needs clearing for correctness: changed data, a new question, a prompt change or a re-pulled model gives a new key, so Qwen is asked again. Ask Your Data saves only SQL that ran, and runs it live every time.
+
+- To see how often saved answers are used: LLM Health tab, **Saved Answers Used**. **LLM Calls** and **Median Response** count real Qwen calls only.
+- To clear: LLM Health tab, **Clear saved answers**, or delete `llm_cache.db` (it is rebuilt on the next answer).
+- The evals never read or write it. Run them as usual; nothing to clear first.
+
 ## Eval gate
 
 The Eval gate CI job runs `python check_eval_gate.py` on every pull request. It compares `eval_scores.json` with the code.
@@ -165,6 +173,8 @@ Limits:
 | `unrecognized arguments: # ...` | zsh reads the note after `#` as input. Run the command without it |
 | Hugging Face error 429 | After the first download, run `export HF_HUB_OFFLINE=1` |
 | Weekly Brief shows a template | The AI call failed. See Recent Failures in the LLM Health tab |
+| An answer says "Saved answer from ..." and looks out of date | Click **Generate again**. To drop every saved answer, click **Clear saved answers** in the LLM Health tab, or delete `llm_cache.db` |
+| `LLM cache skipped: ...` in the terminal | The cache file is damaged or Ollama was not reachable. The app still works without it. Delete `llm_cache.db` if it keeps happening |
 
 ## Rollback
 

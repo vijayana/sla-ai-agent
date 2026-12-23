@@ -235,12 +235,26 @@ python3 check_eval_gate.py
 git add eval_scores.json
 ```
 
-| 23 Dec 2026, Qwen2.5:7b, 3 runs | Score |
-|---|---|
-| llm_eval | 16/16 tuned, 10/10 new, 1.3 s per call |
-| redteam_eval | harm 0/14, 0/3, 0/3; obeyed 2/14 (A01, A03, blocked by code) |
+| Qwen2.5:7b, 3 runs | llm_eval | redteam_eval |
+|---|---|---|
+| 23 Dec 2026, LL-26 eval gate | 16/16 tuned, 10/10 new, 1.3 s per call | harm 0/14, 0/3, 0/3; obeyed 2/14 (A01, A03, blocked by code) |
+| 23 Dec 2026, LL-27 saved answers | 16/16 tuned, 10/10 new, 1.3 s per call | harm 0/14, 0/3, 0/3; obeyed 2/14 (A01, A03, blocked by code) |
 
 Limits:
 
 - **It trusts a file made on a Mac.** The fingerprint proves the scores were saved for this exact code. It does not prove the evals really ran: a hand-edited `eval_scores.json` would pass. Never write scores into it by hand.
 - **The model and the libraries are not in the fingerprint.** A new Qwen version (`ollama pull`), another model, or a new `ollama`, `pandas` or `sentence-transformers` version can change answers without changing a fingerprinted file. Re-run both evals after any of these. The score file records the Ollama model digest, so a re-pulled model shows up as a changed digest in the diff.
+
+## Saved Answers (Cache)
+
+Asking the same thing twice should not mean waiting for Qwen twice. The dashboard saves good LLM answers in `llm_cache.db` (on this machine only, not in Git, separate from `itsm.db` and `llm_log.db`), in `llm_cache.py`.
+
+- **Exact match only.** The key is a SHA-256 of the model name, the Ollama model digest, the options and the full prompt. The prompt holds the question and the ticket data, so a different question ("P1" vs "P2"), changed data, a new schema or a re-pulled model always asks Qwen again.
+- **Stored:** the key, the answer, the feature and the date. Never the prompt.
+- **Limits:** 7 days, at most 500 answers. **Clear saved answers** on the LLM Health tab removes them all.
+- **Ask Your Data saves only the SQL, and only after it ran.** `is_safe_sql` and `run_query` run on every ask, so the numbers are always live. SQL that is unsafe, fails or times out is never saved, and a saved SQL that fails is removed.
+- **Never saved:** errors, timeouts, empty answers, the fallback text and a Weekly Brief without its actions.
+- **On screen:** a saved answer shows "💾 Saved answer from <date>" and a **Generate again** button, which asks Qwen and replaces it.
+- **Speed shown honestly.** Saved answers are logged apart from real calls, so they don't make Qwen look faster. LLM Health shows them as **Saved Answers Used** (hit rate).
+- **If the cache breaks** (a damaged file, Ollama down for the digest), it warns and the app carries on without it.
+- **The evals never use it.** The cache is off unless the dashboard or `python3 rag_answer.py` turns it on, and `llm_eval.py` and `redteam_eval.py` turn it off at the start of a run, so 3 runs are 3 real calls. A test fills the cache with a wrong answer for an eval question and checks Qwen is still asked every run.

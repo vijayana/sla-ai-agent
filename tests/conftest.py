@@ -33,6 +33,15 @@ def temp_llm_log(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def temp_llm_cache(monkeypatch, tmp_path):
+    """Tests never touch the real llm_cache.db, and the cache starts OFF as in production."""
+    import llm_cache
+
+    monkeypatch.setattr(llm_cache, "CACHE_DB", str(tmp_path / "llm_cache.db"))
+    monkeypatch.setattr(llm_cache, "ENABLED", False)
+
+
+@pytest.fixture(autouse=True)
 def temp_eval_scores(monkeypatch, tmp_path):
     """Tests never write to the real eval_scores.json."""
     import check_eval_gate

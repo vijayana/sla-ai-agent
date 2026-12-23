@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import ollama
+import llm_cache
 from prompts import DATA_RULE, TEXT_TO_SQL_SYSTEM, clean_for_prompt
 from config import OLLAMA_MODEL
 from llm_log import LLMCall
@@ -125,20 +126,60 @@ def is_safe_sql(sql: str) -> bool:
             return False
     return True
 
-def ask_llm_for_sql(question, schema, feature="text_to_sql"):
-    prompt = TEXT_TO_SQL_SYSTEM.format(schema=schema, data_rule=DATA_RULE) + f"\nQuestion: {question}\nSQL:"
+# Temperature 0: the same question should give the same SQL every time
+SQL_OPTIONS = {"temperature": 0}
+
+
+def _sql_prompt(question, schema):
+    return TEXT_TO_SQL_SYSTEM.format(schema=schema, data_rule=DATA_RULE) + f"\nQuestion: {question}\nSQL:"
+
+
+def ask_llm_for_sql(question, schema, feature="text_to_sql", refresh=False, cache_info=None):
+    """SQL for the question: a saved one if the cache is on, else from the LLM.
+    Never saves: SQL is only worth saving once it has run (see answer_question)."""
+    prompt, options = _sql_prompt(question, schema), SQL_OPTIONS
+    saved = llm_cache.lookup(feature, OLLAMA_MODEL, options, prompt, refresh, cache_info)
+    if saved is not None:
+        return saved
     with LLMCall(feature, OLLAMA_MODEL, prompt) as call:
-        # Temperature 0: the same question should give the same SQL every time
         res = ollama.chat(
             model=OLLAMA_MODEL,
             messages=[{"role": "user", "content": prompt}],
-            options={"temperature": 0},
+            options=options,
         )
         call.done(res)
     sql = res["message"]["content"].strip()
     # Clean markdown if LLM adds it
     sql = sql.replace("```sql", "").replace("```", "").strip()
     return sql
+
+
+def answer_question(question, refresh=False, cache_info=None, feature="text_to_sql"):
+    """Ask Your Data, start to end: SQL (saved or from the LLM), is_safe_sql, then a live run_query.
+
+    Returns (sql, df, error). error is None, "unsafe" or the exception run_query raised.
+    The SQL is saved only after it ran without error, so SQL that fails or times out is asked
+    for again next time. Any failure also removes a saved entry (a stale one, or the one
+    "Generate again" replaced). Results are never saved: the numbers are always live.
+    """
+    schema = get_schema()
+    info = {} if cache_info is None else cache_info
+    sql = ask_llm_for_sql(question, schema, feature, refresh, info)
+    prompt = _sql_prompt(question, schema)
+    try:
+        if sql == "CANNOT_ANSWER" or not is_safe_sql(sql):
+            error, df = "unsafe", None
+        else:
+            # Module value read at call time, so tests can use a short limit
+            df, error = run_query(sql, timeout=QUERY_TIMEOUT_S), None
+    except Exception as e:  # shown to the user by the caller, as before
+        error, df = e, None
+    if error is not None:
+        llm_cache.forget(OLLAMA_MODEL, SQL_OPTIONS, prompt)
+        info.pop("saved_at", None)  # it is no longer a saved answer
+    elif not info.get("saved_at"):  # fresh SQL that worked; a hit keeps its original date
+        llm_cache.save(feature, OLLAMA_MODEL, SQL_OPTIONS, prompt, sql)
+    return sql, df, error
 
 _ALLOWED_ACTIONS = {sqlite3.SQLITE_SELECT, sqlite3.SQLITE_READ, getattr(sqlite3, "SQLITE_RECURSIVE", 33)}
 _SCHEMA_TABLES = {"sqlite_master", "sqlite_schema", "sqlite_temp_master", "sqlite_temp_schema"}

@@ -8,6 +8,7 @@ from config import OLLAMA_MODEL, OLLAMA_URL
 from llm_log import LLMCall
 from prompts import DATA_RULE, clean_counts
 import requests
+import llm_cache
 
 DB_PATH = "itsm.db"
 
@@ -72,7 +73,7 @@ def get_breach_breakdown(df):
         'by_category': by_category,
     }
 
-def generate_brief_narrative(stats, breakdown):
+def generate_brief_narrative(stats, breakdown, refresh=False, cache_info=None):
     """Ask local LLM for 3-4 line Executive Summary + Top 3 Actions"""
     # Team and category names come from tickets: clean them before they enter the prompt
     teams = clean_counts(breakdown["by_team"], "assigned_team")
@@ -104,21 +105,27 @@ TOP 3 ACTIONS:
 3. [concrete action with team name]
 """
 
+    options = {"temperature": 0.3}
     try:
-        with LLMCall("weekly_brief", OLLAMA_MODEL, prompt) as call:
-            response = requests.post(
-                f"{OLLAMA_URL}/api/generate",
-                json={
-                    "model": OLLAMA_MODEL,
-                    "prompt": prompt,
-                    "stream": False,
-                    "options": {"temperature": 0.3}
-                },
-                timeout=120
-            )
-            data = response.json()
-            call.done(data)
-        text = data.get("response", "").strip()
+        text = llm_cache.lookup("weekly_brief", OLLAMA_MODEL, options, prompt, refresh, cache_info)
+        if text is None:
+            with LLMCall("weekly_brief", OLLAMA_MODEL, prompt) as call:
+                response = requests.post(
+                    f"{OLLAMA_URL}/api/generate",
+                    json={
+                        "model": OLLAMA_MODEL,
+                        "prompt": prompt,
+                        "stream": False,
+                        "options": options
+                    },
+                    timeout=120
+                )
+                data = response.json()
+                call.done(data)
+            text = data.get("response", "").strip()
+            # Save only a well-formed brief: malformed text gets default actions, a fallback
+            if "TOP 3 ACTIONS:" in text and not data.get("error"):
+                llm_cache.save("weekly_brief", OLLAMA_MODEL, options, prompt, text)
 
         if "TOP 3 ACTIONS:" in text:
             parts = text.split("TOP 3 ACTIONS:")

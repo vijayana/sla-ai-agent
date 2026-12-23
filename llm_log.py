@@ -20,6 +20,9 @@ CREATE TABLE IF NOT EXISTS llm_calls (
     prompt_tokens INTEGER, output_tokens INTEGER, ok INTEGER, error TEXT,
     prompt TEXT, response TEXT
 );
+CREATE TABLE IF NOT EXISTS cache_hits (
+    id INTEGER PRIMARY KEY, ts TEXT, feature TEXT
+);
 CREATE TABLE IF NOT EXISTS eval_runs (
     id INTEGER PRIMARY KEY, ts TEXT, model TEXT, passed INTEGER, total INTEGER, failed_questions TEXT
 );
@@ -70,6 +73,11 @@ class LLMCall:
         return False
 
 
+def log_cache_hit(feature):
+    """A saved answer was shown. Kept apart from llm_calls, so hits don't make Qwen look fast."""
+    _insert("cache_hits", {"feature": feature})
+
+
 def log_eval(model, passed, total, failed_questions):
     _insert("eval_runs", {"model": model, "passed": passed, "total": total,
                           "failed_questions": "\n".join(failed_questions)})
@@ -89,6 +97,10 @@ def load_calls():
 
 def load_evals():
     return _load("eval_runs")
+
+
+def load_cache_hits():
+    return _load("cache_hits")
 
 
 def summarize(calls):

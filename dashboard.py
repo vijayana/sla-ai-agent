@@ -4,15 +4,25 @@ import pandas as pd
 import sqlite3
 import plotly.express as px
 
-from ask_data import MAX_ROWS, QueryTimeout, get_schema, is_safe_sql, ask_llm_for_sql, run_query, single_value, should_chart
+from ask_data import MAX_ROWS, QueryTimeout, answer_question, single_value, should_chart
 from insights import add_breach_explanations
 from llm_summary import breach_summary_prompt, get_llm_summary
 from executive_brief import get_weekly_stats, get_breach_breakdown, generate_brief_narrative, get_breached_tickets
 from auto_triage import predict_triage, find_similar, get_suggestion
-from llm_log import load_calls, load_evals, summarize
+from llm_log import load_cache_hits, load_calls, load_evals, summarize
+import llm_cache
+
+llm_cache.enable()  # the dashboard reuses answers; the evals never do
 
 st.set_page_config(page_title="SLA AI Agent", layout="wide")
 st.title("📊 SLA AI Agent - Dashboard")
+
+
+def saved_note(info, flag):
+    """On a cached answer: when it was saved, and a button that asks Qwen again on the next run."""
+    if info.get("saved_at"):
+        st.caption(f"💾 Saved answer from {llm_cache.saved_label(info['saved_at'])}")
+        st.button("Generate again", key=f"{flag}_btn", on_click=st.session_state.__setitem__, args=(flag, True))
 
 DB = "itsm.db"
 
@@ -93,35 +103,36 @@ with tab2:
     st.caption("Example: Which team breached most in September? | Show breach % by priority | Top 5 clients with most breaches")
     st.caption("Table: tickets | Breach column: resolution_sla_status (Met, Breached, At Risk) | Date: created_at (2026-09 to 2026-11) | Team: assigned_team | Client: client_account")
     q = st.text_input("Your question:", placeholder="Which team breached most in September?", key="ask_q")
-    if st.button("Ask", key="ask_btn"):
+    ask_again = st.session_state.pop("ask_again", False)
+    if st.button("Ask", key="ask_btn") or ask_again:
         if not q:
             st.warning("Type a question first")
         else:
+            info = {}
             with st.spinner("Thinking..."):
-                schema = get_schema()
-                sql = ask_llm_for_sql(q, schema)
+                # Only SQL that ran is saved; the query itself runs live every time
+                sql, result_df, error = answer_question(q, refresh=ask_again, cache_info=info)
             st.code(sql, language="sql")
-            if sql == "CANNOT_ANSWER" or not is_safe_sql(sql):
+            saved_note(info, "ask_again")
+            if error == "unsafe":
                 st.warning("I can't answer that safely with the available columns. Try rephrasing.")
+            elif isinstance(error, QueryTimeout):
+                st.warning(f"{error} Try a simpler question.")
+            elif error is not None:
+                st.error(f"SQL failed: {error}")
+                st.info("Tip: Check if the column name in SQL matches the schema above.")
             else:
-                try:
-                    result_df = run_query(sql)
-                    one = single_value(result_df)
-                    if one:
-                        st.metric(label=one[0], value=one[1])
-                    else:
-                        st.dataframe(result_df, width='stretch', hide_index=True)
-                        st.caption(f"{len(result_df)} rows")
-                    if result_df.attrs.get("truncated"):
-                        st.info(f"Showing the first {MAX_ROWS} rows only. Ask a narrower question to see the rest.")
-                    if should_chart(result_df):
-                        fig = px.bar(result_df, x=result_df.columns[0], y=result_df.columns[1], title=q)
-                        st.plotly_chart(fig, width='stretch')
-                except QueryTimeout as e:
-                    st.warning(f"{e} Try a simpler question.")
-                except Exception as e:
-                    st.error(f"SQL failed: {e}")
-                    st.info("Tip: Check if the column name in SQL matches the schema above.")
+                one = single_value(result_df)
+                if one:
+                    st.metric(label=one[0], value=one[1])
+                else:
+                    st.dataframe(result_df, width='stretch', hide_index=True)
+                    st.caption(f"{len(result_df)} rows")
+                if result_df.attrs.get("truncated"):
+                    st.info(f"Showing the first {MAX_ROWS} rows only. Ask a narrower question to see the rest.")
+                if should_chart(result_df):
+                    fig = px.bar(result_df, x=result_df.columns[0], y=result_df.columns[1], title=q)
+                    st.plotly_chart(fig, width='stretch')
 
 # ================= TAB 3 - BREACH EXPLAINER =================
 with tab3:
@@ -133,10 +144,13 @@ with tab3:
         st.info("No breached tickets found.")
     else:
         st.caption(f"{len(breached_df)} breached tickets (resolution OR response)")
-        if st.button("✨ Generate AI Summary", key="breach_summary_btn"):
+        breach_again = st.session_state.pop("breach_again", False)
+        if st.button("✨ Generate AI Summary", key="breach_summary_btn") or breach_again:
+            info = {}
             with st.spinner("AI is reading breached tickets..."):
-                summary = get_llm_summary(breach_summary_prompt(breached_df))
+                summary = get_llm_summary(breach_summary_prompt(breached_df), refresh=breach_again, cache_info=info)
             st.success(summary)
+            saved_note(info, "breach_again")
         cols = [c for c in ["ticket_id", "created_at", "priority", "category", "assigned_team", "assigned_agent", "channel", "status", "actual_resolution_mins", "Explanation"] if c in breached_df.columns]
         st.dataframe(breached_df[cols], width='stretch')
         st.divider()
@@ -155,7 +169,8 @@ with tab4:
     st.write("One-page narrative + top 3 actions, generated by local LLM. No data leaves your machine.")
     period = st.radio("Period:", ["Last 7 days", "Last 30 days", "All data"], horizontal=True)
     days = 7 if period == "Last 7 days" else 30 if period == "Last 30 days" else None
-    if st.button("✨ Generate Weekly Brief"):
+    brief_again = st.session_state.pop("brief_again", False)
+    if st.button("✨ Generate Weekly Brief") or brief_again:
         with st.spinner("Generating brief with local LLM..."):
             stats, label, df = get_weekly_stats(days=days)
             if stats is None:
@@ -169,8 +184,10 @@ with tab4:
                 c4.metric("Avg Resolution", f"{stats['avg_resolution']} mins")
                 c5.metric("CSAT", f"{stats['avg_csat']} / 5")
                 breakdown = get_breach_breakdown(df)
-                summary, actions = generate_brief_narrative(stats, breakdown)
+                info = {}
+                summary, actions = generate_brief_narrative(stats, breakdown, refresh=brief_again, cache_info=info)
                 st.subheader("Executive Summary")
+                saved_note(info, "brief_again")
                 st.write(summary)
                 st.subheader("Top 3 Actions")
                 for i, action in enumerate(actions, 1):
@@ -238,13 +255,17 @@ with tab5:
 with tab6:
     st.header("🩺 LLM Health")
     st.caption("Speed, failures and accuracy of the local LLM. Stored in llm_log.db on this machine only.")
-    calls, evals = load_calls(), load_evals()
+    calls, evals, hits = load_calls(), load_evals(), load_cache_hits()
     app_calls = calls[calls["feature"] != "llm_eval"]
     ok_secs = app_calls.loc[app_calls["ok"] == 1, "latency_ms"] / 1000
-    c1, c2, c3, c4 = st.columns(4)
+    asked = len(app_calls) + len(hits)
+    c1, c2, c3, c4, c5 = st.columns(5)
     c1.metric("LLM Calls", len(app_calls))
     c2.metric("Error Rate", f"{(app_calls['ok'] == 0).mean() * 100:.1f}%" if len(app_calls) else "-")
     c3.metric("Median Response", f"{ok_secs.median():.1f} s" if len(ok_secs) else "-")
+    c5.metric("Saved Answers Used", f"{len(hits) / asked * 100:.0f}%" if asked else "-",
+              help=f"{len(hits)} of {asked} answers came from saved answers. Saved answers are not "
+                   "counted in LLM Calls or Median Response, so Qwen's speed is shown honestly.")
     if evals.empty:
         c4.metric("Ask Your Data Accuracy", "-")
         st.info("No accuracy score yet. Run: python3 llm_eval.py --runs 3")
@@ -265,4 +286,14 @@ with tab6:
             st.subheader("Recent Failures")
             st.dataframe(failures[["ts", "feature", "error"]], width='stretch', hide_index=True)
         st.subheader("Recent Calls")
+        st.caption("Real Qwen calls only. Saved answers are counted in Saved Answers Used.")
         st.dataframe(calls.tail(20).iloc[::-1][["ts", "feature", "latency_ms", "output_tokens", "ok", "response"]], width='stretch', hide_index=True)
+    st.divider()
+    st.subheader("Saved Answers")
+    st.caption(f"Answers are saved for {llm_cache.MAX_AGE.days} days in llm_cache.db (at most "
+               f"{llm_cache.MAX_ENTRIES}). Ask Your Data saves only the SQL: numbers are always live.")
+    if st.button("🗑️ Clear saved answers", key="clear_cache_btn"):
+        try:
+            st.success(f"Cleared {llm_cache.clear()} saved answers.")
+        except Exception as e:
+            st.error(f"Could not clear saved answers: {e}")

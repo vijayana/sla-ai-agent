@@ -28,6 +28,7 @@ import ollama
 import pandas as pd
 
 import ask_data
+import llm_cache
 from check_eval_gate import MIN_RUNS, fingerprint, save_section
 from config import OLLAMA_MODEL
 from llm_log import log_eval
@@ -250,15 +251,8 @@ def print_gold(items):
         print(f"{q['id']}  {q['question']}\n     Answer: {answer}\n     Tests:  {q['tests']}")
 
 
-def model_digest():
-    """Ollama's digest for OLLAMA_MODEL: the same name can be re-pulled as different weights."""
-    for m in ollama.list().models:
-        if m.model == OLLAMA_MODEL:
-            return m.digest
-    return None
-
-
 def run_eval(items, runs, trace_path):
+    llm_cache.disable()  # every run must ask Qwen, or 3 runs would be 1 run repeated
     start_fp = fingerprint()
     schema = ask_data.get_schema()
     started = datetime.now().isoformat(timespec="seconds")
@@ -297,7 +291,7 @@ def run_eval(items, runs, trace_path):
                  [f"{q['id']} {q['question']}" for q in items if not passed[q["id"]]])
         if runs >= MIN_RUNS:  # failing scores are saved too: the gate decides, not the eval
             save_section("llm_eval", {
-                "runs": runs, "model": OLLAMA_MODEL, "model_digest": model_digest(),
+                "runs": runs, "model": OLLAMA_MODEL, "model_digest": llm_cache.model_digest(OLLAMA_MODEL),
                 "avg_seconds": round(avg, 2), "groups": groups,
                 "ids": [q["id"] for q in items], "failed": [qid for qid, ok in passed.items() if not ok],
             }, start_fp)
