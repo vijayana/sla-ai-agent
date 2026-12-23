@@ -59,7 +59,7 @@ def test_breach_breakdown_and_table(tickets_df):
     assert get_breached_tickets(tickets_df)["ticket_id"].tolist() == ["INC-1", "INC-4"]
 
 
-STATS = {"total": 10, "breached": 2, "compliance": 80.0, "avg_resolution": 100.0, "avg_csat": 4.2}
+STATS = {"period": "All data", "total": 10, "breached": 2, "compliance": 80.0, "avg_resolution": 100.0, "avg_csat": 4.2}
 BREAKDOWN = {"by_team": {"A": 2}, "by_priority": {}, "by_category": {}}
 
 
@@ -69,6 +69,20 @@ def test_narrative_parses_llm_output(monkeypatch):
     summary, actions = generate_brief_narrative(STATS, BREAKDOWN)
     assert summary == "All good."
     assert actions == ["Fix A", "Fix B", "Fix C"]
+
+
+def test_prompt_names_the_period(monkeypatch, patch_db):
+    # LL-30: every brief said "this week", also for 30 days and all data
+    sent = []
+
+    def post(*a, **k):
+        sent.append(k["json"]["prompt"])
+        return FakeResponse({"response": "x"})
+    monkeypatch.setattr(executive_brief.requests, "post", post)
+    for days in (7, 30, None):
+        stats, label, df = get_weekly_stats(days=days)
+        generate_brief_narrative(stats, get_breach_breakdown(df))
+        assert f"<data>\nPeriod: {label}\n" in sent[-1]
 
 
 def test_narrative_pads_missing_actions(monkeypatch):
@@ -84,6 +98,7 @@ def test_narrative_falls_back_when_ollama_down(monkeypatch):
     monkeypatch.setattr(executive_brief.requests, "post", boom)
     summary, actions = generate_brief_narrative(STATS, BREAKDOWN)
     assert "10 tickets with 80.0% compliance" in summary
+    assert summary.startswith("All data:") and "week" not in summary.lower()
     assert len(actions) == 3
 
 

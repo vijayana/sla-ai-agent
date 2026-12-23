@@ -38,4 +38,5 @@ def breach_summary_prompt(breached_df):
     top_prio = clean_counts(top_prio, "priority")
     return (f"Summarize in 3 short bullet points for an SLA manager. {DATA_RULE}\n"
             f"<data>\nTotal breached: {len(breached_df)}. Top teams by breaches: {top_teams}. "
-            f"Top priorities by breaches: {top_prio}.\n</data>\nKeep it factual, no guessing.")
+            f"Top priorities by breaches: {top_prio}.\n</data>\nKeep it factual, no guessing. "
+            "Write each count right after its name, as Name (count).")

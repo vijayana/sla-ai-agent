@@ -271,7 +271,7 @@ def test_rag_good_answer_is_saved(cache, monkeypatch):
     assert len(calls) == 1
 
 
-STATS = {"total": 1, "breached": 1, "compliance": 0, "avg_resolution": 1, "avg_csat": 1}
+STATS = {"period": "All data", "total": 1, "breached": 1, "compliance": 0, "avg_resolution": 1, "avg_csat": 1}
 BREAKDOWN = {"by_team": {}, "by_priority": {}, "by_category": {}}
 GOOD_BRIEF = "EXECUTIVE SUMMARY:\nok\nTOP 3 ACTIONS:\n1. a\n2. b\n3. c"
 

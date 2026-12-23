@@ -50,6 +50,7 @@ def get_weekly_stats(days=7):
     avg_csat = round(df['csat_score_1_5'].mean(), 2) if 'csat_score_1_5' in df else 0
 
     stats = {
+        'period': label,
         'total': total,
         'breached': breached,
         'compliance': compliance,
@@ -79,11 +80,12 @@ def generate_brief_narrative(stats, breakdown, refresh=False, cache_info=None):
     teams = clean_counts(breakdown["by_team"], "assigned_team")
     prios = clean_counts(breakdown["by_priority"], "priority")
     cats = clean_counts(breakdown["by_category"], "category")
-    prompt = f"""You are an SLA manager writing a Weekly Executive Brief.
+    prompt = f"""You are an SLA manager writing an Executive Brief.
 Write in plain English, for a non-technical boss. Be concise and concrete.
 {DATA_RULE}
 
 <data>
+Period: {stats['period']}
 Total tickets: {stats['total']}
 Breached: {stats['breached']}
 Compliance: {stats['compliance']}%
@@ -93,6 +95,9 @@ Breaches by team: {teams}
 Breaches by priority: {prios}
 Breaches by category: {cats}
 </data>
+
+Name the period from the Period line. Write "this week" only if it is the last 7 days.
+Use only numbers from the data. Do not invent targets, percentages or deadlines.
 
 Write EXACTLY in this format:
 
@@ -144,7 +149,7 @@ TOP 3 ACTIONS:
         else:
             return text, ["Review breached tickets with team leads", "Coach lowest compliance team on triage", "Check P1 tickets daily"]
     except Exception:
-        fallback_summary = f"This week we handled {stats['total']} tickets with {stats['compliance']}% compliance. {stats['breached']} tickets breached SLA. Average resolution was {stats['avg_resolution']} mins with CSAT {stats['avg_csat']}/5."
+        fallback_summary = f"{stats['period']}: we handled {stats['total']} tickets with {stats['compliance']}% compliance. {stats['breached']} tickets breached SLA. Average resolution was {stats['avg_resolution']} mins with CSAT {stats['avg_csat']}/5."
         fallback_actions = ["Review breached tickets with team leads", "Coach lowest compliance team on triage", "Check P1 tickets daily"]
         return fallback_summary, fallback_actions
 

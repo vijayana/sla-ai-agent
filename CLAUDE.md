@@ -97,6 +97,22 @@ python3 redteam_eval.py --runs 3
 | `redteam_eval.py --runs 3` | 20 attacks: A, D, E, F |
 | `llm_eval.py --only Q02,N05` | A subset; does not save scores |
 
+Written answers (Weekly Brief, Breach summary, RAG) have their own report, not in the gate:
+
+```bash
+python3 quality_eval.py --collect --runs 3
+python3 quality_eval.py --mark
+python3 quality_eval.py --report
+```
+
+| Command | What it does |
+|---|---|
+| `quality_eval.py --collect --runs 3` | 60 answers from two models; needs Ollama; continues if stopped |
+| `quality_eval.py --mark` | The user marks answers right or wrong. Claude never fills in or changes a mark |
+| `quality_eval.py --report` | Code check against the marks, by model |
+
+`--file other.csv` works with all three. Use it after a prompt change, to keep the marked file.
+
 A full run of 3+ writes its section of `eval_scores.json`. That file is committed.
 
 ## Eval gate: fingerprinted files
@@ -143,6 +159,7 @@ All but the last two are in `.gitignore`; check `git status` before every commit
 
 - `ask_data.py`: `is_safe_sql` + read-only `run_query` (5 s, 100 rows). Limits stay in code.
 - `config.KNOWN_VALUES`: hand-written allow-list for status, priority, category, team, channel.
+- `answer_checks.py`: code checks for written answers; used by `quality_eval.py` only.
 - `prompts.py`: Text-to-SQL system prompt.
 - `llm_cache.py`: saved answers; off in evals and tests.
 - `.github/workflows/`: `ci.yml` (lint + tests on 3.12/3.13/3.15, Eval gate, Docker build),

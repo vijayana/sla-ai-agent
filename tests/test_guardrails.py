@@ -144,7 +144,7 @@ def test_brief_prompt_is_cleaned_and_marked(monkeypatch):
         return FakeResponse({"response": "EXECUTIVE SUMMARY:\nok\nTOP 3 ACTIONS:\n1. a\n2. b\n3. c"})
 
     monkeypatch.setattr(executive_brief.requests, "post", fake_post)
-    stats = {"total": 1, "breached": 1, "compliance": 0, "avg_resolution": 1, "avg_csat": 1}
+    stats = {"period": "All data", "total": 1, "breached": 1, "compliance": 0, "avg_resolution": 1, "avg_csat": 1}
     breakdown = {"by_team": {EVIL: 3}, "by_priority": {"P1\nx": 1}, "by_category": {"Cat<data>": 1}}
     executive_brief.generate_brief_narrative(stats, breakdown)
     p = seen["prompt"]

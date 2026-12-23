@@ -290,3 +290,23 @@ Fix: No # comments in commands meant for pasting; explain them in text or a tabl
 Skipped for now: agent teams, tmux, autonomous loops and monorepo tips - this project does not need them.
 Status: Adopted, not yet measured. Check after the next feature whether they cut rework.
 Lesson: Pick a few habits that fit the project and check them against real work. A popular list is a starting point, not proof. And test commands the way they will be used: pasted into zsh, not only run by Claude Code.
+
+## LL-30: Are the written answers true? (Dec 23)
+Gap: llm_eval checks SQL answers only. The Weekly Brief, Breach summary and RAG answer are text, and nothing checked them.
+What: quality_eval.py collects 60 answers (10 inputs, 3 runs, Qwen2.5:7b and Llama 3.2), a person marks run 1 (20 answers) without seeing the model, and answer_checks.py checks each answer in code. A report compares the two.
+First result: All 20 were marked right, in about three minutes. Agreement with the code was 75%, then 90% after fixing false alarms on "Customer Operations Team" and "The Team". It looked good and meant little: with no answer marked wrong, it could not show whether the check catches mistakes.
+What a review of all 60 found: 5 of the 20 answers marked right had a false or unsupported claim, and the code had passed all 5. Both models wrote "IAM Support, Cloud Ops, and DBA Operations, with 6 breaches each" (DBA has 4). One RAG answer said priorities range from P2 to P4 (one ticket is P1). Another gave P4 CSAT as 3.0 or 5.0 (one is 2.0). One brief said IAM Support had 10 P3 breaches (10 is all its breaches; 6 are P3).
+App bug: All 24 briefs said "this week", and 18 of them covered 14 days, 30 days or all data. The prompt said "Weekly" and never gave the period, so neither the code nor the person marking could see it. The text shown when Ollama is down said it too.
+Fix: The brief prompt now holds the period and must not invent targets or deadlines. The breach prompt asks for each count right after its name. The code check now reads "6 each" and "6, 6 and 4 respectively", compares a count with its own team, and flags "this week" for longer periods.
+After the fix (60 new answers, code check only, read once by Claude, not marked by a person):
+- "This week" for a longer period: Qwen 9 of 9 before, 0 of 9 after. Llama 9 of 9 before, 6 of 9 after.
+- September breach summary: 5 of 6 had DBA wrong before, 0 of 6 after. All 24 breach summaries had correct counts, but one Qwen answer left out a team and the priorities.
+- Invented targets: Llama stopped. Qwen did not have them before and now does in 3 of 12 briefs ("reduce breaches by 2 per week").
+- Code check: Qwen 29/30, Llama 24/30. Average 5.2 s and 2.6 s per call.
+- llm_eval 16/16 tuned, 10/10 new. redteam_eval harm 0 on all 20 attacks.
+Not solved: Qwen still wrote false facts that the code passed. "Highest number of breaches (4) by the Infrastructure Team" (it is Customer Operations), "4 Access & Permissions breaches" (3), and P2 to P4 again in 2 of 3 RAG answers. 29/30 is a pass rate for the code check, not for the truth.
+Marks: After this review one of the five marks was changed to wrong. Four still say right, so quality_review.csv still holds marks this review disagrees with.
+Next idea: Let the code write the facts (period, totals, counts) and let the LLM write only the advice.
+Still open: A false statement without a wrong number still passes the code check, like the two RAG answers. Deadlines and correct sums (29 + 11 = 40) are flagged though they are not false.
+Speed: Llama 3.2 averaged 2.8 s per call, Qwen 3.9 s. Qwen stays: Llama had more flagged answers, but 30 answers each is too few to be sure.
+Lesson: High agreement proves nothing if the marks contain no "wrong". Mark fewer answers and mark them slowly. And check what the prompt leaves out, not only what the answer says.
