@@ -117,6 +117,7 @@ def write_summary(stats, breakdown):
 ACTIONS_HEADING = "TOP 3 ACTIONS:"
 FAILED = "Code-written (the AI's action failed a check): "
 NO_AI = "Code-written (the AI is not available): "
+NO_BREACH = "Code-written (no breaches in this period): "
 SAFE_ACTIONS = ["Review the breached tickets of {team} with its team lead.",
                 "Check the open and At Risk tickets of {team} every day.",
                 "Ask {team} what slowed its breached tickets, and fix the first cause."]
@@ -168,6 +169,8 @@ def checked_actions(text, prompt, breakdown):
 def generate_brief_narrative(stats, breakdown, refresh=False, cache_info=None):
     """Executive Summary written by code, Top 3 Actions by the local LLM and checked in code."""
     summary = write_summary(stats, breakdown)
+    if stats['breached'] == 0:  # every action must name a breaching team, so there is nothing to ask the AI
+        return summary, [NO_BREACH + a for a in SAFE_NO_BREACH]
     # Team and category names come from tickets: clean them before they enter the prompt
     teams, prios, cats = _cleaned(breakdown).values()
     prompt = f"""You are an SLA manager writing the Top 3 Actions of an Executive Brief.

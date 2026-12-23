@@ -209,6 +209,7 @@ Limits:
 | `unrecognized arguments: # ...` | zsh reads the note after `#` as input. Run the command without it |
 | Hugging Face error 429 | After the first download, run `export HF_HUB_OFFLINE=1` |
 | Weekly Brief actions all say "Code-written (the AI is not available)" | The AI call failed. The summary is still correct, it is written by code. See Recent Failures in the LLM Health tab |
+| Weekly Brief actions all say "Code-written (no breaches in this period)" | Normal. Every action must name a team with breaches, so the AI is not asked |
 | A Weekly Brief action says "Code-written (the AI's action failed a check)" | The AI's action had a number, a deadline, no team from the data, or called the wrong team the worst. The reason is printed in the terminal running Streamlit. Nothing to fix unless it happens often |
 | An answer says "Saved answer from ..." and looks out of date | Click **Generate again**. To drop every saved answer, click **Clear saved answers** in the LLM Health tab, or delete `llm_cache.db` |
 | `LLM cache skipped: ...` in the terminal | The cache file is damaged or Ollama was not reachable. The app still works without it. Delete `llm_cache.db` if it keeps happening |

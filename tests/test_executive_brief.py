@@ -149,6 +149,17 @@ def test_code_written_actions_pass_the_check(bd):
     assert all(check_action(a, prompt, top) == [] for a in safe_actions(bd))
 
 
+def test_zero_breaches_does_not_ask_the_ai(monkeypatch):
+    def boom(*a, **k):
+        raise AssertionError("the AI was asked")
+    monkeypatch.setattr(executive_brief.requests, "post", boom)
+    monkeypatch.setattr(executive_brief.llm_cache, "lookup", boom)
+    summary, actions = generate_brief_narrative({**STATS, "breached": 0},
+                                                {"by_team": {}, "by_priority": {}, "by_category": {}})
+    assert "No tickets breached SLA." in summary
+    assert len(actions) == 3 and all(a.startswith(executive_brief.NO_BREACH) for a in actions)
+
+
 def test_zero_breaches_gives_general_actions():
     assert safe_actions({"by_team": {}, "by_priority": {}, "by_category": {}}) == executive_brief.SAFE_NO_BREACH
 

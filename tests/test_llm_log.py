@@ -32,7 +32,7 @@ def test_success_is_logged(monkeypatch):
 
 def test_failure_hidden_by_fallback_is_logged(monkeypatch):
     monkeypatch.setattr(executive_brief.requests, "post", refused)
-    stats = {"period": "All data", "total": 1, "breached": 0, "compliance": 100, "avg_resolution": 1, "avg_csat": 5}
+    stats = {"period": "All data", "total": 1, "breached": 1, "compliance": 0, "avg_resolution": 1, "avg_csat": 5}
     summary, _ = executive_brief.generate_brief_narrative(stats, {"by_team": {}, "by_priority": {}, "by_category": {}})
     assert "100% compliance" in summary  # user still gets the fallback
     row = load_calls().iloc[0]

@@ -200,3 +200,29 @@ def test_team_name_with_a_digit_is_not_a_number():
 
 def test_most_is_fine_for_a_team_tied_for_the_most():
     assert check_action("Customer Operations has the most breaches: coach it.", BRIEF_PROMPT, TOP) == []
+
+
+REVIEW_PROMPT = ("<data>\nPeriod: All data\nBreaches by team: {'Customer Operations': 11, 'IAM Support': 10, "
+                 "'Cloud Ops': 8, 'Engineering Tier 2': 7}\n</data>")
+
+
+@pytest.mark.parametrize("action", [
+    "Improve response times for Cloud Ops by optimizing their workflow.",
+    "Reduce breaches in IAM Support by reviewing access requests daily.",
+    "Make triage of critical tickets a top priority for Cloud Ops.",
+    "Review the most common issues in IAM Support.",
+    "Ask team leads in Cloud Ops to coach the Engineering Tier 2 team."])
+def test_normal_advice_is_not_replaced(action):
+    # PR review: "by optimizing" was read as a target, "top priority" as calling a team the worst
+    assert check_action(action, REVIEW_PROMPT, ["Customer Operations"]) == []
+
+
+@pytest.mark.parametrize("action,problem", [
+    ("Cloud Ops should reduce breaches by two tickets.", "target or deadline"),
+    ("Cut breaches in Cloud Ops by half.", "target or deadline"),
+    ("Cloud Ops has eleven breaches to review.", "has a number"),
+    ("Cloud Ops had more breaches than any other team.", "the worst"),
+    ("Cloud Ops had the most breaches.", "the worst"),
+    ("Coach the Network team with Cloud Ops.", "teams not in the data: Network")])
+def test_false_or_invented_advice_is_replaced(action, problem):
+    assert problem in "; ".join(check_action(action, REVIEW_PROMPT, ["Customer Operations"]))

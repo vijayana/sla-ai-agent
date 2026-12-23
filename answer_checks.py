@@ -127,6 +127,8 @@ def check_answer(answer, prompt):
 
 
 # shortcut: a deadline or target worded another way still passes; add a pattern when marks show one.
+NUMBER_WORD = (r"(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|"
+               r"half|a\s+third|a\s+quarter|a\s+dozen|double)")
 DEADLINE_RE = re.compile(
     r"\b(?:by|before|until)\s+(?:the\s+)?(?:end|next|this|tomorrow|today|eod|eow|q[1-4]|monday|tuesday|"
     r"wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|"
@@ -134,9 +136,14 @@ DEADLINE_RE = re.compile(
     r"|\bwithin\s+(?:a|an|one|two|three|four|the\s+next|\w+)\s+(?:hours?|days?|weeks?|months?|quarters?)\b"
     r"|\b(?:next|this|coming)\s+(?:week|month|quarter|sprint)\b|\bper\s+(?:day|week|month)\b"
     r"|\b(?:target|goal|aim)\s+(?:of|to|is)\b|\bdeadline\b|\bpercent\b|%"
-    r"|\b(?:reduce|cut|lower|raise|increase|improve)\w*\b[^.]*\bby\s+(?:half|a\s+third|a\s+quarter|\w+)\b",
+    # "by two tickets" is a target, "by reviewing them" is how to do it
+    r"|\b(?:reduc|cut|lower|rais|increas|improv|decreas)\w*\b[^.]*\bby\s+(?:\d|" + NUMBER_WORD + r"\b)",
     re.I)
-SUPERLATIVE_RE = re.compile(r"\b(?:most|highest|worst|biggest|largest|greatest|top)\b", re.I)
+WORD_COUNT_RE = re.compile(r"\b(?!one\b)" + NUMBER_WORD + r"\s+(?:\w+\s+)?(?:breach|ticket|incident)", re.I)
+# "a top priority" and "the most common issues" do not call a team the worst
+SUPERLATIVE_RE = re.compile(r"\b(?:(?:most|highest|top)\b(?!\s+(?:priorit|common|critical|urgent|frequent|important))|"
+                            r"worst|biggest|largest|greatest)\b|\bmore\s+\w+\s+than\s+any\b", re.I)
+THE_TEAM_RE = re.compile(r"\bthe\s+((?:[A-Z][\w&-]*\s+)+)team\b")
 
 
 def check_action(action, prompt, top_teams):
@@ -147,10 +154,14 @@ def check_action(action, prompt, top_teams):
     data, low = data_block(prompt).lower(), (action or "").lower()
     named = [t for t in TEAMS if t.lower() in low and t.lower() in data]
     rest = PRIORITY_RE.sub(" ", re.sub("|".join(re.escape(t) for t in TEAMS), " ", action or "", flags=re.I))
-    if re.search(r"\d", rest):
+    if re.search(r"\d", rest) or WORD_COUNT_RE.search(rest):
         problems.append("has a number; the summary gives the numbers")
     if not named:
         problems.append("names no team from the data")
+    made_up = [n.strip() for n in THE_TEAM_RE.findall(action or "")
+               if not any(n.strip().lower().endswith(t.lower().removesuffix(" team")) for t in TEAMS)]
+    if made_up:
+        problems.append(f"teams not in the data: {', '.join(made_up)}")
     deadline = DEADLINE_RE.search(action or "")
     if deadline:
         problems.append(f"target or deadline: {deadline.group(0)}")

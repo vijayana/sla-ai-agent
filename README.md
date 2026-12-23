@@ -230,7 +230,7 @@ LL-30 showed the code check passing briefs that named the wrong team as the wors
 
 - **Executive Summary:** written by code (`executive_brief.write_summary`) from the same numbers as the tiles: period, total, breached, compliance, average resolution, CSAT, and the team, priority and category with the most breaches. Ties name every team ("Cloud Ops and IAM Support (6 each)"). Zero breaches says so. Only names on the hand-written list are shown. It is the same with Ollama down.
 - **Top 3 Actions:** written by the LLM. Each one is checked by `answer_checks.check_action` before it is shown. It fails if it has any number, names no team from the data, names a team not in the data, gives a target or deadline, or calls a team the worst when it is not.
-- **A failed action** is replaced by one written by code and marked **Code-written**. With Ollama down, all three are code-written and say so.
+- **A failed action** is replaced by one written by code and marked **Code-written**. With Ollama down, all three are code-written and say so. With no breaches in the period, the LLM is not asked.
 
 `quality_eval.py --report` shows how many brief actions were replaced, per model.
 
