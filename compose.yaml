@@ -1,0 +1,23 @@
+# docker compose up -d   ->  http://127.0.0.1:8501
+# The app has no login, so it is published on this machine only (127.0.0.1), never 0.0.0.0.
+# Staging next to it: SLA_PORT=8502 docker compose -p sla-staging up -d   (own volume, own data)
+services:
+  dashboard:
+    image: ghcr.io/vijayana/sla-ai-agent:${SLA_VERSION:-local}
+    build:
+      context: .
+      args:
+        APP_VERSION: ${SLA_VERSION:-local}
+    ports:
+      - "127.0.0.1:${SLA_PORT:-8501}:8501"
+    environment:
+      OLLAMA_HOST: http://host.docker.internal:11434
+      SLA_DATA_DIR: /data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"  # Linux; Docker Desktop on Mac already has it
+    volumes:
+      - sla-data:/data
+    restart: unless-stopped
+
+volumes:
+  sla-data:

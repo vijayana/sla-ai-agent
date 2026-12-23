@@ -22,9 +22,10 @@ from datetime import datetime, timedelta, timezone
 
 import ollama
 
+from config import data_path
 from llm_log import log_cache_hit
 
-CACHE_DB = "llm_cache.db"
+CACHE_DB = data_path("llm_cache.db")
 MAX_AGE = timedelta(days=7)
 MAX_ENTRIES = 500
 ENABLED = False

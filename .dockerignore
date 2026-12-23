@@ -1,0 +1,19 @@
+# Never in the image: secrets, history, local environments, data and logs
+.env
+.env.*
+.git
+.github
+venv
+.venv
+*.db
+*.pkl
+eval_runs
+*.log
+logs
+__pycache__
+.pytest_cache
+.ruff_cache
+.coverage
+tests
+docs
+VIVA_PREP_PRIVATE.md

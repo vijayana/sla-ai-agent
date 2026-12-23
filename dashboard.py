@@ -10,12 +10,14 @@ from llm_summary import breach_summary_prompt, get_llm_summary
 from executive_brief import get_weekly_stats, get_breach_breakdown, generate_brief_narrative, get_breached_tickets
 from auto_triage import predict_triage, find_similar, get_suggestion
 from llm_log import load_cache_hits, load_calls, load_evals, summarize
+from config import APP_VERSION
 import llm_cache
 
 llm_cache.enable()  # the dashboard reuses answers; the evals never do
 
 st.set_page_config(page_title="SLA AI Agent", layout="wide")
 st.title("📊 SLA AI Agent - Dashboard")
+st.caption(f"Version {APP_VERSION}")
 
 
 def saved_note(info, flag):

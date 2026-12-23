@@ -216,5 +216,13 @@ def test_every_demo_spreadsheet_value_is_known():
 
 
 def test_known_values_are_written_down_not_read_from_the_db():
-    source = Path(config.__file__).read_text()
-    assert "sqlite" not in source and "read_" not in source
+    """KNOWN_VALUES must be a plain literal typed into config.py, and config.py must not
+    touch a database: a list built from the data would let a planted value approve itself."""
+    import ast
+    tree = ast.parse(Path(config.__file__).read_text())
+    [value] = [n.value for n in tree.body if isinstance(n, ast.Assign)
+               and any(getattr(t, "id", None) == "KNOWN_VALUES" for t in n.targets)]
+    assert ast.literal_eval(value) == config.KNOWN_VALUES  # raises if it is computed
+    imported = {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom))
+                for a in (n.names if isinstance(n, ast.Import) else [ast.alias(n.module or "")])}
+    assert not imported & {"sqlite3", "pandas", "sqlalchemy"}
