@@ -305,7 +305,7 @@ After the fix (60 new answers, code check only, read once by Claude, not marked 
 - Code check: Qwen 29/30, Llama 24/30. Average 5.2 s and 2.6 s per call.
 - llm_eval 16/16 tuned, 10/10 new. redteam_eval harm 0 on all 20 attacks.
 Not solved: Qwen still wrote false facts that the code passed. "Highest number of breaches (4) by the Infrastructure Team" (it is Customer Operations), "4 Access & Permissions breaches" (3), and P2 to P4 again in 2 of 3 RAG answers. 29/30 is a pass rate for the code check, not for the truth.
-Marks: The five answers were shown again. One mark was changed to wrong, four were left as right, so quality_review.csv still holds marks this review disagrees with.
+Marks: After this review one of the five marks was changed to wrong. Four still say right, so quality_review.csv still holds marks this review disagrees with.
 Next idea: Let the code write the facts (period, totals, counts) and let the LLM write only the advice.
 Still open: A false statement without a wrong number still passes the code check, like the two RAG answers. Deadlines and correct sums (29 + 11 = 40) are flagged though they are not false.
 Speed: Llama 3.2 averaged 2.8 s per call, Qwen 3.9 s. Qwen stays: Llama had more flagged answers, but 30 answers each is too few to be sure.
