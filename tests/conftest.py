@@ -32,6 +32,14 @@ def temp_llm_log(monkeypatch, tmp_path):
     monkeypatch.setattr(llm_log, "LOG_DB", str(tmp_path / "llm_log.db"))
 
 
+@pytest.fixture(autouse=True)
+def temp_eval_scores(monkeypatch, tmp_path):
+    """Tests never write to the real eval_scores.json."""
+    import check_eval_gate
+
+    monkeypatch.setattr(check_eval_gate, "SCORES_FILE", tmp_path / "eval_scores.json")
+
+
 @pytest.fixture
 def tickets_df():
     return pd.DataFrame(ROWS, columns=COLUMNS)

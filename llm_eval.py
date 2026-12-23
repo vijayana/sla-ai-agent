@@ -10,7 +10,8 @@ compares results, not SQL text, because many different queries can be correct.
     python3 llm_eval.py --only Q02,Q07
 
 Every LLM call is traced to eval_runs/<timestamp>.jsonl: prompt, raw response, SQL, time, score.
-A full run also saves its score to llm_log.db for the LLM Health tab.
+A full run also saves its score to llm_log.db for the LLM Health tab, and a full run with
+--runs 3 or more saves it to eval_scores.json for the CI eval gate (check_eval_gate.py).
 Exit code: 0 = all passed, 1 = something failed, 2 = could not run (Ollama or itsm.db missing).
 """
 import argparse
@@ -27,6 +28,7 @@ import ollama
 import pandas as pd
 
 import ask_data
+from check_eval_gate import MIN_RUNS, fingerprint, save_section
 from config import OLLAMA_MODEL
 from llm_log import log_eval
 
@@ -248,7 +250,16 @@ def print_gold(items):
         print(f"{q['id']}  {q['question']}\n     Answer: {answer}\n     Tests:  {q['tests']}")
 
 
+def model_digest():
+    """Ollama's digest for OLLAMA_MODEL: the same name can be re-pulled as different weights."""
+    for m in ollama.list().models:
+        if m.model == OLLAMA_MODEL:
+            return m.digest
+    return None
+
+
 def run_eval(items, runs, trace_path):
+    start_fp = fingerprint()
     schema = ask_data.get_schema()
     started = datetime.now().isoformat(timespec="seconds")
     passed, times = {}, []
@@ -272,15 +283,24 @@ def run_eval(items, runs, trace_path):
                 print(f"     Expected: {bad['expected']}\n     Got:      {bad['got']}")
                 print(f"     SQL:      {' '.join(bad['sql'].split())}\n     Tests:    {q['tests']}")
     print()
-    for prefix, label in (("Q", "Answer accuracy (tuned)"), ("N", "New questions (not tuned)")):
+    groups = {}
+    for prefix, key, label in (("Q", "tuned", "Answer accuracy (tuned)"), ("N", "new", "New questions (not tuned)")):
         group = [ok for qid, ok in passed.items() if qid.startswith(prefix)]
         if group:
+            groups[key] = {"passed": sum(group), "total": len(group)}
             print(f"{label}: {sum(group)}/{len(group)}")
-    print(f"Average {sum(times) / len(times):.1f}s per call | model {OLLAMA_MODEL}")
+    avg = sum(times) / len(times)
+    print(f"Average {avg:.1f}s per call | model {OLLAMA_MODEL}")
     print(f"Trace: {trace_path}")
     if len(items) == len(QUESTIONS):  # a partial --only run would show a misleading score
         log_eval(OLLAMA_MODEL, sum(passed.values()), len(items),
                  [f"{q['id']} {q['question']}" for q in items if not passed[q["id"]]])
+        if runs >= MIN_RUNS:  # failing scores are saved too: the gate decides, not the eval
+            save_section("llm_eval", {
+                "runs": runs, "model": OLLAMA_MODEL, "model_digest": model_digest(),
+                "avg_seconds": round(avg, 2), "groups": groups,
+                "ids": [q["id"] for q in items], "failed": [qid for qid, ok in passed.items() if not ok],
+            }, start_fp)
     return all(passed.values())
 
 
