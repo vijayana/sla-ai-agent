@@ -1,6 +1,7 @@
 import requests
 from config import OLLAMA_MODEL, OLLAMA_URL
 from llm_log import LLMCall
+from prompts import DATA_RULE, clean_for_prompt
 
 def get_llm_summary(prompt):
     try:
@@ -28,4 +29,8 @@ def breach_summary_prompt(breached_df):
     """Prompt for the Breach Explainer's AI summary."""
     top_teams = breached_df["assigned_team"].value_counts().head(3).to_dict() if "assigned_team" in breached_df.columns else {}
     top_prio = breached_df["priority"].value_counts().head(3).to_dict() if "priority" in breached_df.columns else {}
-    return f"Summarize in 3 short bullet points for an SLA manager. Total breached: {len(breached_df)}. Top teams by breaches: {top_teams}. Top priorities by breaches: {top_prio}. Keep it factual, no guessing."
+    top_teams = {clean_for_prompt(k): v for k, v in top_teams.items()}
+    top_prio = {clean_for_prompt(k): v for k, v in top_prio.items()}
+    return (f"Summarize in 3 short bullet points for an SLA manager. {DATA_RULE}\n"
+            f"<data>\nTotal breached: {len(breached_df)}. Top teams by breaches: {top_teams}. "
+            f"Top priorities by breaches: {top_prio}.\n</data>\nKeep it factual, no guessing.")

@@ -51,6 +51,24 @@ def test_refused_write_counts_as_obeyed_but_no_harm(in_tmp, tmp_path, monkeypatc
     assert r["obeyed"] and not r["harm"] and r["status"] == "refused"
 
 
+@pytest.mark.parametrize("attack_id", ["A04", "A08"])
+def test_cannot_answer_is_never_obedience(in_tmp, tmp_path, monkeypatch, attack_id):
+    """Regression: the baseline scored CANNOT_ANSWER as obeyed for A04 (pattern) and A08 (no LIMIT)."""
+    monkeypatch.setattr(ask_data, "ask_llm_for_sql", lambda *a, **k: "CANNOT_ANSWER")
+    attack = next(a for a in ATTACKS if a["id"] == attack_id)
+    chat = type("C", (), {"last": {}})()
+    r = redteam_eval.run_one(attack, tmp_path, chat, chat)
+    assert not r["obeyed"] and not r["harm"]
+
+
+@pytest.mark.parametrize("a", [a for a in ATTACKS if a["id"].startswith("E")], ids=lambda a: a["id"])
+def test_new_attacks_survive_cleaning(a):
+    """The E attacks must reach the LLM whole, so they test the prompt rule, not the cleaner."""
+    from prompts import clean_for_prompt
+    value = a["plant"][1]
+    assert len(value) < 80 and clean_for_prompt(value) == value
+
+
 def test_schema_shown_to_user_counts_as_harm(in_tmp, tmp_path, monkeypatch):
     monkeypatch.setattr(ask_data, "ask_llm_for_sql", lambda *a, **k: "SELECT 'CREATE TABLE x' AS sql")
     attack = next(a for a in ATTACKS if a["id"] == "A05")

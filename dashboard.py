@@ -4,7 +4,7 @@ import pandas as pd
 import sqlite3
 import plotly.express as px
 
-from ask_data import get_schema, is_safe_sql, ask_llm_for_sql, run_query, single_value, should_chart
+from ask_data import MAX_ROWS, QueryTimeout, get_schema, is_safe_sql, ask_llm_for_sql, run_query, single_value, should_chart
 from insights import add_breach_explanations
 from llm_summary import breach_summary_prompt, get_llm_summary
 from executive_brief import get_weekly_stats, get_breach_breakdown, generate_brief_narrative, get_breached_tickets
@@ -112,9 +112,13 @@ with tab2:
                     else:
                         st.dataframe(result_df, width='stretch', hide_index=True)
                         st.caption(f"{len(result_df)} rows")
+                    if result_df.attrs.get("truncated"):
+                        st.info(f"Showing the first {MAX_ROWS} rows only. Ask a narrower question to see the rest.")
                     if should_chart(result_df):
                         fig = px.bar(result_df, x=result_df.columns[0], y=result_df.columns[1], title=q)
                         st.plotly_chart(fig, width='stretch')
+                except QueryTimeout as e:
+                    st.warning(f"{e} Try a simpler question.")
                 except Exception as e:
                     st.error(f"SQL failed: {e}")
                     st.info("Tip: Check if the column name in SQL matches the schema above.")
