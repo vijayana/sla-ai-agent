@@ -9,6 +9,7 @@ the correct SQL and removes any private data first, because the repo is public. 
 that still says TODO fails the eval loudly instead of passing quietly.
 """
 import argparse
+import json
 import sys
 
 import feedback
@@ -33,9 +34,10 @@ def draft(r):
         "#   3. Set kind: number, top, table, list or refuse.",
         "#   4. Run python3 llm_eval.py --runs 3, then: python3 review_feedback.py --done " + str(r["id"]),
         f"# The SQL the app ran (reported wrong): {sql}",
-        f'    {{"id": {next_new_id()!r}, "kind": "TODO", "question": {r["question"]!r},',
+        f'    {{"id": {json.dumps(next_new_id())}, "kind": "TODO", '
+        f'"question": {json.dumps(r["question"], ensure_ascii=False)},',
         '     "gold": "TODO: write the correct SQL by hand",',
-        f'     "tests": {("From user report #" + str(r["id"]) + note)!r}}},',
+        f'     "tests": {json.dumps("From user report #" + str(r["id"]) + note, ensure_ascii=False)}}},',
     ])
 
 
