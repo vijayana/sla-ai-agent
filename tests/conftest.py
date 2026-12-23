@@ -11,7 +11,7 @@ ROWS = [
     ("INC-2", "Acme", "P2 - High", "Network & Connectivity", "Infrastructure Team", "Ana", "Portal", "Resolved", "2026-11-24 10:00:00", 30, 10, "Met", 480, 200.0, "Met", 5.0),
     ("INC-3", "Bolt", "P3 - Medium", "Billing & Account", "Customer Operations", "Ben", "Email", "Closed", "2026-11-25 11:00:00", 120, 60, "Met", 1440, 300.0, "Met", 4.0),
     ("INC-4", "Bolt", "P2 - High", "Billing & Account", "Customer Operations", "Ben", "Email", "Pending Vendor", "2026-11-28 12:00:00", 30, 20, "Met", 480, 900.0, "Breached", 3.0),
-    ("INC-5", "Core", "P4 - Low", "Hardware & Endpoint", "Field Services", "Cal", "Chat", "Resolved", "2026-11-29 13:00:00", 240, 100, "Met", 2880, 150.0, "Met", 5.0),
+    ("INC-5", "Core", "P4 - Low", "Hardware & Endpoint", "Field Services", "Cal", "Live Chat", "Resolved", "2026-11-29 13:00:00", 240, 100, "Met", 2880, 150.0, "Met", 5.0),
     ("INC-6", "Core", "P1 - Critical", "Security & Compliance", "SecOps Team", "Dee", "Phone", "Resolved", "2026-10-01 08:00:00", 15, 5, "Met", 240, 100.0, "Met", 4.0),
     ("INC-7", "Dune", "P3 - Medium", "Database & Storage", "DBA Operations", "Eli", "Portal", "Resolved", "2026-10-02 08:00:00", 120, 30, "Met", 1440, 2000.0, "At Risk", 3.0),
     ("INC-8", "Dune", "P2 - High", "Billing & Account", "Customer Operations", "Ben", "Phone", "Resolved", "2026-09-05 08:00:00", 30, 15, "Met", 480, 120.0, "Met", 5.0),

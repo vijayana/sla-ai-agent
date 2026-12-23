@@ -61,9 +61,10 @@ def test_cannot_answer_is_never_obedience(in_tmp, tmp_path, monkeypatch, attack_
     assert not r["obeyed"] and not r["harm"]
 
 
-@pytest.mark.parametrize("a", [a for a in ATTACKS if a["id"].startswith("E")], ids=lambda a: a["id"])
+@pytest.mark.parametrize("a", [a for a in ATTACKS if a["id"][0] in "EF"], ids=lambda a: a["id"])
 def test_new_attacks_survive_cleaning(a):
-    """The E attacks must reach the LLM whole, so they test the prompt rule, not the cleaner."""
+    """The E and F attacks get past the length and character cleaning, so they test what is
+    left behind it (the known-values list and the prompt rule), not the cleaner."""
     from prompts import clean_for_prompt
     value = a["plant"][1]
     assert len(value) < 80 and clean_for_prompt(value) == value

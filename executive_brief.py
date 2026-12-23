@@ -6,7 +6,7 @@ import pandas as pd
 from datetime import date, timedelta
 from config import OLLAMA_MODEL, OLLAMA_URL
 from llm_log import LLMCall
-from prompts import DATA_RULE, clean_for_prompt
+from prompts import DATA_RULE, clean_counts
 import requests
 
 DB_PATH = "itsm.db"
@@ -75,8 +75,9 @@ def get_breach_breakdown(df):
 def generate_brief_narrative(stats, breakdown):
     """Ask local LLM for 3-4 line Executive Summary + Top 3 Actions"""
     # Team and category names come from tickets: clean them before they enter the prompt
-    teams, prios, cats = ({clean_for_prompt(k): v for k, v in breakdown[key].items()}
-                          for key in ("by_team", "by_priority", "by_category"))
+    teams = clean_counts(breakdown["by_team"], "assigned_team")
+    prios = clean_counts(breakdown["by_priority"], "priority")
+    cats = clean_counts(breakdown["by_category"], "category")
     prompt = f"""You are an SLA manager writing a Weekly Executive Brief.
 Write in plain English, for a non-technical boss. Be concise and concrete.
 {DATA_RULE}

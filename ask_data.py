@@ -57,10 +57,10 @@ def get_schema():
         schema += f"Table {t}: {', '.join(cols)}\n"
     conn.close()
     if "tickets" in tables:
-        # A value that cleaning would change is left out, not altered: the LLM copies these
-        # verbatim into WHERE filters, so an altered value would match nothing
+        # A value that cleaning would change (or that is not a known value) is left out, not
+        # altered: the LLM copies these verbatim into WHERE filters, so an altered value matches nothing
         values = {col: kept for col, vals in get_column_values().items()
-                  if (kept := [v for v in vals if clean_for_prompt(v) == v])}
+                  if (kept := [v for v in vals if clean_for_prompt(v, col) == v])}
         if values:
             schema += "\nExact stored values (use these verbatim in WHERE filters):\n"
             for col, vals in values.items():

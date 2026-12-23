@@ -5,12 +5,12 @@ import requests
 from config import OLLAMA_MODEL, OLLAMA_URL
 from llm_log import LLMCall
 from prompts import DATA_RULE, clean_for_prompt
-from rag_common import MODEL_NAME, grounding_warnings, load_index, majority, top_k
+from rag_common import MODEL_NAME, ROW_COLUMNS, grounding_warnings, load_index, majority, top_k
 
 
 def build_context(rows, top_idx):
     def c(i, col):
-        return clean_for_prompt(rows[i][col])
+        return clean_for_prompt(rows[i][col], ROW_COLUMNS[col])
     return "".join(
         f"- Ticket {c(i, 0)}: {c(i, 3)} for {c(i, 1)}, Priority {c(i, 2)}, Team {c(i, 4)}, "
         f"Channel {c(i, 6)}, Status {c(i, 7)}, CSAT {c(i, 8)}\n"

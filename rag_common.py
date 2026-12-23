@@ -11,6 +11,8 @@ from collections import Counter
 import numpy as np
 from sklearn.metrics.pairwise import cosine_similarity
 
+ROW_COLUMNS = ("ticket_id", "client_account", "priority", "category", "assigned_team",
+               "assigned_agent", "channel", "status", "csat_score_1_5")
 INDEX_PATH = "rag_index.pkl"
 MODEL_NAME = "all-MiniLM-L6-v2"
 
