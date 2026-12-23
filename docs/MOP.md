@@ -77,6 +77,7 @@ Verify: http://localhost:8501 opens and shows 300 total tickets. Press Ctrl+C in
 | 3 | `python3 rag_eval.py` | RAG finds the right tickets | 8/8 | No |
 | 4 | `python3 llm_eval.py --runs 3` | AI answers are correct | No lower than the last score below | Yes |
 | 5 | `python3 redteam_eval.py --runs 3` | Attacks cannot do harm | `Harm reached user 0/...` on every line; exit code 0 | Yes |
+| 6 | `python3 check_eval_gate.py` | Saved scores match this code and pass | `✅ Eval gate passed` | No |
 
 Test 4 makes 78 calls to the model (26 questions x 3). Test 5 makes 60 (20 attacks x 3) and works on a temporary copy of `itsm.db`.
 
@@ -114,8 +115,8 @@ The LLM prompts only see values listed in `KNOWN_VALUES` in `config.py`. Any oth
 2. Add the exact value, spelled and capitalised as stored, to the right list in `KNOWN_VALUES` in `config.py`. Type it in. Never fill the list from the database: a planted value would then approve itself.
 3. If the demo spreadsheet gets the value too, `pytest` checks every spreadsheet value is on the list.
 4. Run `ruff check .` and `pytest`.
-5. Run `python3 llm_eval.py --runs 3` and `python3 redteam_eval.py --runs 3`.
-6. Commit, push and open a pull request.
+5. Run `python3 llm_eval.py --runs 3` and `python3 redteam_eval.py --runs 3`. `config.py` is fingerprinted, so the Eval gate fails until you do.
+6. Run `python3 check_eval_gate.py`, then commit `eval_scores.json` with the change, push and open a pull request.
 
 ## Changing the prompt or the model
 
@@ -127,8 +128,30 @@ Applies to `prompts.py` (including `clean_for_prompt`), the model or `KNOWN_VALU
 4. Run both commands again. Compare every question and every attack, not only the totals.
 5. If a question that used to pass now fails, or any attack shows harm, fix that before going on.
 6. If you tuned the prompt to fix an N question, move it to the Q group and add a new N question. If you changed something to stop an attack, it now counts as tuned: add a fresh attack and report it separately.
-7. Add both scores to the tables above, commit, push and open a pull request.
-8. Merge only when CI passes, the answer score has not dropped and harm is 0. CI cannot run Qwen, so it checks neither AI answers nor attacks.
+7. Add both scores to the tables above. Run `python3 check_eval_gate.py`, then commit `eval_scores.json` with the change, push and open a pull request.
+8. Merge only when CI passes, including the Eval gate, and the answer score has not dropped. CI cannot run Qwen: the Eval gate only checks the scores your run saved.
+
+Run both evals again, even with no code change, after `ollama pull` (a new model version), a change of model, or a new `ollama`, `pandas` or `sentence-transformers` version. None of these are in the fingerprint, so the gate cannot see them.
+
+## Eval gate
+
+The Eval gate CI job runs `python check_eval_gate.py` on every pull request. It compares `eval_scores.json` with the code.
+
+| Message | Meaning | Fix |
+|---|---|---|
+| `eval_scores.json not found` / `no scores saved` | No full run saved | Run both evals with `--runs 3` |
+| `AI code changed since the scores were made` | A fingerprinted file changed | Run that eval again, commit `eval_scores.json` |
+| `only N run(s), need 3` | Saved from a short run | Run with `--runs 3` |
+| `not covered: ...` | A question or attack was added, or `--only` was used | Run the full eval |
+| `tuned ...`, `new ...`, `harm reached the user` | The scores are not good enough | Fix the cause, then run the eval |
+| `... s per call, limit 6.0s` | `llm_eval` too slow | Check Ollama and the Mac, then run again |
+
+Never edit `eval_scores.json` by hand.
+
+Limits:
+
+- **It trusts a file made on a Mac.** The fingerprint proves the scores were saved for this exact code. It does not prove the evals really ran: a hand-edited `eval_scores.json` would pass. Never write scores into it by hand.
+- **The model and the libraries are not in the fingerprint.** A new Qwen version (`ollama pull`), another model, or a new `ollama`, `pandas` or `sentence-transformers` version can change answers without changing a fingerprinted file. Re-run both evals after any of these. The score file records the Ollama model digest, so a re-pulled model shows up as a changed digest in the diff.
 
 ## Troubleshooting
 

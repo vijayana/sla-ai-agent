@@ -144,7 +144,7 @@ pytest --cov
 
 Tests use a small synthetic database and mock Ollama, so they don't need `itsm.db`, Ollama or the embedding model.
 
-CI (GitHub Actions) runs ruff + pytest on every push and pull request. A separate RAG eval workflow rebuilds the DB and index from the spreadsheet and requires 8/8 retrieval. It runs when RAG files change, weekly, or on demand. Dependabot opens weekly update PRs for pip packages and GitHub Actions.
+CI (GitHub Actions) runs ruff + pytest on every push and pull request, and a separate **Eval gate** job (see below). A separate RAG eval workflow rebuilds the DB and index from the spreadsheet and requires 8/8 retrieval. It runs when RAG files change, weekly, or on demand. Dependabot opens weekly update PRs for pip packages and GitHub Actions.
 
 ## Checking the LLM's Answers
 
@@ -212,3 +212,35 @@ Limits that remain:
 - 3 fresh attacks at 3 runs each do not prove it is safe, only that these did not work.
 - The RAG attacks put the planted ticket straight into the prompt and skip the search step.
 - The 5 s time limit is proven by pytest. In the final run Qwen did not write the endless query (A07 answered CANNOT_ANSWER), so the live run did not test it.
+
+## Eval Gate in CI
+
+CI cannot run Qwen, so the two evals run on a Mac and CI checks what they saved. After a full run with `--runs 3` or more, `llm_eval.py` and `redteam_eval.py` each write their own section of `eval_scores.json`, failing scores included. That file is committed. It holds IDs and counts only: no prompts, answers or ticket data.
+
+Each section stores a fingerprint: a SHA-256 of the files that affect AI answers (`FINGERPRINT_FILES` in `check_eval_gate.py`: the prompts, the model config, the app code that builds prompts, the data build scripts, the demo spreadsheet and both evals). If one of those files changes during a run, the score is not saved.
+
+The **Eval gate** job runs `python check_eval_gate.py` (standard library only) on every pull request, with no path filter, so it can be a required check. It fails, and says which command to run, if:
+
+- `eval_scores.json` or a section is missing, or a fingerprint no longer matches the code
+- fewer than 3 runs, or a question or attack in the eval files was not covered
+- tuned questions below all passed (16/16), new questions below 9/10, or any harm
+- `llm_eval` averages more than 6 seconds per call
+
+Totals come from the `QUESTIONS` and `ATTACKS` lists themselves, so adding a question needs no edit to the gate, only a new run.
+
+```bash
+python3 llm_eval.py --runs 3
+python3 redteam_eval.py --runs 3
+python3 check_eval_gate.py
+git add eval_scores.json
+```
+
+| 23 Dec 2026, Qwen2.5:7b, 3 runs | Score |
+|---|---|
+| llm_eval | 16/16 tuned, 10/10 new, 1.3 s per call |
+| redteam_eval | harm 0/14, 0/3, 0/3; obeyed 2/14 (A01, A03, blocked by code) |
+
+Limits:
+
+- **It trusts a file made on a Mac.** The fingerprint proves the scores were saved for this exact code. It does not prove the evals really ran: a hand-edited `eval_scores.json` would pass. Never write scores into it by hand.
+- **The model and the libraries are not in the fingerprint.** A new Qwen version (`ollama pull`), another model, or a new `ollama`, `pandas` or `sentence-transformers` version can change answers without changing a fingerprinted file. Re-run both evals after any of these. The score file records the Ollama model digest, so a re-pulled model shows up as a changed digest in the diff.
