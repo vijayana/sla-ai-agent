@@ -12,4 +12,5 @@ KNOWN_VALUES = {
     "assigned_team": ["Cloud Ops", "Customer Operations", "DBA Operations", "Engineering Tier 2",
                       "Field Services", "IAM Support", "Infrastructure Team", "SecOps Team"],
     "channel": ["API Alert", "Email", "Live Chat", "Phone", "Portal"],
+    "resolution_sla_status": ["At Risk", "Breached", "Met"],
 }
