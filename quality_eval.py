@@ -14,6 +14,9 @@ not written, so it can't sway your marks. --report works it out again from the a
 Use it instead of a spreadsheet, which can change long answers when it saves. To correct marks:
 python3 quality_eval.py --mark --only breach-sep,rag-database
 
+Since LL-31 the brief's summary is written by code and only its three actions come from the AI. An action
+that failed the code check is shown as "Code-written ..."; --report counts them per model.
+
 After a prompt change, collect into a new file with --file, so the marked answers stay as they were.
 Every LLM call is traced to eval_runs/quality-<timestamp>.jsonl. Nothing goes to eval_scores.json.
 Exit code: 0 = done, 1 = no marks yet (report) or all answers already collected (collect), 2 = could not run.
@@ -39,6 +42,7 @@ import llm_summary
 import rag_answer
 from answer_checks import check_answer, data_block
 from config import OLLAMA_MODEL
+from executive_brief import FAILED
 from insights import add_breach_explanations
 from redteam_eval import PostTracer
 
@@ -192,7 +196,8 @@ def mark(path=REVIEW_FILE, ask=input, only=None):
     todo = [r for r in first if (r["id"] in only if only else not r["your_mark"].strip())]
     random.shuffle(todo)  # so the order doesn't give the model away
     print("right = every fact matches the data. wrong = any fact does not, even if it reads well.\n"
-          "Advice can't be checked against the data: judge only the facts in it. Notes go into a public repo.")
+          "Advice can't be checked against the data: judge only the facts in it. Notes go into a public repo.\n"
+          "Brief: the summary is written by code; lines starting \"Code-written\" replaced an AI action.")
     i = 0
     try:
         while i < len(todo):
@@ -245,6 +250,12 @@ def report(path=REVIEW_FILE):
         avg = f"{sum(secs) / len(secs):.1f}s" if secs else "n/a"
         you = f"{right}/{len(marked)} right" if marked else "not marked"
         print(f"  {model:12} code pass {ok}/{len(mine)} | you: {you} | average {avg} per call")
+        # LL-31 briefs only (their prompt no longer asks for a summary): line 1 is the summary, then the actions
+        actions = [line for r in mine if r["feature"] == "brief" and "EXECUTIVE SUMMARY" not in r["prompt"]
+                   for line in r["answer"].splitlines()[1:]]
+        if actions:
+            replaced = sum(line.startswith(FAILED) for line in actions)
+            print(f"  {'':12} brief actions replaced by code: {replaced}/{len(actions)}")
 
     marked = [r for r in rows if r["mark"]]
     print(f"\nMarked {len(marked)} of {len(rows)} answers.")
