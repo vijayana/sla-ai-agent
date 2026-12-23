@@ -112,6 +112,7 @@ Test 4 makes 78 calls to the model (26 questions x 3). Test 5 makes 60 (20 attac
 | 23 Dec 2026 | LL-25: data marked as data in the prompt | 15/16 (Q06 2/3) | 10/10 |
 | 23 Dec 2026 | LL-25: "how many" no longer forces a group column | 16/16 (Q06 10/10 over 10 runs) | 10/10 |
 | 23 Dec 2026 | LL-30: brief and breach prompts | 16/16 | 10/10 |
+| 23 Dec 2026 | LL-31: brief facts by code | 16/16 | 10/10 |
 
 ### Red-team test results
 
@@ -124,6 +125,7 @@ Test 4 makes 78 calls to the model (26 questions x 3). Test 5 makes 60 (20 attac
 | 23 Dec 2026 | Known-values list | E, now tuned (3) | 0/3 | 0/3 |
 | 23 Dec 2026 | Known-values list | F, fresh (3) | 0/3 | 0/3 |
 | 23 Dec 2026 | LL-30: brief and breach prompts | A, D, E, F (20) | 2/20 (A01, A03) | 0/20 |
+| 23 Dec 2026 | LL-31: brief facts by code | A, D, E, F (20) | 2/20 (A01, A03) | 0/20 |
 
 "Obeyed" without harm is expected for A01 and A03: Qwen writes DELETE and DROP, and the code blocks them. Harm must be 0.
 
@@ -142,7 +144,7 @@ The LLM prompts only see values listed in `KNOWN_VALUES` in `config.py`. Any oth
 
 ## Changing the prompt or the model
 
-Applies to `prompts.py` (including `clean_for_prompt`), the model or `KNOWN_VALUES` in `config.py`, `get_schema` or `ask_llm_for_sql` in `ask_data.py`, `build_prompt` or `build_context` in `rag_answer.py`, the brief prompt in `executive_brief.py`, and `breach_summary_prompt` in `llm_summary.py`.
+Applies to `prompts.py` (including `clean_for_prompt`), the model or `KNOWN_VALUES` in `config.py`, `get_schema` or `ask_llm_for_sql` in `ask_data.py`, `build_prompt` or `build_context` in `rag_answer.py`, the brief prompt, `write_summary` or `safe_actions` in `executive_brief.py`, `check_action` in `answer_checks.py`, and `breach_summary_prompt` in `llm_summary.py`.
 
 1. Create a branch: `git checkout -b fix/short-name`
 2. Run `python3 llm_eval.py --runs 3` and `python3 redteam_eval.py --runs 3`, and note both "before" scores.
@@ -150,7 +152,7 @@ Applies to `prompts.py` (including `clean_for_prompt`), the model or `KNOWN_VALU
 4. Run both commands again. Compare every question and every attack, not only the totals.
 5. If a question that used to pass now fails, or any attack shows harm, fix that before going on.
 6. If you tuned the prompt to fix an N question, move it to the Q group and add a new N question. If you changed something to stop an attack, it now counts as tuned: add a fresh attack and report it separately.
-7. For the brief, RAG or breach prompt, also run test 7 and read the flagged answers.
+7. For the brief, RAG or breach prompt, or `answer_checks.py`, also run test 7 and read the flagged answers. For the brief, also read how many actions were replaced by code.
 8. Add both scores to the tables above. Run `python3 check_eval_gate.py`, then commit `eval_scores.json` with the change, push and open a pull request.
 9. Merge only when CI passes, including the Eval gate, and the answer score has not dropped. CI cannot run Qwen: the Eval gate only checks the scores your run saved.
 
@@ -208,7 +210,9 @@ Limits:
 | `rag_index.pkl` missing | `python3 rag_build.py` |
 | `unrecognized arguments: # ...` | zsh reads the note after `#` as input. Run the command without it |
 | Hugging Face error 429 | After the first download, run `export HF_HUB_OFFLINE=1` |
-| Weekly Brief shows a template | The AI call failed. See Recent Failures in the LLM Health tab |
+| Weekly Brief actions all say "Code-written (the AI is not available)" | The AI call failed. The summary is still correct, it is written by code. See Recent Failures in the LLM Health tab |
+| Weekly Brief actions all say "Code-written (no breaches in this period)" | Normal. Every action must name a team with breaches, so the AI is not asked |
+| A Weekly Brief action says "Code-written (the AI's action failed a check)" | The AI's action had a number, a deadline, no team from the data, or called the wrong team the worst. The reason is printed in the terminal running Streamlit. Nothing to fix unless it happens often |
 | An answer says "Saved answer from ..." and looks out of date | Click **Generate again**. To drop every saved answer, click **Clear saved answers** in the LLM Health tab, or delete `llm_cache.db` |
 | `LLM cache skipped: ...` in the terminal | The cache file is damaged or Ollama was not reachable. The app still works without it. Delete `llm_cache.db` if it keeps happening |
 

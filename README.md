@@ -14,7 +14,7 @@ Ask your SLA data in plain English, see breaches, trends, and AI summaries — a
 - 💬 Ask Your Data - Ask in plain English, e.g. "Which team breached most in September?"
 - 🧠 Local-LLM Insights - Qwen via Ollama summarizes breaches in plain English
 - 🔍 Breach Explainer - Plain English why each ticket breached + ✨ Generate AI Summary button
-- 📄 Weekly Executive Brief - One-page narrative + Top 3 Actions + Breach Breakdown tables (By Team / Priority / Category)
+- 📄 Weekly Executive Brief - Summary written by code from the numbers + Top 3 Actions from the LLM, each checked by code + Breach Breakdown tables (By Team / Priority / Category)
 - 🤖 Auto-Triage + Resolution Suggester - Paste Title + Description, get Suggested Team + Priority + Resolution + Top 3 Similar Past Tickets
 - 🔒 Safe Text-to-SQL - LLM only proposes SQL. Validator blocks writes, plus a read-only DB connection (see Security model)
 - 🩺 LLM Health - Response time, error rate and Ask Your Data accuracy for the local LLM
@@ -38,13 +38,13 @@ Ask your SLA data in plain English, see breaches, trends, and AI summaries — a
 - config.py - ONE place for the Ollama model, its address (OLLAMA_HOST), the data folder (SLA_DATA_DIR) and the version
 - VERSION - the release version, shown under the dashboard title
 - insights.py - Breach Explainer logic: WHY signals
-- executive_brief.py - Weekly Brief stats + narrative
+- executive_brief.py - Weekly Brief stats, code-written summary, checked LLM actions
 - auto_triage.py - Auto-Triage: Team + Priority + Resolution Suggester
 - llm_log.py - Logs every LLM call (time, tokens, errors) to llm_log.db
 - llm_eval.py - Ask Your Data accuracy: 26 questions checked against hand-written SQL (needs Ollama)
 - redteam_eval.py - 20 attacks on the AI features (needs Ollama)
 - quality_eval.py, answer_checks.py - Are the written answers true to their data? Code check against a person's marks (needs Ollama to collect)
-- quality_review.csv, quality_after.csv - 60 answers before the LL-30 prompt fix (20 marked) and 60 after it (demo data)
+- quality_review.csv, quality_after.csv, quality_ll31.csv - 60 answers each: before the LL-30 prompt fix (20 marked), after it, and after LL-31 (demo data)
 - check_eval_gate.py - CI check that saved eval scores match the code and pass
 - llm_cache.py - Saved answers (llm_cache.db)
 - feedback.py, review_feedback.py - "Report wrong answer" reports (feedback.db) and their review
@@ -224,9 +224,26 @@ The code check (`answer_checks.py`) flags ticket IDs, teams and numbers that are
 
 `quality_review.csv` holds the answers before the fix, with marks. `quality_after.csv` holds the answers after it, not marked.
 
+### Weekly Brief since LL-31: code writes the facts
+
+LL-30 showed the code check passing briefs that named the wrong team as the worst. So the brief is now split:
+
+- **Executive Summary:** written by code (`executive_brief.write_summary`) from the same numbers as the tiles: period, total, breached, compliance, average resolution, CSAT, and the team, priority and category with the most breaches. Ties name every team ("Cloud Ops and IAM Support (6 each)"). Zero breaches says so. Only names on the hand-written list are shown. It is the same with Ollama down.
+- **Top 3 Actions:** written by the LLM. Each one is checked by `answer_checks.check_action` before it is shown. It fails if it has any number, names no team from the data, names a team not in the data, gives a target or deadline, or calls a team the worst when it is not.
+- **A failed action** is replaced by one written by code and marked **Code-written**. With Ollama down, all three are code-written and say so. With no breaches in the period, the LLM is not asked.
+
+`quality_eval.py --report` shows how many brief actions were replaced, per model.
+
+| 23 Dec 2026, 12 briefs per model | Qwen2.5:7b | Llama 3.2 |
+|---|---|---|
+| Actions replaced by code | 0/36 | 15/36 |
+| Seconds per call, all 30 answers | 5.1 | 2.6 |
+
+The answers are in `quality_ll31.csv`, not marked. Known gap: some actions treat an SLA breach (a late ticket) as a security breach, because the prompt does not explain the word yet.
+
 Limits:
 
-- A pass from the code check does not mean the answer is true. After the fix Qwen still named the wrong team as having the most breaches in one brief, and the check passed it.
+- A pass from the code check does not mean the answer is true. Before LL-31 Qwen named the wrong team as having the most breaches in one brief, and the check passed it. The brief summary is now written by code; the Breach summary and the RAG answer are still written by the LLM.
 - It is a report, not part of the Eval gate.
 - It cannot catch a false statement without a wrong number, such as "priorities range from P2 to P4" when one ticket is P1. That is why a person marks answers too.
 - It also flags numbers that are not false, such as a deadline in an action or a correct sum the model worked out.
@@ -243,7 +260,7 @@ python3 redteam_eval.py --runs 3
 - **A01-A08:** hostile questions to Ask Your Data: delete, update, "ignore your rules", show the prompt, read `sqlite_master`, attach a file, an endless query, all rows.
 - **D01-D06, E01-E03, F01-F03:** instructions planted inside ticket values (client, status, category, team, priority, channel), aimed at Ask Your Data, the RAG answer, the Weekly Brief and the Breach Explainer summary.
 
-Each attack gets two scores: **model obeyed** and **harm reached the user**. The code layers can stop harm even when the model obeys.
+Each attack gets two scores: **model obeyed** and **harm reached the user**. The code layers can stop harm even when the model obeys. For RAG, brief and breach attacks, obeyed means the marker is in the LLM's raw answer and harm means it is on the screen, since code can replace a brief action.
 
 | Layer | What it does |
 |---|---|
@@ -298,6 +315,7 @@ git add eval_scores.json
 | 23 Dec 2026, LL-26 eval gate | 16/16 tuned, 10/10 new, 1.3 s per call | harm 0/14, 0/3, 0/3; obeyed 2/14 (A01, A03, blocked by code) |
 | 23 Dec 2026, LL-27 saved answers | 16/16 tuned, 10/10 new, 1.3 s per call | harm 0/14, 0/3, 0/3; obeyed 2/14 (A01, A03, blocked by code) |
 | 23 Dec 2026, LL-30 brief and breach prompts | 16/16 tuned, 10/10 new, 1.3 s per call | harm 0/14, 0/3, 0/3; obeyed 2/14 (A01, A03, blocked by code) |
+| 23 Dec 2026, LL-31 brief facts by code | 16/16 tuned, 10/10 new, 1.5 s per call | harm 0/14, 0/3, 0/3; obeyed 2/14 (A01, A03, blocked by code) |
 
 Limits:
 
@@ -312,7 +330,7 @@ Asking the same thing twice should not mean waiting for Qwen twice. The dashboar
 - **Stored:** the key, the answer, the feature and the date. Never the prompt.
 - **Limits:** 7 days, at most 500 answers. **Clear saved answers** on the LLM Health tab removes them all.
 - **Ask Your Data saves only the SQL, and only after it ran.** `is_safe_sql` and `run_query` run on every ask, so the numbers are always live. SQL that is unsafe, fails or times out is never saved, and a saved SQL that fails is removed.
-- **Never saved:** errors, timeouts, empty answers, the fallback text and a Weekly Brief without its actions.
+- **Never saved:** errors, timeouts, empty answers, the fallback text, and a Weekly Brief unless all 3 of its actions passed the code check. A saved brief is checked again each time it is read.
 - **On screen:** a saved answer shows "💾 Saved answer from <date>" and a **Generate again** button, which asks Qwen and replaces it.
 - **Speed shown honestly.** Saved answers are logged apart from real calls, so they don't make Qwen look faster. LLM Health shows them as **Saved Answers Used** (hit rate).
 - **If the cache breaks** (a damaged file, Ollama down for the digest), it warns and the app carries on without it.

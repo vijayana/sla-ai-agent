@@ -121,7 +121,7 @@ A full run of 3+ writes its section of `eval_scores.json`. That file is committe
 
 - `prompts.py`, `config.py`
 - `ask_data.py`, `rag_answer.py`, `rag_common.py`, `rag_build.py`
-- `llm_summary.py`, `executive_brief.py`, `insights.py`, `llm_cache.py`
+- `llm_summary.py`, `executive_brief.py`, `answer_checks.py`, `insights.py`, `llm_cache.py`
 - `setup_db.py`, `sla_service_records_300.xlsx`
 - `llm_eval.py`, `redteam_eval.py`
 
@@ -159,7 +159,9 @@ All but the last two are in `.gitignore`; check `git status` before every commit
 
 - `ask_data.py`: `is_safe_sql` + read-only `run_query` (5 s, 100 rows). Limits stay in code.
 - `config.KNOWN_VALUES`: hand-written allow-list for status, priority, category, team, channel.
-- `answer_checks.py`: code checks for written answers; used by `quality_eval.py` only.
+- `answer_checks.py`: code checks for written answers. `check_answer` is used by `quality_eval.py`;
+  `check_action` decides which Weekly Brief actions are shown (a failed one is replaced, marked Code-written).
+- `executive_brief.write_summary`: the brief's Executive Summary, written by code, never by the LLM.
 - `prompts.py`: Text-to-SQL system prompt.
 - `llm_cache.py`: saved answers; off in evals and tests.
 - `.github/workflows/`: `ci.yml` (lint + tests on 3.12/3.13/3.15, Eval gate, Docker build),

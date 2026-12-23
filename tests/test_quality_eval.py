@@ -191,6 +191,18 @@ def test_report_counts_agreement(tmp_path, capsys):
     assert "code pass 4/6 | you: 2/4 right | average 2.0s" in out
 
 
+def test_report_counts_replaced_brief_actions(tmp_path, capsys):
+    from executive_brief import FAILED
+    path = tmp_path / "r.csv"
+    answer = f"Summary by code.\nCoach Cloud Ops.\n{FAILED}Review Cloud Ops.\n{FAILED}Ask Cloud Ops."
+    quality_eval.write_rows([row("a", "right", answer), row("b", "", "Summary.\nx\ny\nz")], path)
+    quality_eval.report(path)
+    assert "brief actions replaced by code: 2/6" in capsys.readouterr().out
+    quality_eval.write_rows([{**row("a", "right", answer), "prompt": "EXECUTIVE SUMMARY:"}], path)
+    quality_eval.report(path)
+    assert "replaced" not in capsys.readouterr().out  # pre-LL-31 briefs: actions were not checked
+
+
 def test_report_with_no_marks_fails(tmp_path, capsys):
     path = tmp_path / "r.csv"
     quality_eval.write_rows([row("a", ""), row("b", "maybe")], path)
