@@ -39,6 +39,8 @@ This check found a real mistake: every brief said "this week", even when it cove
 
 The check also found briefs that named the wrong team as the worst one. So the program now writes the brief's summary itself, from the numbers: it cannot name the wrong team. The AI writes only the Top 3 Actions, and the program checks each one before you see it. An action with a number, a deadline, a team that is not in the data, or the wrong team called the worst is replaced by a simple action the program writes, marked "Code-written".
 
+Read the actions before you send the brief. Sometimes the AI treats an SLA breach, which is a late ticket, as a security breach.
+
 The breach summary and the RAG answers are still written by the AI, and the check does not catch every mistake in them. Read them and compare them with the tables before you send them to anyone.
 
 ## How do we stop misuse?

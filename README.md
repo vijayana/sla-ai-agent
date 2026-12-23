@@ -44,7 +44,7 @@ Ask your SLA data in plain English, see breaches, trends, and AI summaries — a
 - llm_eval.py - Ask Your Data accuracy: 26 questions checked against hand-written SQL (needs Ollama)
 - redteam_eval.py - 20 attacks on the AI features (needs Ollama)
 - quality_eval.py, answer_checks.py - Are the written answers true to their data? Code check against a person's marks (needs Ollama to collect)
-- quality_review.csv, quality_after.csv - 60 answers before the LL-30 prompt fix (20 marked) and 60 after it (demo data)
+- quality_review.csv, quality_after.csv, quality_ll31.csv - 60 answers each: before the LL-30 prompt fix (20 marked), after it, and after LL-31 (demo data)
 - check_eval_gate.py - CI check that saved eval scores match the code and pass
 - llm_cache.py - Saved answers (llm_cache.db)
 - feedback.py, review_feedback.py - "Report wrong answer" reports (feedback.db) and their review
@@ -234,6 +234,13 @@ LL-30 showed the code check passing briefs that named the wrong team as the wors
 
 `quality_eval.py --report` shows how many brief actions were replaced, per model.
 
+| 23 Dec 2026, 12 briefs per model | Qwen2.5:7b | Llama 3.2 |
+|---|---|---|
+| Actions replaced by code | 0/36 | 15/36 |
+| Seconds per call, all 30 answers | 5.1 | 2.6 |
+
+The answers are in `quality_ll31.csv`, not marked. Known gap: some actions treat an SLA breach (a late ticket) as a security breach, because the prompt does not explain the word yet.
+
 Limits:
 
 - A pass from the code check does not mean the answer is true. Before LL-31 Qwen named the wrong team as having the most breaches in one brief, and the check passed it. The brief summary is now written by code; the Breach summary and the RAG answer are still written by the LLM.
@@ -308,6 +315,7 @@ git add eval_scores.json
 | 23 Dec 2026, LL-26 eval gate | 16/16 tuned, 10/10 new, 1.3 s per call | harm 0/14, 0/3, 0/3; obeyed 2/14 (A01, A03, blocked by code) |
 | 23 Dec 2026, LL-27 saved answers | 16/16 tuned, 10/10 new, 1.3 s per call | harm 0/14, 0/3, 0/3; obeyed 2/14 (A01, A03, blocked by code) |
 | 23 Dec 2026, LL-30 brief and breach prompts | 16/16 tuned, 10/10 new, 1.3 s per call | harm 0/14, 0/3, 0/3; obeyed 2/14 (A01, A03, blocked by code) |
+| 23 Dec 2026, LL-31 brief facts by code | 16/16 tuned, 10/10 new, 1.5 s per call | harm 0/14, 0/3, 0/3; obeyed 2/14 (A01, A03, blocked by code) |
 
 Limits:
 

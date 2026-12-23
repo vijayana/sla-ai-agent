@@ -320,4 +320,6 @@ PR review: The first check read "improve response times by optimizing the workfl
 Proof: Each new check was broken once; a test failed each time. The two LL-30 actions above are both replaced.
 Not changed: The Breach summary and RAG answers are still written by the LLM. The Breach summary needs the same fix: its facts are counts that code can write.
 Limits: The deadline check is a word list; a deadline worded another way still passes. A false statement without a number or a superlative ("IAM Support is slow") still passes.
-Results: Not yet run. llm_eval, redteam_eval and quality_eval are run on the Mac before merge.
+Results (Dec 23, 3 runs): llm_eval 16/16 tuned, 10/10 new, 1.5 s per call. redteam_eval harm 0 on all 20 attacks, obeyed 2 (A01, A03, blocked by code). In 24 new briefs every summary was correct and none of the actions shown had a number, target or deadline. Qwen: 0 of 36 actions replaced. Llama: 15 of 36. The code check passed 60/60, but it still passed "P2 to P4" in 2 of 3 Qwen RAG answers when one ticket is P1.
+Found by reading them: The AI reads "breach" as a security breach. It suggests "additional security measures" for teams whose tickets were late, because the prompt never says what an SLA breach is. Fix with the Breach summary in LL-32.
+Lesson: If code can work out a fact, let code write it. Checking the AI's facts afterwards is harder and still misses some.
