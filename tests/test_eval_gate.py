@@ -112,6 +112,12 @@ def test_tuned_below_all_fails():
     assert "tuned 15/16, need 16/16 (failed Q06)" in problem
 
 
+def test_failed_list_not_recorded_fails():
+    scores = good()
+    del scores["llm_eval"]["failed"]
+    assert gate.check(scores) == ["llm_eval: failed questions not recorded. Run: python3 llm_eval.py --runs 3"]
+
+
 def test_one_new_failure_passes_two_fail():
     scores = good()
     scores["llm_eval"]["failed"] = ["N05"]

@@ -98,7 +98,9 @@ def check(scores, root=ROOT):
             problems.append(f"{section}: not covered: {', '.join(missing)}. Run: {command}")
 
         if section == "llm_eval":
-            failed = set(s.get("failed", []))
+            if s.get("failed") is None:  # a missing list must not read as "nothing failed"
+                problems.append(f"llm_eval: failed questions not recorded. Run: {command}")
+            failed = set(s.get("failed") or [])
             tuned = [i for i in wanted if i.startswith("Q")]
             new = [i for i in wanted if i.startswith("N")]
             tuned_failed = sorted(failed & set(tuned))
