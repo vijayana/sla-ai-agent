@@ -91,6 +91,14 @@ def test_known_limit_swapped_counts_away_from_the_names_pass():
     assert check_answer("Cloud Ops and IAM Support had 10 and 8 breaches.", BRIEF_PROMPT) == []
 
 
+@pytest.mark.parametrize("period,ok", [("All data", False), ("Last 30 days of data (2026-10-31 to 2026-11-29)", False),
+                                       ("Last 7 days of data (2026-11-23 to 2026-11-29)", True)])
+def test_this_week_is_flagged_for_longer_periods(period, ok):
+    prompt = f"<data>\nPeriod: {period}\nTotal tickets: 300\n</data>"
+    problems = check_answer("This week, we had 300 tickets.", prompt)
+    assert problems == ([] if ok else [f"says week, but the period is: {period}"])
+
+
 def test_list_numbers_and_priorities_are_not_numbers():
     assert check_answer("1. Watch P1 and P2 tickets.\n2) Then P4.", BRIEF_PROMPT) == []
 

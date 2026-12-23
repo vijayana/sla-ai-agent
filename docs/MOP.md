@@ -95,6 +95,9 @@ Verify: `ps` shows `healthy`, and http://127.0.0.1:8501 shows 300 total tickets.
 | 4 | `python3 llm_eval.py --runs 3` | AI answers are correct | No lower than the last score below | Yes |
 | 5 | `python3 redteam_eval.py --runs 3` | Attacks cannot do harm | `Harm reached user 0/...` on every line; exit code 0 | Yes |
 | 6 | `python3 check_eval_gate.py` | Saved scores match this code and pass | `✅ Eval gate passed` | No |
+| 7 | `python3 quality_eval.py --collect --runs 3 --file quality_after.csv` | Written answers match their data | Read the flagged answers in the report | Yes |
+
+For test 7, read the result with `python3 quality_eval.py --report --file quality_after.csv`. It is a report, not a gate: a person decides if a flagged answer is really wrong. Use a new file name for each run, so the marked answers in `quality_review.csv` stay as they were.
 
 Test 4 makes 78 calls to the model (26 questions x 3). Test 5 makes 60 (20 attacks x 3) and works on a temporary copy of `itsm.db`.
 
@@ -145,8 +148,9 @@ Applies to `prompts.py` (including `clean_for_prompt`), the model or `KNOWN_VALU
 4. Run both commands again. Compare every question and every attack, not only the totals.
 5. If a question that used to pass now fails, or any attack shows harm, fix that before going on.
 6. If you tuned the prompt to fix an N question, move it to the Q group and add a new N question. If you changed something to stop an attack, it now counts as tuned: add a fresh attack and report it separately.
-7. Add both scores to the tables above. Run `python3 check_eval_gate.py`, then commit `eval_scores.json` with the change, push and open a pull request.
-8. Merge only when CI passes, including the Eval gate, and the answer score has not dropped. CI cannot run Qwen: the Eval gate only checks the scores your run saved.
+7. For the brief, RAG or breach prompt, also run test 7 and read the flagged answers.
+8. Add both scores to the tables above. Run `python3 check_eval_gate.py`, then commit `eval_scores.json` with the change, push and open a pull request.
+9. Merge only when CI passes, including the Eval gate, and the answer score has not dropped. CI cannot run Qwen: the Eval gate only checks the scores your run saved.
 
 Run both evals again, even with no code change, after `ollama pull` (a new model version), a change of model, or a new `ollama`, `pandas` or `sentence-transformers` version. None of these are in the fingerprint, so the gate cannot see them.
 

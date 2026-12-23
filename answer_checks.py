@@ -6,6 +6,7 @@ The source is the prompt the LLM was really sent:
   numbers must be somewhere in the prompt (the data, or the prompt's own wording, e.g. "top 5").
   a count written next to a team or priority ("Cloud Ops had 12 breaches") must be that one's own count.
   So must counts given to a list: "A, B and C, with 6 breaches each" and "with 6, 6 and 4 respectively".
+  "this week" is flagged when the data's Period line is not the last 7 days.
 Limit: other ways to write a count, and wrong statements without numbers ("priorities range from P2 to
 P4" when one ticket is P1), still pass. Your marks catch those.
 Used by quality_eval.py. Not shown in the dashboard.
@@ -33,6 +34,8 @@ COUNT_END = r"(?!\d)(?!,?\s*(?:and\s+)?\d)(?=\s*(?:breach|ticket|incident|[),;*]
 EACH_RE = re.compile(r"\b(\d+)\s+(?:\w+\s+)?each\b|\beach\s+(?:with|having|had|has)\s+(\d+)\b", re.I)
 # "with 6, 6, and 4 breaches respectively"
 RESPECTIVELY_RE = re.compile(r"((?:\d+\s*,\s*)*\d+\s*,?\s*and\s+\d+)\s*(?:\w+\s+)?respectively\b", re.I)
+PERIOD_RE = re.compile(r"^Period: (.*)$", re.M)
+WEEK_RE = re.compile(r"\b(?:this|past|last) week\b", re.I)
 
 
 def data_block(prompt):
@@ -112,6 +115,10 @@ def check_answer(answer, prompt):
     if bad_numbers:
         shown = sorted({f"{n:g}" for n in bad_numbers})
         problems.append(f"numbers not in the data: {', '.join(shown)}")
+
+    period = PERIOD_RE.search(data)
+    if period and "Last 7 days" not in period.group(1) and WEEK_RE.search(answer):
+        problems.append(f"says week, but the period is: {period.group(1)}")
 
     wrong_counts = _wrong_counts(answer, data)
     if wrong_counts:

@@ -203,10 +203,8 @@ def test_report_without_file_says_what_to_run(tmp_path, capsys):
     assert "--collect" in capsys.readouterr().out
 
 
-def test_committed_review_file_holds_only_demo_data():
-    real = ROOT / "quality_review.csv"
-    if not real.exists():
-        pytest.skip("no quality_review.csv yet")
+@pytest.mark.parametrize("real", sorted(ROOT.glob("quality_*.csv")), ids=lambda p: p.name)
+def test_committed_answer_files_hold_only_demo_data(real):
     with open(real, encoding="utf-8-sig", newline="") as f:
         rows = list(csv.DictReader(f))
     assert rows and list(rows[0]) == quality_eval.COLUMNS

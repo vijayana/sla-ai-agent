@@ -13,6 +13,8 @@ not written, so it can't sway your marks. --report works it out again from the a
 --mark shows the run 1 answers in random order, without the model name, and saves after each mark.
 Use it instead of a spreadsheet, which can change long answers when it saves. To correct marks:
 python3 quality_eval.py --mark --only breach-sep,rag-database
+
+After a prompt change, collect into a new file with --file, so the marked answers stay as they were.
 Every LLM call is traced to eval_runs/quality-<timestamp>.jsonl. Nothing goes to eval_scores.json.
 Exit code: 0 = done, 1 = no marks yet (report) or all answers already collected (collect), 2 = could not run.
 """
@@ -276,15 +278,16 @@ def main(argv=None):
     g.add_argument("--collect", action="store_true", help="ask every model and write quality_review.csv")
     g.add_argument("--mark", action="store_true", help="mark the run 1 answers one at a time")
     g.add_argument("--report", action="store_true", help="compare the code check with your marks")
+    p.add_argument("--file", default=str(REVIEW_FILE), help="answers file (default quality_review.csv)")
     p.add_argument("--only", help="with --mark: show these ids again, e.g. breach-sep,rag-database")
     p.add_argument("--runs", type=int, default=3, help="answers per input and model (default 3)")
     args = p.parse_args(argv)
     if args.report:
-        return report()
+        return report(args.file)
     if args.mark:
-        return mark(only=args.only.split(",") if args.only else None)
+        return mark(args.file, only=args.only.split(",") if args.only else None)
     try:
-        return collect(args.runs)
+        return collect(args.runs, args.file)
     except (ConnectionError, OSError, RuntimeError, KeyError) as e:  # KeyError: Ollama said {"error": ...}
         print(f"❌ Could not run: {e}\nIs Ollama running (ollama serve) with both models pulled: {', '.join(MODELS)}?\n"
               "Answers so far are saved. Run the same command again to continue.")

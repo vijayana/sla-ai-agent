@@ -43,6 +43,8 @@ Ask your SLA data in plain English, see breaches, trends, and AI summaries — a
 - llm_log.py - Logs every LLM call (time, tokens, errors) to llm_log.db
 - llm_eval.py - Ask Your Data accuracy: 26 questions checked against hand-written SQL (needs Ollama)
 - redteam_eval.py - 20 attacks on the AI features (needs Ollama)
+- quality_eval.py, answer_checks.py - Are the written answers true to their data? Code check against a person's marks (needs Ollama to collect)
+- quality_review.csv - 60 collected answers with the marks (demo data)
 - check_eval_gate.py - CI check that saved eval scores match the code and pass
 - llm_cache.py - Saved answers (llm_cache.db)
 - feedback.py, review_feedback.py - "Report wrong answer" reports (feedback.db) and their review
@@ -194,6 +196,31 @@ python3 llm_eval.py --only Q02,Q07
 Each call is saved in `eval_runs/` (prompt, answer, SQL, time, score), which is not in Git. The score of the latest full run shows in the LLM Health tab. Prompts and answers are logged to `llm_log.db`, which stays on your machine and is not in Git. Delete the file to clear the log.
 
 ![LLM Health tab](docs/llm-health.png)
+
+## Checking the Written Answers
+
+The Weekly Brief, the Breach summary and the RAG answer are text, so there is no SQL to compare. `quality_eval.py` checks whether they stay true to the data the LLM was given:
+
+```bash
+python3 quality_eval.py --collect --runs 3
+python3 quality_eval.py --mark
+python3 quality_eval.py --report
+```
+
+| Step | What it does |
+|---|---|
+| `--collect` | Asks Qwen2.5:7b and Llama 3.2 for 10 answers, 3 times each, with the cache off. Each answer is saved as it arrives |
+| `--mark` | Shows one answer at a time with its data, without the model name. A person types right or wrong |
+| `--report` | Compares the code check with the marks, by model |
+
+The code check (`answer_checks.py`) flags ticket IDs, teams and numbers that are not in the data, a count given to the wrong team or priority, and "this week" for a longer period.
+
+Limits:
+
+- It is a report, not part of the Eval gate.
+- It cannot catch a false statement without a wrong number, such as "priorities range from P2 to P4" when one ticket is P1. That is why a person marks answers too.
+- It also flags numbers that are not false, such as a deadline in an action or a correct sum the model worked out.
+- The marks are only as good as the time spent on them (see LL-30).
 
 ## Guardrails and Red-Team Tests
 
