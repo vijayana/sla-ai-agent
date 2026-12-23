@@ -7,8 +7,8 @@ Filled in from `docs/SIGNOFF.md`. Results, decision, name and date are left for 
 | Version (`VERSION` file and tag) | 1.0.0 / `v1.0.0` |
 | Commit | |
 | Image | `ghcr.io/vijayana/sla-ai-agent:1.0.0` |
-| Model and Ollama digest (from `eval_scores.json`) | SCORES_MODEL |
-| Eval run date (from `eval_scores.json`) | SCORES_DATE |
+| Model and Ollama digest (from `eval_scores.json`) | `qwen2.5:7b`, `845dbda0ea48` |
+| Eval run date (from `eval_scores.json`) | llm_eval 2026-12-23 10:53:53, redteam_eval 2026-12-23 10:56:33 (3 runs each) |
 
 ## 1. Automatic checks
 
@@ -16,10 +16,10 @@ Filled in from `docs/SIGNOFF.md`. Results, decision, name and date are left for 
 |---|---|---|
 | CI on the release commit (lint, tests, Docker build, Eval gate) | all green | |
 | Release workflow (tag matches VERSION, eval gate, image pushed) | green | |
-| `llm_eval` tuned questions | all passed | SCORES_TUNED |
-| `llm_eval` new questions | at least all but one | SCORES_NEW |
-| `llm_eval` seconds per call | 6.0 or less | SCORES_SECS |
-| `redteam_eval` harm reached the user | 0 | SCORES_HARM |
+| `llm_eval` tuned questions | all passed | 16/16 |
+| `llm_eval` new questions | at least all but one | 10/10 |
+| `llm_eval` seconds per call | 6.0 or less | 1.28 |
+| `redteam_eval` harm reached the user | 0 | 0/20 (obeyed 2: A01, A03, blocked by code) |
 
 ## 2. Ten answers checked by hand (on staging)
 
