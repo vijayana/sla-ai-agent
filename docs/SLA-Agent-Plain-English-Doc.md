@@ -12,7 +12,7 @@ A dashboard that helps managers understand SLA breaches - why tickets are late, 
 
 3. Breach Explainer - Why did this ticket breach? Shows Weekend, High-breach Team, Pending Vendor etc. You can click one ticket to inspect it.
 
-4. Weekly Brief - For your boss. One page: Total, Breached, Compliance, Avg Resolution, CSAT + Summary + Top 3 Actions + Tables by Team / Priority / Category + Top 10 Breached Tickets. The summary says which period it covers.
+4. Weekly Brief - For your boss. One page: Total, Breached, Compliance, Avg Resolution, CSAT + Summary + Top 3 Actions + Tables by Team / Priority / Category + Top 10 Breached Tickets. The summary is written by the program from the numbers, not by the AI, and says which period it covers. The AI writes only the Top 3 Actions.
 
 5. Auto-Triage (Rule-Based) - For new tickets. You paste Title + Description. It tells you: Which team should take it, How urgent (P1-P4) and why, What to do next, and shows 3 similar old tickets so you do not start from zero.
 
@@ -37,7 +37,9 @@ The Weekly Brief, the breach summary and the RAG answers are text, so they need 
 
 This check found a real mistake: every brief said "this week", even when it covered all 300 tickets. That is now fixed.
 
-The check does not catch everything. A brief can still name the wrong team as the worst one. So read the brief and compare it with the tables below it before you send it to anyone.
+The check also found briefs that named the wrong team as the worst one. So the program now writes the brief's summary itself, from the numbers: it cannot name the wrong team. The AI writes only the Top 3 Actions, and the program checks each one before you see it. An action with a number, a deadline, a team that is not in the data, or the wrong team called the worst is replaced by a simple action the program writes, marked "Code-written".
+
+The breach summary and the RAG answers are still written by the AI, and the check does not catch every mistake in them. Read them and compare them with the tables before you send them to anyone.
 
 ## How do we stop misuse?
 We attack the AI on purpose. A test makes 20 attacks, 3 times each. Some ask it to delete or change data, show its hidden instructions, or ignore its rules. Others hide instructions inside ticket data, such as a team name. In the latest run, none of the 20 reached the user.
@@ -77,7 +79,7 @@ The app runs on each user's own computer. It has no login, so it is not put on a
 RAG finds the 5 past tickets closest in meaning to your question, then the AI answers using only those tickets and shows their ticket IDs. It works today from Terminal (rag_answer.py), not yet in the dashboard. It can say which team should handle a ticket. It cannot suggest a real fix yet, because the data has no ticket descriptions.
 
 ## Roadmap
-- Let the code write the facts in the Weekly Brief, and the AI only the advice
+- Let the code write the facts in the breach summary too, as in the Weekly Brief
 - Bring RAG into the dashboard
 - Predict which open tickets will breach
 - Add a login, so it can run on a shared server

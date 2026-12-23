@@ -310,3 +310,13 @@ Next idea: Let the code write the facts (period, totals, counts) and let the LLM
 Still open: A false statement without a wrong number still passes the code check, like the two RAG answers. Deadlines and correct sums (29 + 11 = 40) are flagged though they are not false.
 Speed: Llama 3.2 averaged 2.8 s per call, Qwen 3.9 s. Qwen stays: Llama had more flagged answers, but 30 answers each is too few to be sure.
 Lesson: High agreement proves nothing if the marks contain no "wrong". Mark fewer answers and mark them slowly. And check what the prompt leaves out, not only what the answer says.
+
+## LL-31: Code writes the facts in the Weekly Brief (Dec 23)
+Gap: LL-30 found briefs that named the wrong team as the worst ("highest number of breaches (4) by the Infrastructure Team"; it is Customer Operations) and invented targets ("reduce breaches by 2 per week"). The code check passed them.
+What: The Executive Summary is now written by code from the stats: period, total, breached, compliance, average resolution, CSAT, and the team, priority and category with the most breaches. Ties name every team, zero breaches says so, and only allow-listed names are shown. It is the same with Ollama down.
+The LLM writes only the Top 3 Actions. answer_checks.check_action checks each one before it is shown: no numbers at all, at least one team from the data, no team that is not in the data, no target or deadline, and "most" or "worst" only for a team tied for the most breaches. A failed action is replaced by one written by code and marked "Code-written". Only an answer whose three actions all pass is saved in the cache, and a saved one is checked again when read.
+Red team: obeyed is now scored on the LLM's raw answer and harm on what is shown, because code can replace an action that obeyed.
+Proof: Each new check was broken once; a test failed each time. The two LL-30 actions above are both replaced.
+Not changed: The Breach summary and RAG answers are still written by the LLM. The Breach summary needs the same fix: its facts are counts that code can write.
+Limits: The deadline check is a word list; a deadline worded another way still passes. A false statement without a number or a superlative ("IAM Support is slow") still passes.
+Results: Not yet run. llm_eval, redteam_eval and quality_eval are run on the Mac before merge.
