@@ -32,12 +32,52 @@ Similar past tickets: 3 fastest Met Billing tickets (e.g. 107 mins, 152 mins, 15
 ## How do we know the AI is right?
 We ask it questions we already know the answers to. A test asks 26 questions and compares each answer with the correct one. An answer can look right and still be wrong, so we run this test again after every change to the AI's instructions.
 
+## How do we stop misuse?
+We attack the AI on purpose. A test makes 20 attacks, 3 times each. Some ask it to delete or change data, show its hidden instructions, or ignore its rules. Others hide instructions inside ticket data, such as a team name. In the latest run, none of the 20 reached the user.
+
+The AI cannot change or delete data. It can only read. Every query it writes is checked before it runs, and the database itself refuses any change. A slow query is stopped after 5 seconds, and an answer shows at most 100 rows.
+
+Ticket data is cleaned before the AI sees it. Team, status, priority, category and channel must match a list of known values. Anything else is hidden from the AI.
+
+This lowers the risk. It does not make misuse impossible.
+
+## How are changes approved?
+Every change goes through a pull request and automatic checks. If a change touches the AI, it cannot be merged until both tests have been run again and passed: the 26 known questions and the 20 attacks. The check sees if the code changed since the last test run.
+
+The tests run on one laptop, because the AI runs there. The check trusts the scores that laptop saved. A new AI model also needs the tests run again.
+
+## Saved answers
+If you ask the same thing again, you get the answer at once. It says "Saved answer from" and the date. Click "Generate again" to ask the AI fresh.
+
+In Ask Your Data, only the query is saved, never the result. The query runs again each time, so the numbers are always live. A different question, new data or a new AI model always gets a fresh answer. Saved answers are kept for 7 days. You can clear them on the LLM Health tab.
+
+## Report a wrong answer
+Under every Ask Your Data answer there is a "Report wrong answer" button. You can add a short note. It saves your question, the query, your note, the version and the date on your machine. That answer is never shown as saved again.
+
+A person then reviews each report. If the AI really got it wrong, it becomes a new test question with the correct answer written by hand. Nothing is added to the tests automatically.
+
+## How a release works
+1. The new version is tested automatically.
+2. A person checks 10 answers by hand on a test copy, reads the known limits, and signs off: go or no-go, with name and date.
+3. One or two users try it for a week. They report wrong answers with the button.
+4. If all is well, everyone gets it.
+
+If something goes wrong at any step, we go back to the previous version. Your saved data is kept.
+
+The app runs on each user's own computer. It has no login, so it is not put on a shared server.
+
 ## RAG - Search by Meaning
 RAG finds the 5 past tickets closest in meaning to your question, then the AI answers using only those tickets and shows their ticket IDs. It works today from Terminal (rag_answer.py), not yet in the dashboard. It can say which team should handle a ticket. It cannot suggest a real fix yet, because the data has no ticket descriptions.
 
 ## Roadmap
 - Bring RAG into the dashboard
 - Predict which open tickets will breach
+- Add a login, so it can run on a shared server
+- Known-value lists for client and agent names too
 
 ## Privacy
-No data leaves your machine. LLM runs locally via Ollama + Qwen.
+No data leaves your machine. The AI runs locally via Ollama + Qwen, also when the app runs in a container.
+
+The app keeps three small files on your machine: a log of AI calls, the saved answers, and wrong-answer reports. They are never put in the project's shared code. Saved answers do not keep your question, only the answer.
+
+A report keeps your question and note. The project's code is public, so before a report becomes a test question, a person removes client names and anything private.

@@ -66,7 +66,18 @@ Verify: the first prints `Done! Created itsm.db with 300 tickets`. The second pr
 streamlit run dashboard.py
 ```
 
-Verify: http://localhost:8501 opens and shows 300 total tickets. Press Ctrl+C in the terminal to stop it.
+Verify: http://localhost:8501 opens and shows 300 total tickets, and the version (e.g. `Version 1.0.0`) under the title. Press Ctrl+C in the terminal to stop it.
+
+### Or run it in Docker
+
+Ollama keeps running on the Mac (Step 2). Only the dashboard is in the container.
+
+```bash
+docker compose up -d --build
+docker compose ps
+```
+
+Verify: `ps` shows `healthy`, and http://127.0.0.1:8501 shows 300 total tickets. The log, saved answers and reports are kept in a Docker volume (`sla-data`), not in the project folder. Stop with `docker compose down` (the volume is kept; `down -v` deletes it).
 
 ## Testing
 
@@ -132,6 +143,19 @@ Applies to `prompts.py` (including `clean_for_prompt`), the model or `KNOWN_VALU
 8. Merge only when CI passes, including the Eval gate, and the answer score has not dropped. CI cannot run Qwen: the Eval gate only checks the scores your run saved.
 
 Run both evals again, even with no code change, after `ollama pull` (a new model version), a change of model, or a new `ollama`, `pandas` or `sentence-transformers` version. None of these are in the fingerprint, so the gate cannot see them.
+
+## Wrong-answer reports
+
+Users click **Report wrong answer** under an Ask Your Data answer. Review them once a week, or every day during a pilot:
+
+1. `python3 review_feedback.py` (in Docker: `docker compose -p sla exec dashboard python review_feedback.py`) lists open reports.
+2. For a real fault: `python3 review_feedback.py --show <id>` prints a draft question for `QUESTIONS` in `llm_eval.py`.
+3. Remove client names, people's names and anything private from it: the repo is public.
+4. Write the correct SQL by hand as `gold`, set `kind`, and check it: `python3 llm_eval.py --gold --only <new id>`.
+5. Add it as a new N question, then follow "Changing the prompt or the model" to fix the fault.
+6. `python3 review_feedback.py --done <id>`.
+
+Never paste a draft without finishing it: `kind: "TODO"` makes the eval fail.
 
 ## Saved answers (cache)
 
