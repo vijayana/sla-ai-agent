@@ -50,6 +50,32 @@ def test_real_number_given_to_the_wrong_team_is_flagged(text):
     assert check_answer(text, BRIEF_PROMPT) == ["count given to the wrong name: Cloud Ops 11 (data says 8)"]
 
 
+SEP_PROMPT = ("<data>\nTotal breached: 28. Top teams by breaches: {'IAM Support': 6, 'Cloud Ops': 6, "
+              "'DBA Operations': 4}. Top priorities by breaches: {'P4 - Low': 12, 'P3 - Medium': 9}.\n</data>")
+
+
+@pytest.mark.parametrize("text", [
+    "- The top teams are IAM Support, Cloud Ops, and DBA Operations, with 6 breaches each.",
+    "The top teams are IAM Support, Cloud Ops, and DBA Operations, each with 6 breaches."])
+def test_same_count_for_every_team_in_a_list_is_checked(text):
+    # real answers from both models, first marked right by mistake: DBA Operations has 4
+    assert check_answer(text, SEP_PROMPT) == ["count given to the wrong name: DBA Operations 6 (data says 4)"]
+
+
+@pytest.mark.parametrize("text", [
+    "The top teams are IAM Support, Cloud Ops, and DBA Operations with 6, 6, and 4 breaches respectively.",
+    "The top priorities are P4 (Low) and P3 (Medium), with 12 and 9 breaches respectively.",
+    "IAM Support and Cloud Ops, each with 6 breaches."])
+def test_right_counts_in_a_list_pass(text):
+    assert check_answer(text, SEP_PROMPT) == []
+
+
+def test_swapped_counts_with_respectively_are_flagged():
+    text = "P4 - Low and P3 - Medium, with 9 and 12 breaches respectively."
+    assert check_answer(text, SEP_PROMPT) == [
+        "count given to the wrong name: P3 - Medium 12 (data says 9), P4 - Low 9 (data says 12)"]
+
+
 def test_wrong_priority_count_is_flagged_in_short_form_too():
     assert check_answer("P1 (29 breaches).", BRIEF_PROMPT) == ["count given to the wrong name: P1 29 (data says 3)"]
 

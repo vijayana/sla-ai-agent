@@ -11,7 +11,8 @@ as soon as it arrives, so if a call fails, the same command continues from there
 not written, so it can't sway your marks. --report works it out again from the answer and the prompt.
 
 --mark shows the run 1 answers in random order, without the model name, and saves after each mark.
-Use it instead of a spreadsheet, which can change long answers when it saves.
+Use it instead of a spreadsheet, which can change long answers when it saves. To correct marks:
+python3 quality_eval.py --mark --only breach-sep,rag-database
 Every LLM call is traced to eval_runs/quality-<timestamp>.jsonl. Nothing goes to eval_scores.json.
 Exit code: 0 = done, 1 = no marks yet (report) or all answers already collected (collect), 2 = could not run.
 """
@@ -173,14 +174,20 @@ def read_rows(path):
 KEYS = {"r": "right", "w": "wrong"}
 
 
-def mark(path=REVIEW_FILE, ask=input):
-    """Show each unmarked run 1 answer with its data, hiding the model, and save every mark at once."""
+def mark(path=REVIEW_FILE, ask=input, only=None):
+    """Show each unmarked run 1 answer with its data, hiding the model, and save every mark at once.
+    only: ids to show again, marked or not, so a mark can be corrected."""
     if not Path(path).exists():
         print(f"❌ {path} not found. Run: python3 quality_eval.py --collect --runs 3")
         return 2
     rows = read_rows(path)
     first = [r for r in rows if str(r["run"]) == "1"]
-    todo = [r for r in first if not r["your_mark"].strip()]
+    if only:
+        unknown = set(only) - {r["id"] for r in first}
+        if unknown:
+            print(f"❌ No such answer: {', '.join(sorted(unknown))}")
+            return 2
+    todo = [r for r in first if (r["id"] in only if only else not r["your_mark"].strip())]
     random.shuffle(todo)  # so the order doesn't give the model away
     print("right = every fact matches the data. wrong = any fact does not, even if it reads well.\n"
           "Advice can't be checked against the data: judge only the facts in it. Notes go into a public repo.")
@@ -269,12 +276,13 @@ def main(argv=None):
     g.add_argument("--collect", action="store_true", help="ask every model and write quality_review.csv")
     g.add_argument("--mark", action="store_true", help="mark the run 1 answers one at a time")
     g.add_argument("--report", action="store_true", help="compare the code check with your marks")
+    p.add_argument("--only", help="with --mark: show these ids again, e.g. breach-sep,rag-database")
     p.add_argument("--runs", type=int, default=3, help="answers per input and model (default 3)")
     args = p.parse_args(argv)
     if args.report:
         return report()
     if args.mark:
-        return mark()
+        return mark(only=args.only.split(",") if args.only else None)
     try:
         return collect(args.runs)
     except (ConnectionError, OSError, RuntimeError, KeyError) as e:  # KeyError: Ollama said {"error": ...}

@@ -9,8 +9,7 @@ import requests
 import executive_brief
 import llm_cache
 import quality_eval
-from answer_checks import TEAM_PHRASE_RE
-from config import KNOWN_VALUES
+from answer_checks import _unknown_teams
 from tests.conftest import FakeResponse
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -139,6 +138,14 @@ def test_mark_can_skip_go_back_and_stop(tmp_path, monkeypatch):
     assert [r["your_mark"] for r in quality_eval.read_rows(path)] == ["wrong", ""]
 
 
+def test_only_shows_marked_answers_again(tmp_path):
+    path = tmp_path / "r.csv"
+    quality_eval.write_rows([row("a", "right"), row("b", "right")], path)
+    quality_eval.mark(path, keys("w", "note"), only=["b"])
+    assert [r["your_mark"] for r in quality_eval.read_rows(path)] == ["right", "wrong"]
+    assert quality_eval.mark(path, keys(), only=["zzz"]) == 2
+
+
 def test_mark_shows_data_but_not_the_model_or_the_verdict(tmp_path, capsys):
     path = tmp_path / "r.csv"
     bad = row("a", "", "Cloud Ops had 99 breaches.", model="secret-model")
@@ -205,4 +212,4 @@ def test_committed_review_file_holds_only_demo_data():
     assert rows and list(rows[0]) == quality_eval.COLUMNS
     for r in rows:
         assert set(re.findall(r"INC-\d+", r["data"])) <= set(re.findall(r"INC-2026\d{4}", r["data"]))
-        assert set(TEAM_PHRASE_RE.findall(r["data"])) <= set(KNOWN_VALUES["assigned_team"])
+        assert _unknown_teams(r["data"]) == []  # RAG data says "Team Infrastructure Team"

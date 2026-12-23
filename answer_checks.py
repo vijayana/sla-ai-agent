@@ -5,8 +5,9 @@ The source is the prompt the LLM was really sent:
   ticket IDs and team names must be in its <data> block,
   numbers must be somewhere in the prompt (the data, or the prompt's own wording, e.g. "top 5").
   a count written next to a team or priority ("Cloud Ops had 12 breaches") must be that one's own count.
-Limit: only counts written directly after the name are compared. "Cloud Ops and IAM Support had 10 and 8"
-passes even if they are swapped, and so does a wrong statement without numbers. Your marks catch those.
+  So must counts given to a list: "A, B and C, with 6 breaches each" and "with 6, 6 and 4 respectively".
+Limit: other ways to write a count, and wrong statements without numbers ("priorities range from P2 to
+P4" when one ticket is P1), still pass. Your marks catch those.
 Used by quality_eval.py. Not shown in the dashboard.
 """
 import re
@@ -26,7 +27,12 @@ TEAM_PHRASE_RE = re.compile(r"\b(?:[A-Z][\w&-]*\s)+Team\b")
 COUNT_RE = re.compile(r"'([^']+)':\s*(\d+)")
 # Between a name and its count, on one line: "Cloud Ops: 8", "Cloud Ops (8", "Cloud Ops had 8"
 COUNT_GAP = r"[ \t*:(\u2013\u2014-]*(?:\b(?:had|has|have|with|saw|recorded)[ \t]+)?"
-COUNT_END = r"(?=\s*(?:breach|ticket|incident|[),;*]|\.(?!\d)|$))"
+# (?!...): in "Cloud Ops and DBA Operations with 6, 6, and 4" the first 6 is not DBA Operations' count
+COUNT_END = r"(?!\d)(?!,?\s*(?:and\s+)?\d)(?=\s*(?:breach|ticket|incident|[),;*]|\.(?!\d)|$))"
+# "with 6 breaches each", "each with 6 breaches", "each having 6"
+EACH_RE = re.compile(r"\b(\d+)\s+(?:\w+\s+)?each\b|\beach\s+(?:with|having|had|has)\s+(\d+)\b", re.I)
+# "with 6, 6, and 4 breaches respectively"
+RESPECTIVELY_RE = re.compile(r"((?:\d+\s*,\s*)*\d+\s*,?\s*and\s+\d+)\s*(?:\w+\s+)?respectively\b", re.I)
 
 
 def data_block(prompt):
@@ -57,6 +63,18 @@ def _wrong_counts(answer, data):
         if PRIORITY_RE.match(name):
             counts[name[:2]] = int(n)  # "P3 - Medium" is often written as P3
     wrong = set()
+    if counts:
+        names = re.compile("|".join(re.escape(n) for n in sorted(counts, key=len, reverse=True)), re.I)
+        by_lower = {n.lower(): n for n in counts}
+        for sentence in re.split(r"\n|(?<=[.;])\s", answer):
+            each, listed = EACH_RE.search(sentence), RESPECTIVELY_RE.search(sentence)
+            if each or listed:
+                before = sentence[:(each or listed).start()]
+                found = [by_lower[n.lower()] for n in names.findall(before)]
+                given = [int(n) for n in re.findall(r"\d+", listed.group(1))] if listed else \
+                    [int(each.group(1) or each.group(2))] * len(found)
+                if len(found) == len(given):
+                    wrong |= {f"{n} {g} (data says {counts[n]})" for n, g in zip(found, given) if g != counts[n]}
     for name, right in counts.items():
         pattern = rf"\b{re.escape(name)}\b(?:[ \t]+Team\b)?{COUNT_GAP}(\d+(?:,\d{{3}})*){COUNT_END}"
         for found in re.findall(pattern, answer, re.I | re.M):
