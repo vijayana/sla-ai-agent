@@ -4,9 +4,9 @@ import pandas as pd
 import sqlite3
 import plotly.express as px
 
-from ask_data import get_schema, is_safe_sql, ask_llm_for_sql, run_query, single_value, should_chart
+from ask_data import MAX_ROWS, QueryTimeout, get_schema, is_safe_sql, ask_llm_for_sql, run_query, single_value, should_chart
 from insights import add_breach_explanations
-from llm_summary import get_llm_summary
+from llm_summary import breach_summary_prompt, get_llm_summary
 from executive_brief import get_weekly_stats, get_breach_breakdown, generate_brief_narrative, get_breached_tickets
 from auto_triage import predict_triage, find_similar, get_suggestion
 from llm_log import load_calls, load_evals, summarize
@@ -112,9 +112,13 @@ with tab2:
                     else:
                         st.dataframe(result_df, width='stretch', hide_index=True)
                         st.caption(f"{len(result_df)} rows")
+                    if result_df.attrs.get("truncated"):
+                        st.info(f"Showing the first {MAX_ROWS} rows only. Ask a narrower question to see the rest.")
                     if should_chart(result_df):
                         fig = px.bar(result_df, x=result_df.columns[0], y=result_df.columns[1], title=q)
                         st.plotly_chart(fig, width='stretch')
+                except QueryTimeout as e:
+                    st.warning(f"{e} Try a simpler question.")
                 except Exception as e:
                     st.error(f"SQL failed: {e}")
                     st.info("Tip: Check if the column name in SQL matches the schema above.")
@@ -131,10 +135,7 @@ with tab3:
         st.caption(f"{len(breached_df)} breached tickets (resolution OR response)")
         if st.button("✨ Generate AI Summary", key="breach_summary_btn"):
             with st.spinner("AI is reading breached tickets..."):
-                top_teams = breached_df["assigned_team"].value_counts().head(3).to_dict() if "assigned_team" in breached_df.columns else {}
-                top_prio = breached_df["priority"].value_counts().head(3).to_dict() if "priority" in breached_df.columns else {}
-                prompt = f"Summarize in 3 short bullet points for an SLA manager. Total breached: {len(breached_df)}. Top teams by breaches: {top_teams}. Top priorities by breaches: {top_prio}. Keep it factual, no guessing."
-                summary = get_llm_summary(prompt)
+                summary = get_llm_summary(breach_summary_prompt(breached_df))
             st.success(summary)
         cols = [c for c in ["ticket_id", "created_at", "priority", "category", "assigned_team", "assigned_agent", "channel", "status", "actual_resolution_mins", "Explanation"] if c in breached_df.columns]
         st.dataframe(breached_df[cols], width='stretch')

@@ -2,11 +2,12 @@
 import sqlite3
 import numbers
 import re
+import time
 from pathlib import Path
 import numpy as np
 import pandas as pd
 import ollama
-from prompts import TEXT_TO_SQL_SYSTEM
+from prompts import DATA_RULE, TEXT_TO_SQL_SYSTEM, clean_for_prompt
 from config import OLLAMA_MODEL
 from llm_log import LLMCall
 
@@ -15,6 +16,12 @@ DB = "itsm.db"
 # Columns whose exact stored values the LLM must see, so 'P1' becomes 'P1 - Critical'
 VALUE_COLUMNS = ["priority", "status", "resolution_sla_status", "assigned_team", "channel"]
 MAX_VALUES = 30  # skip a column with more distinct values than this; keeps the prompt small
+QUERY_TIMEOUT_S = 5  # run_query stops any query after this many seconds
+MAX_ROWS = 100       # run_query returns at most this many rows
+
+
+class QueryTimeout(Exception):
+    """run_query stopped a query that ran longer than its time limit."""
 
 def get_column_values(table="tickets", columns=VALUE_COLUMNS):
     """Distinct stored values per column, read from the DB. Missing columns are skipped."""
@@ -50,7 +57,10 @@ def get_schema():
         schema += f"Table {t}: {', '.join(cols)}\n"
     conn.close()
     if "tickets" in tables:
-        values = get_column_values()
+        # A value that cleaning would change (or that is not a known value) is left out, not
+        # altered: the LLM copies these verbatim into WHERE filters, so an altered value matches nothing
+        values = {col: kept for col, vals in get_column_values().items()
+                  if (kept := [v for v in vals if clean_for_prompt(v, col) == v])}
         if values:
             schema += "\nExact stored values (use these verbatim in WHERE filters):\n"
             for col, vals in values.items():
@@ -116,7 +126,7 @@ def is_safe_sql(sql: str) -> bool:
     return True
 
 def ask_llm_for_sql(question, schema, feature="text_to_sql"):
-    prompt = TEXT_TO_SQL_SYSTEM.format(schema=schema) + f"\nQuestion: {question}\nSQL:"
+    prompt = TEXT_TO_SQL_SYSTEM.format(schema=schema, data_rule=DATA_RULE) + f"\nQuestion: {question}\nSQL:"
     with LLMCall(feature, OLLAMA_MODEL, prompt) as call:
         # Temperature 0: the same question should give the same SQL every time
         res = ollama.chat(
@@ -131,21 +141,43 @@ def ask_llm_for_sql(question, schema, feature="text_to_sql"):
     return sql
 
 _ALLOWED_ACTIONS = {sqlite3.SQLITE_SELECT, sqlite3.SQLITE_READ, getattr(sqlite3, "SQLITE_RECURSIVE", 33)}
+_SCHEMA_TABLES = {"sqlite_master", "sqlite_schema", "sqlite_temp_master", "sqlite_temp_schema"}
 
 def _read_only_authorizer(action, arg1, arg2, db_name, trigger):
+    # arg1 is the table for a READ; get_schema reads the schema on its own connection
+    if action == sqlite3.SQLITE_READ and (arg1 or "").lower() in _SCHEMA_TABLES:
+        return sqlite3.SQLITE_DENY
     if action in _ALLOWED_ACTIONS:
         return sqlite3.SQLITE_OK
     if action == sqlite3.SQLITE_FUNCTION and (arg2 or "").lower() != "load_extension":
         return sqlite3.SQLITE_OK
     return sqlite3.SQLITE_DENY
 
-def run_query(sql):
+def run_query(sql, timeout=QUERY_TIMEOUT_S, max_rows=MAX_ROWS):
     """Second layer: read-only connection + authorizer, so nothing that slips past
-    is_safe_sql can write, ATTACH files or load extensions."""
+    is_safe_sql can write, ATTACH files, load extensions or read the schema.
+
+    Stops after `timeout` seconds (raises QueryTimeout) - is_safe_sql lets an endless
+    WITH RECURSIVE through. Returns at most `max_rows` rows; df.attrs["truncated"] says
+    whether more existed.
+    """
     uri = Path(DB).resolve().as_uri() + "?mode=ro"
     conn = sqlite3.connect(uri, uri=True)
+    deadline = time.monotonic() + timeout
     try:
         conn.set_authorizer(_read_only_authorizer)
-        return pd.read_sql_query(sql, conn)
+        # Called every 1000 SQLite steps; a true result interrupts the query
+        conn.set_progress_handler(lambda: time.monotonic() > deadline, 1000)
+        try:
+            cur = conn.execute(sql)
+            rows = cur.fetchmany(max_rows + 1)  # one extra row tells us the result was cut
+        except sqlite3.OperationalError as e:
+            if time.monotonic() > deadline:
+                raise QueryTimeout(f"Query stopped after {timeout} seconds: it was taking too long.") from e
+            raise
+        df = pd.DataFrame.from_records(rows[:max_rows], columns=[d[0] for d in cur.description],
+                                       coerce_float=True)
+        df.attrs["truncated"] = len(rows) > max_rows
+        return df
     finally:
         conn.close()

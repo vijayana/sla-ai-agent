@@ -130,8 +130,11 @@ def test_get_column_values_skips_missing_and_high_cardinality_columns(patch_db, 
     assert values["resolution_sla_status"] == ["At Risk", "Breached", "Met"]
 
 
-def test_schema_lists_exact_values_as_sql_literals(patch_db):
+def test_schema_lists_exact_values_as_sql_literals(patch_db, monkeypatch):
     import sqlite3
+
+    import config
+    monkeypatch.setitem(config.KNOWN_VALUES, "assigned_team", [*config.KNOWN_VALUES["assigned_team"], "O'Brien Ops"])
     with sqlite3.connect(patch_db) as c:
         c.execute("UPDATE tickets SET assigned_team = 'O''Brien Ops' WHERE ticket_id = 'INC-8'")
     c.close()
