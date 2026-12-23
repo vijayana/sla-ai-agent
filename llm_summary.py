@@ -1,9 +1,15 @@
 import requests
+
+import llm_cache
 from config import OLLAMA_MODEL, OLLAMA_URL
 from llm_log import LLMCall
 from prompts import DATA_RULE, clean_counts
 
-def get_llm_summary(prompt):
+def get_llm_summary(prompt, refresh=False, cache_info=None):
+    options = {"temperature": 0.2, "num_predict": 500}
+    saved = llm_cache.lookup("breach_summary", OLLAMA_MODEL, options, prompt, refresh, cache_info)
+    if saved is not None:
+        return saved
     try:
         with LLMCall("breach_summary", OLLAMA_MODEL, prompt) as call:
             response = requests.post(
@@ -12,15 +18,14 @@ def get_llm_summary(prompt):
                     "model": OLLAMA_MODEL,
                     "prompt": prompt,
                     "stream": False,
-                    "options": {
-                        "temperature": 0.2,
-                        "num_predict": 500
-                    }
+                    "options": options
                 },
                 timeout=120
             )
             data = response.json()
             call.done(data)
+        if not data.get("error"):  # save() skips empty text; the fallbacks below are never saved
+            llm_cache.save("breach_summary", OLLAMA_MODEL, options, prompt, data.get("response"))
         return data.get("response", "No response from AI")
     except Exception as e:
         return f"Error connecting to Ollama: {e}"

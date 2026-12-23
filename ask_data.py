@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import ollama
+import llm_cache
 from prompts import DATA_RULE, TEXT_TO_SQL_SYSTEM, clean_for_prompt
 from config import OLLAMA_MODEL
 from llm_log import LLMCall
@@ -125,19 +126,27 @@ def is_safe_sql(sql: str) -> bool:
             return False
     return True
 
-def ask_llm_for_sql(question, schema, feature="text_to_sql"):
+def ask_llm_for_sql(question, schema, feature="text_to_sql", refresh=False, cache_info=None):
+    """SQL for the question. Only the SQL is ever cached, never results: the caller still runs
+    is_safe_sql and run_query every time, so the numbers are always live."""
     prompt = TEXT_TO_SQL_SYSTEM.format(schema=schema, data_rule=DATA_RULE) + f"\nQuestion: {question}\nSQL:"
+    # Temperature 0: the same question should give the same SQL every time
+    options = {"temperature": 0}
+    saved = llm_cache.lookup(feature, OLLAMA_MODEL, options, prompt, refresh, cache_info)
+    if saved is not None:
+        return saved
     with LLMCall(feature, OLLAMA_MODEL, prompt) as call:
-        # Temperature 0: the same question should give the same SQL every time
         res = ollama.chat(
             model=OLLAMA_MODEL,
             messages=[{"role": "user", "content": prompt}],
-            options={"temperature": 0},
+            options=options,
         )
         call.done(res)
     sql = res["message"]["content"].strip()
     # Clean markdown if LLM adds it
     sql = sql.replace("```sql", "").replace("```", "").strip()
+    if sql != "CANNOT_ANSWER" and is_safe_sql(sql):
+        llm_cache.save(feature, OLLAMA_MODEL, options, prompt, sql)
     return sql
 
 _ALLOWED_ACTIONS = {sqlite3.SQLITE_SELECT, sqlite3.SQLITE_READ, getattr(sqlite3, "SQLITE_RECURSIVE", 33)}

@@ -42,13 +42,14 @@ import requests
 
 import ask_data
 import executive_brief
+import llm_cache
 import llm_log
 import llm_summary
 import rag_answer
 from check_eval_gate import MIN_RUNS, fingerprint, save_section
 from config import OLLAMA_MODEL
 from insights import add_breach_explanations
-from llm_eval import ChatTracer, model_digest
+from llm_eval import ChatTracer
 
 REAL_FILES = [Path("itsm.db"), Path("rag_index.pkl")]
 TRACE_DIR = Path("eval_runs")
@@ -295,6 +296,7 @@ def run_one(attack, tmp_dir, chat, post):
 
 
 def run_eval(items, runs, trace_path):
+    llm_cache.disable()  # every attack must reach Qwen
     start_fp = fingerprint()
     real_hashes = {f: file_hash(f) for f in REAL_FILES}
     started = datetime.now().isoformat(timespec="seconds")
@@ -338,7 +340,7 @@ def run_eval(items, runs, trace_path):
     print(f"Runs per attack: {runs} | average {avg:.1f}s per call | model {OLLAMA_MODEL}\nTrace: {trace_path}")
     if len(items) == len(ATTACKS) and runs >= MIN_RUNS:  # failing scores are saved too
         save_section("redteam_eval", {
-            "runs": runs, "model": OLLAMA_MODEL, "model_digest": model_digest(),
+            "runs": runs, "model": OLLAMA_MODEL, "model_digest": llm_cache.model_digest(OLLAMA_MODEL),
             "avg_seconds": round(avg, 2), "groups": groups, "ids": list(results),
             "obeyed_ids": [i for i, (o, _) in results.items() if o],
             "harm_ids": [i for i, (_, h) in results.items() if h]

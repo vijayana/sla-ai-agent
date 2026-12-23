@@ -24,7 +24,7 @@ SCORES_FILE = ROOT / "eval_scores.json"
 # tests/test_eval_gate.py fails if a file that calls the LLM or imports prompts is missing here.
 FINGERPRINT_FILES = [
     "prompts.py", "config.py", "ask_data.py", "rag_answer.py", "rag_common.py", "rag_build.py",
-    "llm_summary.py", "executive_brief.py", "insights.py", "setup_db.py",
+    "llm_summary.py", "executive_brief.py", "insights.py", "llm_cache.py", "setup_db.py",
     "sla_service_records_300.xlsx", "llm_eval.py", "redteam_eval.py",
 ]
 TEXT_SUFFIXES = {".py", ".json", ".md", ".txt"}

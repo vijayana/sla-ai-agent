@@ -2,6 +2,8 @@ import sys
 
 import requests
 
+import llm_cache
+
 from config import OLLAMA_MODEL, OLLAMA_URL
 from llm_log import LLMCall
 from prompts import DATA_RULE, clean_for_prompt
@@ -34,15 +36,22 @@ Answer in 2-3 short sentences: which team should handle it, and what pattern
 the past tickets show (priority, status, CSAT)."""
 
 
-def ask_llm(prompt):
-    """Answer text from Ollama. Errors are raised, so main() can fall back."""
+def ask_llm(prompt, refresh=False, cache_info=None):
+    """Answer text from Ollama. Errors are raised, so main() can fall back (and nothing is saved)."""
+    options = {"temperature": 0.2}
+    saved = llm_cache.lookup("rag_answer", OLLAMA_MODEL, options, prompt, refresh, cache_info)
+    if saved is not None:
+        return saved
     with LLMCall("rag_answer", OLLAMA_MODEL, prompt) as call:
         r = requests.post(f"{OLLAMA_URL}/api/generate",
             json={"model": OLLAMA_MODEL, "prompt": prompt, "stream": False,
-                  "options": {"temperature": 0.2}}, timeout=60)
+                  "options": options}, timeout=60)
         data = r.json()
         call.done(data)
-    return data["response"].strip()
+    answer = data["response"].strip()
+    if not data.get("error"):
+        llm_cache.save("rag_answer", OLLAMA_MODEL, options, prompt, answer)
+    return answer
 
 
 def main(query):
@@ -58,8 +67,11 @@ def main(query):
     print(f"\n=== RETRIEVED CONTEXT (Top 5) ===\n{context}")
 
     try:
-        answer = ask_llm(build_prompt(query, context))
+        info = {}
+        answer = ask_llm(build_prompt(query, context), cache_info=info)
         source = "LLM (Qwen, grounded on top 5)"
+        if info:
+            source += f" - Saved answer from {llm_cache.saved_label(info['saved_at'])}"
     except Exception:
         answer = f"Route to {top_team} team - it handled {top_team_count} of top 5 similar tickets."
         source = "Fallback (Ollama not reachable)"
@@ -75,4 +87,5 @@ def main(query):
 
 
 if __name__ == "__main__":
+    llm_cache.enable()  # only the command line reuses answers; redteam_eval imports ask_llm with it off
     main(sys.argv[1] if len(sys.argv) > 1 else "How to handle high priority network issue?")
