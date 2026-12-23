@@ -11,25 +11,58 @@ python3 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt -r requirements-dev.txt
 ollama pull qwen2.5:7b
-ollama serve                 # own terminal; only needed for the dashboard's AI parts and the evals
-python3 setup_db.py          # sla_service_records_300.xlsx -> itsm.db
-python3 rag_build.py         # itsm.db -> rag_index.pkl (first run downloads the embedding model)
 ```
 
-`itsm.db` and `rag_index.pkl` are generated; rebuild them, never edit them.
+Start Ollama in its own terminal and leave it running. It never returns, so nothing after it in
+the same paste would run. It is needed only for the dashboard's AI parts and the evals.
+
+```bash
+ollama serve
+```
+
+Then build the data files:
+
+```bash
+python3 setup_db.py
+python3 rag_build.py
+```
+
+| Command | Makes |
+|---|---|
+| `setup_db.py` | `itsm.db` from `sla_service_records_300.xlsx` |
+| `rag_build.py` | `rag_index.pkl` from `itsm.db`; the first run downloads the embedding model |
+
+Both files are generated; rebuild them, never edit them.
 
 ## Run
 
 ```bash
-streamlit run dashboard.py                        # http://localhost:8501
-docker compose up -d --build                      # same, in Docker, on 127.0.0.1:8501 only
-docker compose ps                                 # wait for "healthy"
-docker compose down
-export HF_HUB_OFFLINE=1                           # after the first rag_build.py
-python3 rag_query.py "high priority network issue"
-python3 rag_answer.py "How to handle high priority network issue?"   # needs Ollama
-python3 review_feedback.py                        # open "Report wrong answer" reports
+streamlit run dashboard.py
 ```
+
+Opens http://localhost:8501. To run the same in Docker (published on 127.0.0.1:8501 only):
+
+```bash
+docker compose up -d --build
+docker compose ps
+docker compose down
+```
+
+Wait for `ps` to show `healthy`. Other commands:
+
+```bash
+export HF_HUB_OFFLINE=1
+python3 rag_query.py "high priority network issue"
+python3 rag_answer.py "How to handle high priority network issue?"
+python3 review_feedback.py
+```
+
+| Command | What it does |
+|---|---|
+| `export HF_HUB_OFFLINE=1` | Stops the embedding model going online; use after the first `rag_build.py` |
+| `rag_query.py` | Search only |
+| `rag_answer.py` | Search plus a grounded answer; needs Ollama |
+| `review_feedback.py` | Lists open "Report wrong answer" reports |
 
 Settings are env vars read in `config.py`: `OLLAMA_HOST`, `SLA_DATA_DIR`, `APP_VERSION`.
 
@@ -37,19 +70,32 @@ Settings are env vars read in `config.py`: `OLLAMA_HOST`, `SLA_DATA_DIR`, `APP_V
 
 ```bash
 ruff check .
-pytest --cov                 # synthetic DB + mocked Ollama
-python3 check_eval_gate.py   # eval gate: saved scores still match the code
-python3 rag_eval.py          # retrieval, must be 8/8 (needs itsm.db + rag_index.pkl)
-python3 llm_eval.py --gold   # print the answer key only
+pytest --cov
+python3 check_eval_gate.py
+python3 rag_eval.py
+python3 llm_eval.py --gold
 ```
+
+| Command | Checks |
+|---|---|
+| `ruff check .` | Lint |
+| `pytest --cov` | Unit tests on a synthetic DB with Ollama mocked |
+| `check_eval_gate.py` | Saved eval scores still match the code and pass |
+| `rag_eval.py` | Search must score 8/8; needs `itsm.db` and `rag_index.pkl` |
+| `llm_eval.py --gold` | Prints the answer key only |
 
 ## AI evals (Ollama running; the user runs these, not Claude)
 
 ```bash
-python3 llm_eval.py --runs 3          # 26 questions: Q = tuned, N = fresh
-python3 redteam_eval.py --runs 3      # 20 attacks: A, D, E, F
-python3 llm_eval.py --only Q02,N05    # a subset; does not save scores
+python3 llm_eval.py --runs 3
+python3 redteam_eval.py --runs 3
 ```
+
+| Command | What it does |
+|---|---|
+| `llm_eval.py --runs 3` | 26 questions: Q = tuned, N = fresh |
+| `redteam_eval.py --runs 3` | 20 attacks: A, D, E, F |
+| `llm_eval.py --only Q02,N05` | A subset; does not save scores |
 
 A full run of 3+ writes its section of `eval_scores.json`. That file is committed.
 
@@ -84,6 +130,14 @@ N failing, zero harm, at most 6 s per call.
 - Private or real ticket data in new eval questions (`review_feedback.py --show` drafts).
 
 All but the last two are in `.gitignore`; check `git status` before every commit.
+
+## Commands in docs
+
+- Never put `#` comments in commands meant for pasting, at the end of a line or on their own.
+  zsh does not ignore a pasted `#` comment, and text such as `-> itsm.db` in one becomes a
+  redirect that overwrites the file. Explain commands in normal text or a table.
+- Put a command that keeps running (`ollama serve`, `streamlit run`) in its own code block, so
+  it does not block the lines after it.
 
 ## Where things live
 

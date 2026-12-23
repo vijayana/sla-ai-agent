@@ -42,7 +42,13 @@ Verify: the prompt starts with `(venv)`.
 
 ## Step 2 - Get the AI model
 
-Open the Ollama app, or run `ollama serve` in its own terminal and leave it running. Then:
+Open the Ollama app, or start Ollama in its own terminal and leave it running. It keeps running, so run nothing else in that terminal:
+
+```bash
+ollama serve
+```
+
+Then, in the first terminal:
 
 ```bash
 ollama pull qwen2.5:7b
@@ -272,14 +278,14 @@ On the machine to roll back (the data volume is kept):
 
 ```bash
 git fetch --tags
-PREV=$(git tag --sort=-v:refname | sed -n 2p)   # the tag before the newest, e.g. v0.9.0
+PREV=$(git tag --sort=-v:refname | sed -n 2p)
 export SLA_VERSION=${PREV#v}
 docker compose -p sla pull
 docker compose -p sla up -d --no-build
 docker compose -p sla ps
 ```
 
-Check the page shows the previous version under the title. For staging, use `-p sla-staging` and `SLA_PORT=8502`.
+`PREV` is the tag before the newest, e.g. `v0.9.0`. Check the page shows the previous version under the title. For staging, use `-p sla-staging` and `SLA_PORT=8502`.
 
 v1.0.0 is the first image, so it has no previous tag. To roll it back, stop the container and run the app from source as before (Steps 1 to 4 above):
 
