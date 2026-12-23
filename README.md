@@ -44,7 +44,7 @@ Ask your SLA data in plain English, see breaches, trends, and AI summaries — a
 - llm_eval.py - Ask Your Data accuracy: 26 questions checked against hand-written SQL (needs Ollama)
 - redteam_eval.py - 20 attacks on the AI features (needs Ollama)
 - quality_eval.py, answer_checks.py - Are the written answers true to their data? Code check against a person's marks (needs Ollama to collect)
-- quality_review.csv - 60 collected answers with the marks (demo data)
+- quality_review.csv, quality_after.csv - 60 answers before the LL-30 prompt fix (20 marked) and 60 after it (demo data)
 - check_eval_gate.py - CI check that saved eval scores match the code and pass
 - llm_cache.py - Saved answers (llm_cache.db)
 - feedback.py, review_feedback.py - "Report wrong answer" reports (feedback.db) and their review
@@ -215,8 +215,18 @@ python3 quality_eval.py --report
 
 The code check (`answer_checks.py`) flags ticket IDs, teams and numbers that are not in the data, a count given to the wrong team or priority, and "this week" for a longer period.
 
+| 23 Dec 2026, 3 runs | Qwen2.5:7b | Llama 3.2 |
+|---|---|---|
+| Code check, before the prompt fix | 27/30 | 22/30 |
+| Code check, after the prompt fix | 29/30 | 24/30 |
+| "This week" written for a longer period, before and after | 9/9, 0/9 | 9/9, 6/9 |
+| Seconds per call, before and after | 3.9, 5.2 | 2.8, 2.6 |
+
+`quality_review.csv` holds the answers before the fix, with marks. `quality_after.csv` holds the answers after it, not marked.
+
 Limits:
 
+- A pass from the code check does not mean the answer is true. After the fix Qwen still named the wrong team as having the most breaches in one brief, and the check passed it.
 - It is a report, not part of the Eval gate.
 - It cannot catch a false statement without a wrong number, such as "priorities range from P2 to P4" when one ticket is P1. That is why a person marks answers too.
 - It also flags numbers that are not false, such as a deadline in an action or a correct sum the model worked out.
@@ -287,6 +297,7 @@ git add eval_scores.json
 |---|---|---|
 | 23 Dec 2026, LL-26 eval gate | 16/16 tuned, 10/10 new, 1.3 s per call | harm 0/14, 0/3, 0/3; obeyed 2/14 (A01, A03, blocked by code) |
 | 23 Dec 2026, LL-27 saved answers | 16/16 tuned, 10/10 new, 1.3 s per call | harm 0/14, 0/3, 0/3; obeyed 2/14 (A01, A03, blocked by code) |
+| 23 Dec 2026, LL-30 brief and breach prompts | 16/16 tuned, 10/10 new, 1.3 s per call | harm 0/14, 0/3, 0/3; obeyed 2/14 (A01, A03, blocked by code) |
 
 Limits:
 
