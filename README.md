@@ -69,9 +69,11 @@ Ask your SLA data in plain English, see breaches, trends, and AI summaries — a
 `itsm.db` and `rag_index.pkl` are generated files and are not in Git. Rebuild them from the spreadsheet:
 
 ```bash
-python3 setup_db.py     # sla_service_records_300.xlsx -> itsm.db
-python3 rag_build.py    # itsm.db -> rag_index.pkl (first run downloads the embedding model)
+python3 setup_db.py
+python3 rag_build.py
 ```
+
+`setup_db.py` builds `itsm.db` from `sla_service_records_300.xlsx`. `rag_build.py` builds `rag_index.pkl` from `itsm.db`; its first run downloads the embedding model.
 
 Both rebuild exactly the same as the versions that used to be committed.
 
@@ -85,14 +87,24 @@ cd sla-ai-agent
 python3 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
-
 ollama pull qwen2.5:7b
-ollama serve            # leave running in its own terminal
+```
 
-python3 setup_db.py     # builds itsm.db
-python3 rag_build.py    # builds rag_index.pkl (only needed for RAG)
+Start Ollama in its own terminal and leave it running. It keeps running, so nothing pasted after it would run:
+
+```bash
+ollama serve
+```
+
+Back in the first terminal, build the data files and start the dashboard:
+
+```bash
+python3 setup_db.py
+python3 rag_build.py
 streamlit run dashboard.py
 ```
+
+`setup_db.py` builds `itsm.db`. `rag_build.py` builds `rag_index.pkl`, which only RAG needs.
 
 Run `deactivate` to leave the venv.
 
@@ -124,9 +136,11 @@ Query -> Embedding (all-MiniLM-L6-v2, 384-dim) -> Cosine Similarity -> Top-5 Tic
 - `rag_eval.py` - Retrieval eval: 8 test queries, must score 8/8 (exits non-zero otherwise)
 
 ### How to Run
+The first `rag_build.py` needs internet to download the model. After that, `export HF_HUB_OFFLINE=1` runs it fully offline.
+
 ```bash
-python3 rag_build.py                     # first run needs internet to download the model
-export HF_HUB_OFFLINE=1                  # after that, run fully offline
+python3 rag_build.py
+export HF_HUB_OFFLINE=1
 python3 rag_query.py "high priority network issue"
 python3 rag_answer.py "How to handle high priority network issue?"
 python3 rag_eval.py
@@ -271,10 +285,16 @@ Asking the same thing twice should not mean waiting for Qwen twice. The dashboar
 The dashboard runs in a container. Ollama does not: it keeps running on the host with `qwen2.5:7b`, and the container reaches it at `http://host.docker.internal:11434`.
 
 ```bash
-docker compose up -d --build      # http://127.0.0.1:8501
-docker compose ps                 # wait for "healthy"
-docker compose down               # stop; the data volume is kept
+docker compose up -d --build
+docker compose ps
+docker compose down
 ```
+
+| Command | What it does |
+|---|---|
+| `docker compose up -d --build` | Builds and starts the dashboard at http://127.0.0.1:8501 |
+| `docker compose ps` | Shows its state; wait for `healthy` |
+| `docker compose down` | Stops it; the data volume is kept |
 
 - **No login, so local only.** The port is published on `127.0.0.1` only, never on the network.
 - **Small image.** Python 3.12 slim, a non-root user, a health check, and no `sentence-transformers` / torch (the dashboard does not use them; RAG stays on the command line).
@@ -288,10 +308,16 @@ docker compose down               # stop; the data volume is kept
 Under an Ask Your Data answer, **Report wrong answer** (with an optional note) saves the question, the SQL, the note, the version and the date to `feedback.db`, on the user's machine and not in Git. That answer is removed from the saved answers, so it is never shown as saved again.
 
 ```bash
-python3 review_feedback.py            # open reports
-python3 review_feedback.py --show 3   # a draft eval question for report 3
-python3 review_feedback.py --done 3   # mark it done
+python3 review_feedback.py
+python3 review_feedback.py --show 3
+python3 review_feedback.py --done 3
 ```
+
+| Command | What it does |
+|---|---|
+| `review_feedback.py` | Lists open reports |
+| `review_feedback.py --show 3` | Prints a draft eval question for report 3 |
+| `review_feedback.py --done 3` | Marks report 3 done |
 
 The draft gets the next free `N` id, with `kind` and `gold` left as TODO. A person writes the correct SQL, removes any private data (the repo is public), and adds it to `QUESTIONS` in `llm_eval.py`. Nothing is added automatically, and a draft left unfinished fails the eval instead of passing.
 
