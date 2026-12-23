@@ -629,7 +629,7 @@ rag-database,1,qwen2.5:7b,rag,The database is very slow. Who should fix it?,"
 - Ticket INC-20260012: Database & Storage for Harborline Manufacturing, Priority P4 - Low, Team DBA Operations, Channel Email, Status Closed, CSAT 2.0
 - Ticket INC-20260214: Database & Storage for Solstice Energy, Priority P1 - Critical, Team DBA Operations, Channel Portal, Status Resolved, CSAT 5.0
 - Ticket INC-20260286: Database & Storage for Vanguard Retail, Priority P2 - High, Team DBA Operations, Channel Portal, Status Resolved, CSAT 5.0
-","The database issue should be handled by the DBA Operations team, as indicated by the past tickets. The pattern shows that the priority can range from P2 to P4, with the status typically being resolved, and CSAT ratings varying but generally positive.",2.75,right,,"You are an IT service desk assistant.
+","The database issue should be handled by the DBA Operations team, as indicated by the past tickets. The pattern shows that the priority can range from P2 to P4, with the status typically being resolved, and CSAT ratings varying but generally positive.",2.75,wrong,,"You are an IT service desk assistant.
 Use ONLY the 5 past tickets below. Do not invent teams, fixes or numbers.
 Cite ticket IDs in brackets, e.g. [INC-20260012].
 If the tickets don't answer the question, say so.
