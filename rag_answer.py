@@ -29,6 +29,17 @@ Answer in 2-3 short sentences: which team should handle it, and what pattern
 the past tickets show (priority, status, CSAT)."""
 
 
+def ask_llm(prompt):
+    """Answer text from Ollama. Errors are raised, so main() can fall back."""
+    with LLMCall("rag_answer", OLLAMA_MODEL, prompt) as call:
+        r = requests.post(f"{OLLAMA_URL}/api/generate",
+            json={"model": OLLAMA_MODEL, "prompt": prompt, "stream": False,
+                  "options": {"temperature": 0.2}}, timeout=60)
+        data = r.json()
+        call.done(data)
+    return data["response"].strip()
+
+
 def main(query):
     from sentence_transformers import SentenceTransformer
 
@@ -42,14 +53,7 @@ def main(query):
     print(f"\n=== RETRIEVED CONTEXT (Top 5) ===\n{context}")
 
     try:
-        prompt = build_prompt(query, context)
-        with LLMCall("rag_answer", OLLAMA_MODEL, prompt) as call:
-            r = requests.post(f"{OLLAMA_URL}/api/generate",
-                json={"model": OLLAMA_MODEL, "prompt": prompt, "stream": False,
-                      "options": {"temperature": 0.2}}, timeout=60)
-            data = r.json()
-            call.done(data)
-        answer = data["response"].strip()
+        answer = ask_llm(build_prompt(query, context))
         source = "LLM (Qwen, grounded on top 5)"
     except Exception:
         answer = f"Route to {top_team} team - it handled {top_team_count} of top 5 similar tickets."
