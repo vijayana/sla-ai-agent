@@ -67,12 +67,93 @@ def test_csv_has_blank_marks_and_no_verdict(fake_ollama, tmp_path):
     assert all("<data>" in r["prompt"] and r["data"] for r in rows)
 
 
-def test_marked_file_is_never_overwritten(fake_ollama, tmp_path):
+def test_failed_call_keeps_answers_and_the_next_run_continues(fake_ollama, tmp_path, monkeypatch):
+    path, real = tmp_path / "r.csv", quality_eval.ask_one
+    seen = []
+
+    def fails_third(feature, arg, post):
+        seen.append(feature)
+        if len(seen) == 3:
+            raise ConnectionError("timeout")
+        return real(feature, arg, post)
+    monkeypatch.setattr(quality_eval, "ask_one", fails_third)
+    with pytest.raises(ConnectionError):
+        quality_eval.collect(2, path, models=["m"], inputs=INPUTS)
+    assert len(quality_eval.read_rows(path)) == 2
+    assert quality_eval.collect(2, path, models=["m"], inputs=INPUTS) == 0
+    rows = quality_eval.read_rows(path)
+    assert [(r["id"], r["run"]) for r in rows] == [("brief-all", "1"), ("brief-all", "2"),
+                                                   ("breach-all", "1"), ("breach-all", "2")]
+    assert len(fake_ollama) == 4  # nothing was asked twice
+
+
+def test_complete_file_is_never_overwritten(fake_ollama, tmp_path):
     path = tmp_path / "r.csv"
-    quality_eval.write_rows([row("a", "right")], path)
-    before = path.read_bytes()
+    quality_eval.collect(1, path, models=["m"], inputs=INPUTS)
+    before, calls = path.read_bytes(), len(fake_ollama)
     assert quality_eval.collect(1, path, models=["m"], inputs=INPUTS) == 1
-    assert path.read_bytes() == before and fake_ollama == []
+    assert path.read_bytes() == before and len(fake_ollama) == calls
+
+
+def test_continuing_keeps_marks(fake_ollama, tmp_path):
+    path = tmp_path / "r.csv"
+    quality_eval.collect(1, path, models=["m"], inputs=INPUTS)
+    rows = quality_eval.read_rows(path)
+    rows[0].update(your_mark="wrong", your_note="n")
+    quality_eval.write_rows(rows, path)
+    quality_eval.collect(2, path, models=["m"], inputs=INPUTS)
+    after = quality_eval.read_rows(path)
+    assert len(after) == 4 and (after[0]["your_mark"], after[0]["your_note"]) == ("wrong", "n")
+
+
+def keys(*typed):
+    """input() that types these, then stops like Ctrl+D."""
+    left = list(typed)
+
+    def ask(_):
+        if not left:
+            raise EOFError
+        return left.pop(0)
+    return ask
+
+
+def test_mark_saves_each_answer_and_continues_later(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(quality_eval.random, "shuffle", lambda x: None)
+    path = tmp_path / "r.csv"
+    quality_eval.write_rows([row("a", ""), row("b", ""), {**row("c", ""), "run": 2}, row("d", "")], path)
+    assert quality_eval.mark(path, keys("x", "r", "", "W", "wrong team")) == 0  # x is refused, then stops
+    marks = {r["id"]: (r["your_mark"], r["your_note"]) for r in quality_eval.read_rows(path)}
+    assert marks == {"a": ("right", ""), "b": ("wrong", "wrong team"), "c": ("", ""), "d": ("", "")}
+    assert "2 of 3 marked" in capsys.readouterr().out                           # run 2 is not asked
+    quality_eval.mark(path, keys("r", ""))
+    assert "3 of 3 marked" in capsys.readouterr().out
+
+
+def test_mark_can_skip_go_back_and_stop(tmp_path, monkeypatch):
+    monkeypatch.setattr(quality_eval.random, "shuffle", lambda x: None)
+    path = tmp_path / "r.csv"
+    quality_eval.write_rows([row("a", ""), row("b", "")], path)
+    quality_eval.mark(path, keys("r", "", "b", "w", "", "s"))  # a: right, back, a: wrong, skip b
+    assert [r["your_mark"] for r in quality_eval.read_rows(path)] == ["wrong", ""]
+    quality_eval.mark(path, keys("q"))
+    assert [r["your_mark"] for r in quality_eval.read_rows(path)] == ["wrong", ""]
+
+
+def test_mark_shows_data_but_not_the_model_or_the_verdict(tmp_path, capsys):
+    path = tmp_path / "r.csv"
+    bad = row("a", "", "Cloud Ops had 99 breaches.", model="secret-model")
+    quality_eval.write_rows([{**bad, "data": "Breached: 53"}], path)
+    quality_eval.mark(path, keys("q"))
+    out = capsys.readouterr().out
+    assert "Breached: 53" in out and "99 breaches" in out
+    assert "secret-model" not in out and "not in the data" not in out
+
+
+def test_answers_survive_saving_unchanged(tmp_path):
+    path, text = tmp_path / "r.csv", '- a, "b"\n- c \u2014 53\n\n=x'
+    quality_eval.write_rows([row("a", "", text)], path)
+    quality_eval.mark(path, keys("r", ""))
+    assert quality_eval.read_rows(path)[0]["answer"] == text
 
 
 PROMPT = "<data>Breached: 53. Breaches by team: {'Cloud Ops': 8}</data>"

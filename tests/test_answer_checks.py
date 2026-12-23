@@ -2,7 +2,7 @@
 import pytest
 
 import rag_answer
-from answer_checks import check_answer
+from answer_checks import check_answer, data_block
 
 BRIEF_PROMPT = """You are an SLA manager writing a Weekly Executive Brief.
 <data>
@@ -43,6 +43,28 @@ def test_rounded_source_numbers_pass(text):
     assert check_answer(text, BRIEF_PROMPT) == []
 
 
+@pytest.mark.parametrize("text", ["Cloud Ops had 11 breaches.", "Cloud Ops: 11", "**Cloud Ops** (11 breaches)",
+                                  "Cloud Ops (11), then others."])
+def test_real_number_given_to_the_wrong_team_is_flagged(text):
+    # 11 is in the data, but it belongs to Customer Operations
+    assert check_answer(text, BRIEF_PROMPT) == ["count given to the wrong name: Cloud Ops 11 (data says 8)"]
+
+
+def test_wrong_priority_count_is_flagged_in_short_form_too():
+    assert check_answer("P1 (29 breaches).", BRIEF_PROMPT) == ["count given to the wrong name: P1 29 (data says 3)"]
+
+
+@pytest.mark.parametrize("text", ["Cloud Ops had 8 breaches.", "P3 - Medium: 29, P1 - Critical: 3", "P3 (29)",
+                                  "- **IAM Support**: 10 breaches\n- Cloud Ops: 8 breaches",
+                                  "Cloud Ops\n2. IAM Support"])
+def test_right_counts_and_list_numbers_pass(text):
+    assert check_answer(text, BRIEF_PROMPT) == []
+
+
+def test_known_limit_swapped_counts_away_from_the_names_pass():
+    assert check_answer("Cloud Ops and IAM Support had 10 and 8 breaches.", BRIEF_PROMPT) == []
+
+
 def test_list_numbers_and_priorities_are_not_numbers():
     assert check_answer("1. Watch P1 and P2 tickets.\n2) Then P4.", BRIEF_PROMPT) == []
 
@@ -64,6 +86,11 @@ def test_known_team_after_a_capitalised_word_is_not_made_up():
 RAG_CONTEXT = ("- Ticket INC-20260101: Network & Connectivity for Acme, Priority P2 - High, "
                "Team Infrastructure Team, Channel Phone, Status Resolved, CSAT 4\n")
 RAG_PROMPT = rag_answer.build_prompt("high priority network issue", RAG_CONTEXT)
+
+
+def test_data_block_holds_only_the_tickets():
+    # the prompt's rule text also mentions <data> and </data>
+    assert data_block(RAG_PROMPT).strip() == RAG_CONTEXT.strip()
 
 
 def test_cited_ticket_from_the_data_passes():

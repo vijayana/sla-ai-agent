@@ -4,6 +4,9 @@ Pure code, no LLM. check_answer(answer, prompt) lists every problem; an empty li
 The source is the prompt the LLM was really sent:
   ticket IDs and team names must be in its <data> block,
   numbers must be somewhere in the prompt (the data, or the prompt's own wording, e.g. "top 5").
+  a count written next to a team or priority ("Cloud Ops had 12 breaches") must be that one's own count.
+Limit: only counts written directly after the name are compared. "Cloud Ops and IAM Support had 10 and 8"
+passes even if they are swapped, and so does a wrong statement without numbers. Your marks catch those.
 Used by quality_eval.py. Not shown in the dashboard.
 """
 import re
@@ -19,10 +22,16 @@ LIST_NUMBER_RE = re.compile(r"^\s*\d+[.)]\s", re.M)
 # Capitalised words ending in "Team", e.g. "Network Team".
 # shortcut: a made-up name without "Team" ("Network Ops") is not caught; add a pattern if marks show it.
 TEAM_PHRASE_RE = re.compile(r"\b(?:[A-Z][\w&-]*\s)+Team\b")
+# Counts in the data: {'Cloud Ops': 8, 'P3 - Medium': 29}
+COUNT_RE = re.compile(r"'([^']+)':\s*(\d+)")
+# Between a name and its count, on one line: "Cloud Ops: 8", "Cloud Ops (8", "Cloud Ops had 8"
+COUNT_GAP = r"[ \t*:(\u2013\u2014-]*(?:\b(?:had|has|have|with|saw|recorded)[ \t]+)?"
+COUNT_END = r"(?=\s*(?:breach|ticket|incident|[),;*]|\.(?!\d)|$))"
 
 
 def data_block(prompt):
-    return "\n".join(DATA_RE.findall(prompt or ""))
+    # prompts.DATA_RULE says "between <data> and </data>": that "and" is not a data block
+    return "\n".join(d for d in DATA_RE.findall(prompt or "") if d.strip() != "and")
 
 
 def _numbers(text):
@@ -38,6 +47,22 @@ def _allowed_numbers(prompt):
     for n in _numbers(prompt):
         allowed |= {n, round(n), round(n, 1)}
     return allowed
+
+
+def _wrong_counts(answer, data):
+    """Counts given to the wrong team or priority: ["Cloud Ops 12 (data says 8)"]."""
+    counts = {}
+    for name, n in COUNT_RE.findall(data):
+        counts[name] = int(n)
+        if PRIORITY_RE.match(name):
+            counts[name[:2]] = int(n)  # "P3 - Medium" is often written as P3
+    wrong = set()
+    for name, right in counts.items():
+        pattern = rf"\b{re.escape(name)}\b{COUNT_GAP}(\d+(?:,\d{{3}})*){COUNT_END}"
+        for found in re.findall(pattern, answer, re.I | re.M):
+            if int(found.replace(",", "")) != right:
+                wrong.add(f"{name} {found} (data says {right})")
+    return sorted(wrong)
 
 
 def check_answer(answer, prompt):
@@ -59,4 +84,8 @@ def check_answer(answer, prompt):
     if bad_numbers:
         shown = sorted({f"{n:g}" for n in bad_numbers})
         problems.append(f"numbers not in the data: {', '.join(shown)}")
+
+    wrong_counts = _wrong_counts(answer, data)
+    if wrong_counts:
+        problems.append(f"count given to the wrong name: {', '.join(wrong_counts)}")
     return problems

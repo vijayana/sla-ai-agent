@@ -2,20 +2,24 @@
 with a person's marks?
 
     python3 quality_eval.py --collect --runs 3   # needs Ollama; writes quality_review.csv
-    python3 quality_eval.py --report             # no Ollama; reads your marks
+    python3 quality_eval.py --mark               # no Ollama; mark answers one at a time
+    python3 quality_eval.py --report             # no Ollama; compares your marks with the code check
 
 --collect asks every model in MODELS for the Weekly Brief, Breach summary and RAG answer, through
-the same functions the dashboard uses, with the cache off. It writes one row per answer to
-quality_review.csv, with your_mark and your_note left blank. The code verdict is not written, so
-it can't sway your marks. --report works it out again from the answer and the prompt.
+the same functions the dashboard uses, with the cache off. Each answer is saved to quality_review.csv
+as soon as it arrives, so if a call fails, the same command continues from there. The code verdict is
+not written, so it can't sway your marks. --report works it out again from the answer and the prompt.
 
-Mark a row by typing right or wrong in your_mark. Anything else counts as unmarked.
+--mark shows the run 1 answers in random order, without the model name, and saves after each mark.
+Use it instead of a spreadsheet, which can change long answers when it saves.
 Every LLM call is traced to eval_runs/quality-<timestamp>.jsonl. Nothing goes to eval_scores.json.
-Exit code: 0 = done, 1 = no marks yet (report) or file already marked (collect), 2 = could not run.
+Exit code: 0 = done, 1 = no marks yet (report) or all answers already collected (collect), 2 = could not run.
 """
 import argparse
 import csv
 import json
+import os
+import random
 import sqlite3
 import sys
 import tempfile
@@ -115,19 +119,17 @@ def ask_one(feature, arg, post):
     return shown
 
 
-def has_marks(path):
-    if not Path(path).exists():
-        return False
-    with open(path, encoding="utf-8-sig", newline="") as f:
-        return any((r.get("your_mark") or "").strip() for r in csv.DictReader(f))
-
-
 def collect(runs, path=REVIEW_FILE, models=MODELS, inputs=INPUTS):
-    if has_marks(path):
-        print(f"❌ {path} already holds your marks. Move it away first; it is not overwritten.")
+    rows = read_rows(path) if Path(path).exists() else []
+    done = {(r["model"], r["id"], str(r["run"])) for r in rows}
+    todo = [(model, qid, feature, arg, n) for model in models for qid, feature, arg in inputs
+            for n in range(1, runs + 1) if (model, qid, str(n)) not in done]
+    if not todo:
+        print(f"❌ {path} already holds every answer. To start again, move it away first; it is not overwritten.")
         return 1
+    if rows:
+        print(f"Continuing: {len(rows)} answers already in {path}, {len(todo)} to go.")
     llm_cache.disable()
-    rows = []
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     TRACE_DIR.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp, PostTracer() as post, \
@@ -135,38 +137,80 @@ def collect(runs, path=REVIEW_FILE, models=MODELS, inputs=INPUTS):
         real_log = llm_log.LOG_DB
         llm_log.LOG_DB = str(Path(tmp) / "llm_log.db")  # keep eval calls out of LLM Health
         try:
-            for model in models:
+            for model, qid, feature, arg, n in todo:
                 with using_model(model):
-                    for qid, feature, arg in inputs:
-                        for n in range(1, runs + 1):
-                            shown = ask_one(feature, arg, post)
-                            prompt = post.last.get("prompt") or ""
-                            row = {"id": qid, "run": n, "model": model, "feature": feature,
-                                   "input": "all" if arg is None else arg, "data": data_block(prompt),
-                                   "answer": shown, "seconds": post.last.get("seconds", ""),
-                                   "your_mark": "", "your_note": "", "prompt": prompt}
-                            rows.append(row)
-                            trace.write(json.dumps({**row, "raw_response": post.last.get("raw_response")},
-                                                   ensure_ascii=False) + "\n")
-                            print(f"{model:12} {qid:13} run {n}: {row['seconds']}s")
+                    shown = ask_one(feature, arg, post)
+                prompt = post.last.get("prompt") or ""
+                row = {"id": qid, "run": n, "model": model, "feature": feature,
+                       "input": "all" if arg is None else arg, "data": data_block(prompt),
+                       "answer": shown, "seconds": post.last.get("seconds", ""),
+                       "your_mark": "", "your_note": "", "prompt": prompt}
+                rows.append(row)
+                write_rows(rows, path)  # after every answer: a failed call loses nothing
+                trace.write(json.dumps({**row, "raw_response": post.last.get("raw_response")},
+                                       ensure_ascii=False) + "\n")
+                print(f"{model:12} {qid:13} run {n}: {row['seconds']}s")
         finally:
             llm_log.LOG_DB = real_log
-    write_rows(rows, path)
-    print(f"\nWrote {len(rows)} answers to {path}. Type right or wrong in your_mark, then run:\n"
-          "python3 quality_eval.py --report")
+    print(f"\n{len(rows)} answers in {path}. Now mark them:\npython3 quality_eval.py --mark")
     return 0
 
 
 def write_rows(rows, path):
-    with open(path, "w", encoding="utf-8-sig", newline="") as f:  # BOM: Excel reads it as UTF-8
+    tmp = Path(f"{path}.tmp")  # written beside it, then swapped in: a crash can't leave half a file
+    with open(tmp, "w", encoding="utf-8-sig", newline="") as f:  # BOM: Excel reads it as UTF-8
         w = csv.DictWriter(f, fieldnames=COLUMNS)
         w.writeheader()
         w.writerows(rows)
+    os.replace(tmp, path)
 
 
 def read_rows(path):
     with open(path, encoding="utf-8-sig", newline="") as f:
         return list(csv.DictReader(f))
+
+
+KEYS = {"r": "right", "w": "wrong"}
+
+
+def mark(path=REVIEW_FILE, ask=input):
+    """Show each unmarked run 1 answer with its data, hiding the model, and save every mark at once."""
+    if not Path(path).exists():
+        print(f"❌ {path} not found. Run: python3 quality_eval.py --collect --runs 3")
+        return 2
+    rows = read_rows(path)
+    first = [r for r in rows if str(r["run"]) == "1"]
+    todo = [r for r in first if not r["your_mark"].strip()]
+    random.shuffle(todo)  # so the order doesn't give the model away
+    print("right = every fact matches the data. wrong = any fact does not, even if it reads well.\n"
+          "Advice can't be checked against the data: judge only the facts in it. Notes go into a public repo.")
+    i = 0
+    try:
+        while i < len(todo):
+            r = todo[i]
+            print(f"\n{'=' * 70}\nAnswer {i + 1} of {len(todo)} ({r['feature']}, input: {r['input']})\n\n"
+                  f"DATA\n{r['data'].strip()}\n\nANSWER\n{r['answer'].strip()}\n")
+            key = ask("r = right, w = wrong, s = skip, b = back, q = stop, then Enter: ").strip().lower()
+            if key == "q":
+                break
+            if key == "b":
+                i = max(0, i - 1)
+            elif key == "s":
+                i += 1
+            elif key in KEYS:
+                r["your_mark"] = KEYS[key]
+                write_rows(rows, path)
+                r["your_note"] = ask("Short note, or just Enter: ").strip()
+                write_rows(rows, path)
+                i += 1
+            else:
+                print("Please type r, w, s, b or q.")
+    except (EOFError, KeyboardInterrupt):
+        print()
+    left = sum(not r["your_mark"].strip() for r in first)
+    print(f"\nSaved. {len(first) - left} of {len(first)} marked. " + (
+        "Run --mark again to continue." if left else "Now run:\npython3 quality_eval.py --report"))
+    return 0
 
 
 def report(path=REVIEW_FILE):
@@ -198,7 +242,7 @@ def report(path=REVIEW_FILE):
     if invalid:
         print("Not counted, mark must be right or wrong: " + "; ".join(invalid))
     if not marked:
-        print("❌ No marks yet. Type right or wrong in the your_mark column, then run this again.")
+        print("❌ No marks yet. Run: python3 quality_eval.py --mark")
         return 1
 
     def n(code_ok, mark):
@@ -223,15 +267,19 @@ def main(argv=None):
     p = argparse.ArgumentParser(description="Answer quality: code checks vs your marks, by model.")
     g = p.add_mutually_exclusive_group(required=True)
     g.add_argument("--collect", action="store_true", help="ask every model and write quality_review.csv")
+    g.add_argument("--mark", action="store_true", help="mark the run 1 answers one at a time")
     g.add_argument("--report", action="store_true", help="compare the code check with your marks")
     p.add_argument("--runs", type=int, default=3, help="answers per input and model (default 3)")
     args = p.parse_args(argv)
     if args.report:
         return report()
+    if args.mark:
+        return mark()
     try:
         return collect(args.runs)
     except (ConnectionError, OSError, RuntimeError, KeyError) as e:  # KeyError: Ollama said {"error": ...}
-        print(f"❌ Could not run: {e}\nIs Ollama running (ollama serve) with both models pulled: {', '.join(MODELS)}?")
+        print(f"❌ Could not run: {e}\nIs Ollama running (ollama serve) with both models pulled: {', '.join(MODELS)}?\n"
+              "Answers so far are saved. Run the same command again to continue.")
         return 2
 
 
