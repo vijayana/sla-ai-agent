@@ -1,4 +1,5 @@
 """The CI eval gate (check_eval_gate.py), tested without Ollama."""
+import ast
 import json
 import re
 import shutil
@@ -179,21 +180,58 @@ def test_committed_score_file_holds_no_prompts_answers_or_data():
 
 # --- Fingerprint covers every file that shapes AI answers ------------------------------------
 
-# Files that call the LLM or import prompts but need no fingerprint, and why.
-# (dashboard.py only calls functions from fingerprinted files, so the pattern does not flag it.)
+# Where the app and the evals start. Every local module they import, imports of imports
+# included, must be fingerprinted or listed below with a reason.
+ENTRY_POINTS = ["dashboard.py", "rag_answer.py", "llm_eval.py", "redteam_eval.py"]
 NOT_FINGERPRINTED = {
+    "dashboard.py": "UI only: calls functions from fingerprinted files",
     "llm_log.py": "logs calls; does not change prompts or answers",
+    "auto_triage.py": "rule-based keyword matching for the Auto-Triage tab; feeds no prompt",
+    "check_eval_gate.py": "the gate itself; a weaker gate shows in review, and a threshold change needs no re-run",
 }
 LLM_USE = re.compile(r"^\s*(import ollama|from prompts import|import prompts)|requests\.post\(|LLMCall\(", re.M)
 
 
+def local_imports(path):
+    """Local modules a file imports anywhere (top level or inside functions)."""
+    local = {p.stem for p in ROOT.glob("*.py")}
+    found = set()
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Import):
+            found |= {a.name.split(".")[0] for a in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+            found.add(node.module.split(".")[0])
+    return {f"{m}.py" for m in found & local}
+
+
+def reached_files():
+    seen, todo = set(), list(ENTRY_POINTS)
+    while todo:
+        name = todo.pop()
+        if name not in seen:
+            seen.add(name)
+            todo += local_imports(ROOT / name)
+    return seen
+
+
+def test_import_walk_reaches_the_known_files():
+    """Guards the walk itself: if it stopped following imports of imports, this would shrink."""
+    assert {"auto_triage.py", "insights.py", "prompts.py", "rag_common.py", "config.py"} <= reached_files()
+
+
+def test_every_reached_file_is_fingerprinted_or_excused():
+    missing = reached_files() - set(gate.FINGERPRINT_FILES) - set(NOT_FINGERPRINTED)
+    assert not missing, f"add to FINGERPRINT_FILES in check_eval_gate.py, or excuse with a reason: {sorted(missing)}"
+    stale = set(NOT_FINGERPRINTED) - reached_files()
+    assert not stale, f"no longer imported, remove from NOT_FINGERPRINTED: {sorted(stale)}"
+
+
 def test_every_llm_file_is_fingerprinted():
+    """Also catches a new script that calls the LLM but is not reached from an entry point."""
     users = {p.name for p in ROOT.glob("*.py") if LLM_USE.search(p.read_text(encoding="utf-8"))}
     assert users, "pattern found nothing: the test is broken"
     missing = users - set(gate.FINGERPRINT_FILES) - set(NOT_FINGERPRINTED)
     assert not missing, f"add to FINGERPRINT_FILES in check_eval_gate.py: {sorted(missing)}"
-    stale = set(NOT_FINGERPRINTED) - users
-    assert not stale, f"no longer uses the LLM, remove from NOT_FINGERPRINTED: {sorted(stale)}"
 
 
 def test_fingerprint_files_exist():
