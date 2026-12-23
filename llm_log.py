@@ -1,6 +1,6 @@
 """LLM call log: how long each Ollama call took, how many tokens it used, and whether it failed.
 
-Kept in its own file (llm_log.db, git-ignored by *.db), not itsm.db: Ask Your Data shows the
+Kept in its own file (llm_log.db in SLA_DATA_DIR, git-ignored by *.db), not itsm.db: Ask Your Data shows the
 LLM every table in itsm.db, and rebuilding itsm.db should not touch the log.
 Prompts and answers are stored locally only.
 """
@@ -12,7 +12,9 @@ from datetime import datetime, timezone
 
 import pandas as pd
 
-LOG_DB = "llm_log.db"
+from config import data_path
+
+LOG_DB = data_path("llm_log.db")
 
 _TABLES = """
 CREATE TABLE IF NOT EXISTS llm_calls (

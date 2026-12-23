@@ -4,18 +4,21 @@ import pandas as pd
 import sqlite3
 import plotly.express as px
 
-from ask_data import MAX_ROWS, QueryTimeout, answer_question, single_value, should_chart
+from ask_data import MAX_ROWS, QueryTimeout, answer_question, forget_answer, single_value, should_chart
 from insights import add_breach_explanations
 from llm_summary import breach_summary_prompt, get_llm_summary
 from executive_brief import get_weekly_stats, get_breach_breakdown, generate_brief_narrative, get_breached_tickets
 from auto_triage import predict_triage, find_similar, get_suggestion
 from llm_log import load_cache_hits, load_calls, load_evals, summarize
+from config import APP_VERSION
 import llm_cache
+import feedback
 
 llm_cache.enable()  # the dashboard reuses answers; the evals never do
 
 st.set_page_config(page_title="SLA AI Agent", layout="wide")
 st.title("📊 SLA AI Agent - Dashboard")
+st.caption(f"Version {APP_VERSION}")
 
 
 def saved_note(info, flag):
@@ -112,6 +115,7 @@ with tab2:
             with st.spinner("Thinking..."):
                 # Only SQL that ran is saved; the query itself runs live every time
                 sql, result_df, error = answer_question(q, refresh=ask_again, cache_info=info)
+            st.session_state["last_answer"] = {"question": q, "sql": sql}
             st.code(sql, language="sql")
             saved_note(info, "ask_again")
             if error == "unsafe":
@@ -133,6 +137,20 @@ with tab2:
                 if should_chart(result_df):
                     fig = px.bar(result_df, x=result_df.columns[0], y=result_df.columns[1], title=q)
                     st.plotly_chart(fig, width='stretch')
+
+    # Outside the Ask branch, so the form still works on the rerun its own submit causes
+    last = st.session_state.get("last_answer")
+    if last:
+        with st.expander("👎 Report wrong answer"):
+            st.caption(f"About: {last['question']}")
+            with st.form("report_form", clear_on_submit=True):
+                note = st.text_input("What is wrong? (optional)", key="report_note")
+                if st.form_submit_button("Report wrong answer"):
+                    report_id = feedback.report(last["question"], last["sql"], note, APP_VERSION)
+                    forget_answer(last["question"])  # never show the reported answer as saved again
+                    st.session_state.pop("last_answer")
+                    st.success(f"Thanks - report #{report_id} saved. It will be checked by hand and may "
+                               "become a new test question. This answer will not be reused.")
 
 # ================= TAB 3 - BREACH EXPLAINER =================
 with tab3:

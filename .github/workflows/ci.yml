@@ -54,3 +54,29 @@ jobs:
           python-version: "3.12"
       - name: Check eval scores are fresh and passing
         run: python check_eval_gate.py
+
+  docker:
+    # Builds the image and checks it starts and turns healthy. Never pushes (see release.yml).
+    name: Docker build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        run: docker build -t sla-ai-agent:ci --build-arg APP_VERSION=ci-${{ github.sha }} .
+      - name: Start and wait for healthy
+        run: |
+          docker run -d --name sla -p 127.0.0.1:8501:8501 sla-ai-agent:ci
+          for i in $(seq 1 30); do
+            status=$(docker inspect -f '{{.State.Health.Status}}' sla)
+            echo "health: $status"
+            [ "$status" = healthy ] && break
+            sleep 3
+          done
+          [ "$status" = healthy ] || { docker logs sla; exit 1; }
+          curl -fsS http://127.0.0.1:8501/_stcore/health
+          test "$(docker exec sla id -u)" != 0
+          docker exec sla python -c "import config; assert config.APP_VERSION.startswith('ci-'), config.APP_VERSION"
+      - name: Logs on failure
+        if: failure()
+        run: docker logs sla || true
+

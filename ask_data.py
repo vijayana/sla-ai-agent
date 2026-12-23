@@ -154,6 +154,11 @@ def ask_llm_for_sql(question, schema, feature="text_to_sql", refresh=False, cach
     return sql
 
 
+def forget_answer(question, feature="text_to_sql"):
+    """Remove the saved SQL for this question, e.g. after a user reports it as wrong."""
+    llm_cache.forget(OLLAMA_MODEL, SQL_OPTIONS, _sql_prompt(question, get_schema()))
+
+
 def answer_question(question, refresh=False, cache_info=None, feature="text_to_sql"):
     """Ask Your Data, start to end: SQL (saved or from the LLM), is_safe_sql, then a live run_query.
 

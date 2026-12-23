@@ -35,17 +35,24 @@ Ask your SLA data in plain English, see breaches, trends, and AI summaries — a
 - dashboard.py - Streamlit dashboard (6 tabs)
 - ask_data.py - Safe Text-to-SQL
 - llm_summary.py - Helper to talk to Ollama, for Breach AI Summary
-- config.py - ONE place for Ollama model name + URL
+- config.py - ONE place for the Ollama model, its address (OLLAMA_HOST), the data folder (SLA_DATA_DIR) and the version
+- VERSION - the release version, shown under the dashboard title
 - insights.py - Breach Explainer logic: WHY signals
 - executive_brief.py - Weekly Brief stats + narrative
 - auto_triage.py - Auto-Triage: Team + Priority + Resolution Suggester
 - llm_log.py - Logs every LLM call (time, tokens, errors) to llm_log.db
 - llm_eval.py - Ask Your Data accuracy: 26 questions checked against hand-written SQL (needs Ollama)
+- redteam_eval.py - 20 attacks on the AI features (needs Ollama)
+- check_eval_gate.py - CI check that saved eval scores match the code and pass
+- llm_cache.py - Saved answers (llm_cache.db)
+- feedback.py, review_feedback.py - "Report wrong answer" reports (feedback.db) and their review
+- Dockerfile, compose.yaml, .dockerignore - the dashboard in a container (Ollama stays on the host)
 - prompts.py - System prompt for Text-to-SQL
 - setup_db.py - Build itsm.db from Excel
 - rag_common.py, rag_build.py, rag_query.py, rag_answer.py, rag_eval.py - RAG (see below)
 - tests/ - pytest suite (no Ollama or model needed)
-- docs/MOP.md - Install, run, test, change and rollback steps
+- docs/MOP.md - Install, run, test, change, release and rollback steps
+- docs/SIGNOFF.md, docs/signoff-v1.0.0.md - Release sign-off template and the v1.0.0 copy
 - docs/SLA-Agent-Plain-English-Doc.md - What the project does, without the code
 
 ## Data
@@ -258,3 +265,33 @@ Asking the same thing twice should not mean waiting for Qwen twice. The dashboar
 - **Speed shown honestly.** Saved answers are logged apart from real calls, so they don't make Qwen look faster. LLM Health shows them as **Saved Answers Used** (hit rate).
 - **If the cache breaks** (a damaged file, Ollama down for the digest), it warns and the app carries on without it.
 - **The evals never use it.** The cache is off unless the dashboard or `python3 rag_answer.py` turns it on, and `llm_eval.py` and `redteam_eval.py` turn it off at the start of a run, so 3 runs are 3 real calls. A test fills the cache with a wrong answer for an eval question and checks Qwen is still asked every run.
+
+## Running in Docker
+
+The dashboard runs in a container. Ollama does not: it keeps running on the host with `qwen2.5:7b`, and the container reaches it at `http://host.docker.internal:11434`.
+
+```bash
+docker compose up -d --build      # http://127.0.0.1:8501
+docker compose ps                 # wait for "healthy"
+docker compose down               # stop; the data volume is kept
+```
+
+- **No login, so local only.** The port is published on `127.0.0.1` only, never on the network.
+- **Small image.** Python 3.12 slim, a non-root user, a health check, and no `sentence-transformers` / torch (the dashboard does not use them; RAG stays on the command line).
+- **Data.** `itsm.db` is built from the demo spreadsheet inside the image. The log, saved answers and reports (`llm_log.db`, `llm_cache.db`, `feedback.db`) live in `/data` on a Docker volume. On the Mac without Docker nothing changes: they stay in the project folder.
+- **Settings** (environment variables; the defaults are the Mac's): `OLLAMA_HOST` (Ollama's address, read by both the `ollama` library and the app), `SLA_DATA_DIR` (the data folder), `APP_VERSION` (set from the release tag; otherwise the `VERSION` file). Use a full URL such as `http://host:11434` for `OLLAMA_HOST`.
+- **CI** builds the image and checks it starts healthy on every pull request, without pushing it.
+- **Releases.** Only a `v*` tag publishes an image, `ghcr.io/vijayana/sla-ai-agent:<version>`, for Intel and Apple-silicon machines. The tag must match `VERSION`, and the Eval gate must pass first. Sign-off, staging, pilot, rollout and rollback are in `docs/MOP.md` and `docs/SIGNOFF.md`.
+
+## Report a Wrong Answer
+
+Under an Ask Your Data answer, **Report wrong answer** (with an optional note) saves the question, the SQL, the note, the version and the date to `feedback.db`, on the user's machine and not in Git. That answer is removed from the saved answers, so it is never shown as saved again.
+
+```bash
+python3 review_feedback.py            # open reports
+python3 review_feedback.py --show 3   # a draft eval question for report 3
+python3 review_feedback.py --done 3   # mark it done
+```
+
+The draft gets the next free `N` id, with `kind` and `gold` left as TODO. A person writes the correct SQL, removes any private data (the repo is public), and adds it to `QUESTIONS` in `llm_eval.py`. Nothing is added automatically, and a draft left unfinished fails the eval instead of passing.
+

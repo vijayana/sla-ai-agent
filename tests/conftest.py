@@ -42,6 +42,14 @@ def temp_llm_cache(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def temp_feedback_db(monkeypatch, tmp_path):
+    """Tests never write to the real feedback.db."""
+    import feedback
+
+    monkeypatch.setattr(feedback, "FEEDBACK_DB", str(tmp_path / "feedback.db"))
+
+
+@pytest.fixture(autouse=True)
 def temp_eval_scores(monkeypatch, tmp_path):
     """Tests never write to the real eval_scores.json."""
     import check_eval_gate

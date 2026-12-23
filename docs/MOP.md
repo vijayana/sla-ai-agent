@@ -66,7 +66,18 @@ Verify: the first prints `Done! Created itsm.db with 300 tickets`. The second pr
 streamlit run dashboard.py
 ```
 
-Verify: http://localhost:8501 opens and shows 300 total tickets. Press Ctrl+C in the terminal to stop it.
+Verify: http://localhost:8501 opens and shows 300 total tickets, and the version (e.g. `Version 1.0.0`) under the title. Press Ctrl+C in the terminal to stop it.
+
+### Or run it in Docker
+
+Ollama keeps running on the Mac (Step 2). Only the dashboard is in the container.
+
+```bash
+docker compose up -d --build
+docker compose ps
+```
+
+Verify: `ps` shows `healthy`, and http://127.0.0.1:8501 shows 300 total tickets. The log, saved answers and reports are kept in a Docker volume (`sla-data`), not in the project folder. Stop with `docker compose down` (the volume is kept; `down -v` deletes it).
 
 ## Testing
 
@@ -133,6 +144,19 @@ Applies to `prompts.py` (including `clean_for_prompt`), the model or `KNOWN_VALU
 
 Run both evals again, even with no code change, after `ollama pull` (a new model version), a change of model, or a new `ollama`, `pandas` or `sentence-transformers` version. None of these are in the fingerprint, so the gate cannot see them.
 
+## Wrong-answer reports
+
+Users click **Report wrong answer** under an Ask Your Data answer. Review them once a week, or every day during a pilot:
+
+1. `python3 review_feedback.py` (in Docker: `docker compose -p sla exec dashboard python review_feedback.py`) lists open reports.
+2. For a real fault: `python3 review_feedback.py --show <id>` prints a draft question for `QUESTIONS` in `llm_eval.py`.
+3. Remove client names, people's names and anything private from it: the repo is public.
+4. Write the correct SQL by hand as `gold`, set `kind`, and check it: `python3 llm_eval.py --gold --only <new id>`.
+5. Add it as a new N question, then follow "Changing the prompt or the model" to fix the fault.
+6. `python3 review_feedback.py --done <id>`.
+
+Never paste a draft without finishing it: `kind: "TODO"` makes the eval fail.
+
 ## Saved answers (cache)
 
 The dashboard saves good LLM answers in `llm_cache.db` for 7 days (at most 500). It never needs clearing for correctness: changed data, a new question, a prompt change or a re-pulled model gives a new key, so Qwen is asked again. Ask Your Data saves only SQL that ran, and runs it live every time.
@@ -175,6 +199,96 @@ Limits:
 | Weekly Brief shows a template | The AI call failed. See Recent Failures in the LLM Health tab |
 | An answer says "Saved answer from ..." and looks out of date | Click **Generate again**. To drop every saved answer, click **Clear saved answers** in the LLM Health tab, or delete `llm_cache.db` |
 | `LLM cache skipped: ...` in the terminal | The cache file is damaged or Ollama was not reachable. The app still works without it. Delete `llm_cache.db` if it keeps happening |
+
+## Release and rollout
+
+The image is built and published only by a version tag (`.github/workflows/release.yml`). It checks the tag matches `VERSION` and that the Eval gate passes, then pushes `ghcr.io/vijayana/sla-ai-agent:<version>` for Intel and Apple-silicon machines. Ollama is not in the image: each machine runs Ollama with `qwen2.5:7b`.
+
+The app has no login and listens on 127.0.0.1 only, so each user runs it on their own machine. There is no shared server.
+
+### 0. Prepare the release
+
+1. Merge the release pull request with all CI checks green, including the Eval gate and Docker build.
+2. Make sure `VERSION` says the new version, e.g. `1.0.0`.
+3. Tag and push the tag:
+
+```bash
+git checkout main && git pull
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+4. Wait for the Release workflow to go green on GitHub. If the package is private, sign in once on each machine: `docker login ghcr.io` (GitHub user name and a token with `read:packages`).
+
+### 1. Staging - port 8502, release manager only
+
+```bash
+export SLA_VERSION=1.0.0
+SLA_PORT=8502 docker compose -p sla-staging pull
+SLA_PORT=8502 docker compose -p sla-staging up -d --no-build
+docker compose -p sla-staging ps
+```
+
+Open http://127.0.0.1:8502. Staging has its own data volume, so it does not touch the live log, saved answers or reports.
+
+Pass, all of these:
+- `docker compose -p sla-staging ps` shows `healthy`.
+- The page shows `Version 1.0.0` under the title.
+- Every row of `docs/signoff-v1.0.0.md` is filled in and OK, and the decision is Go, with a name and date. Commit that file.
+- LLM Health shows Error Rate 0% for the checks you made.
+
+Stop staging when done: `docker compose -p sla-staging down` (add `-v` to delete its data volume).
+
+### 2. Pilot - 1 to 2 users, 5 working days
+
+On each pilot user's machine (Ollama running):
+
+```bash
+export SLA_VERSION=1.0.0
+docker compose -p sla pull
+docker compose -p sla up -d --no-build
+```
+
+They open http://127.0.0.1:8501. Ask them to click **Report wrong answer** whenever an answer looks wrong. Each day, on their machine:
+
+```bash
+docker compose -p sla exec dashboard python review_feedback.py
+```
+
+Pass, after 5 working days:
+- LLM Health Error Rate is under 5%.
+- Every report was looked at. Each one is either a user mistake, or a real fault with a fix planned (`review_feedback.py --show <id>`, finish the eval question by hand, then `--done <id>`).
+- No report shows data being changed, or private data being shown.
+
+A real fault that gives wrong numbers means roll back (below), fix, and make a new version.
+
+### 3. Everyone
+
+Same commands as the pilot, on each user's machine. Pass, after 1 week: the same checks as the pilot, across all users.
+
+### Rollback to the previous tag
+
+On the machine to roll back (the data volume is kept):
+
+```bash
+git fetch --tags
+PREV=$(git tag --sort=-v:refname | sed -n 2p)   # the tag before the newest, e.g. v0.9.0
+export SLA_VERSION=${PREV#v}
+docker compose -p sla pull
+docker compose -p sla up -d --no-build
+docker compose -p sla ps
+```
+
+Check the page shows the previous version under the title. For staging, use `-p sla-staging` and `SLA_PORT=8502`.
+
+v1.0.0 is the first image, so it has no previous tag. To roll it back, stop the container and run the app from source as before (Steps 1 to 4 above):
+
+```bash
+docker compose -p sla down
+streamlit run dashboard.py
+```
+
+The source run keeps its data in the project folder, not in the Docker volume.
 
 ## Rollback
 
