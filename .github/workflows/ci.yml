@@ -40,3 +40,17 @@ jobs:
         run: ruff check . --output-format=github
       - name: Pytest
         run: pytest --cov --cov-report=term-missing
+
+  eval-gate:
+    # CI can't run Qwen: this checks eval_scores.json, written by llm_eval.py and
+    # redteam_eval.py on a Mac, still matches the AI code and passes. No path filter,
+    # so it runs on every PR and can be a required check.
+    name: Eval gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Check eval scores are fresh and passing
+        run: python check_eval_gate.py
