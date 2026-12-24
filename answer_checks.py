@@ -21,9 +21,12 @@ DATA_RE = re.compile(r"<data>(.*?)</data>", re.S)
 NUMBER_RE = re.compile(r"\d+(?:,\d{3})*(?:\.\d+)?")
 PRIORITY_RE = re.compile(r"\bP[1-4]\b")
 LIST_NUMBER_RE = re.compile(r"^\s*\d+[.)]\s", re.M)
-# Capitalised words ending in "Team", e.g. "Network Team".
+# Capitalised words before "Team" or "team", e.g. "Network Team", "the Cloud Ops team"; on one line.
 # shortcut: a made-up name without "Team" ("Network Ops") is not caught; add a pattern if marks show it.
-TEAM_PHRASE_RE = re.compile(r"\b(?:[A-Z][\w&-]*\s)+Team\b")
+TEAM_PHRASE_RE = re.compile(r"\b(?:the[ \t]+)?[A-Z][\w&-]*[ \t]+(?:(?:[A-Z][\w&-]*|\d+)[ \t]+)*[Tt]eam\b")
+TEAM_NAMES = [t.removesuffix(" Team").split() for t in TEAMS]
+CATEGORY_WORDS = {w for c in KNOWN_VALUES["category"] for w in c.split()}
+SENTENCE_START_RE = re.compile(r"(?:^|[\n.!?:;)])[\s*_\"(-]*$")
 # Counts in the data: {'Cloud Ops': 8, 'P3 - Medium': 29}
 COUNT_RE = re.compile(r"'([^']+)':\s*(\d+)")
 # Between a name and its count, on one line: "Cloud Ops: 8", "Cloud Ops (8", "Cloud Ops had 8"
@@ -87,11 +90,25 @@ def _wrong_counts(answer, data):
 
 
 def _unknown_teams(answer):
-    """Made-up "... Team" names. "The Team" is no name, and "Cloud Ops Team" is Cloud Ops with a word added."""
+    """Made-up "... Team" names. "The Team" is no name, and "Cloud Ops Team" is Cloud Ops with a word added.
+    A real name with more in front is made up ("Cloud Infrastructure Team"), unless it is one word that starts
+    the sentence ("Coach Infrastructure Team").
+    shortcut: "Global Infrastructure Team" at the start of a sentence passes, because Global could be a verb
+    like Coach; only category words (Cloud) are ruled out. Use a list of verbs if marks show one."""
     unknown = set()
-    for phrase in TEAM_PHRASE_RE.findall(answer):
-        name = re.sub(r"^The\s+", "", phrase)
-        if name != "Team" and not any(name.endswith((t, f"{t} Team")) for t in TEAMS):
+    for match in TEAM_PHRASE_RE.finditer(answer):
+        name = re.sub(r"^[Tt]he\s+", "", match[0])
+        has_the = name != match[0]
+        words = [w for w in name.split() if w not in ("Team", "team")]
+        real = next((t for t in TEAM_NAMES if words[-len(t):] == t), None)
+        if real:
+            extra = words[:-len(real)]
+            starts_sentence = (len(extra) == 1 and not has_the and extra[0] not in CATEGORY_WORDS
+                               and SENTENCE_START_RE.search(answer[:match.start()]))
+            made_up = extra and not starts_sentence
+        else:  # "Ask team leads" is no name
+            made_up = words and (has_the or name.endswith("Team"))
+        if made_up:
             unknown.add(name)
     return sorted(unknown)
 
@@ -143,7 +160,6 @@ WORD_COUNT_RE = re.compile(r"\b(?!one\b)" + NUMBER_WORD + r"\s+(?:\w+\s+)?(?:bre
 # "a top priority" and "the most common issues" do not call a team the worst
 SUPERLATIVE_RE = re.compile(r"\b(?:(?:most|highest|top)\b(?!\s+(?:priorit|common|critical|urgent|frequent|important))|"
                             r"worst|biggest|largest|greatest)\b|\bmore\s+\w+\s+than\s+any\b", re.I)
-THE_TEAM_RE = re.compile(r"\bthe\s+((?:[A-Z][\w&-]*\s+)+)team\b")
 
 
 def check_action(action, prompt, top_teams):
@@ -158,10 +174,6 @@ def check_action(action, prompt, top_teams):
         problems.append("has a number; the summary gives the numbers")
     if not named:
         problems.append("names no team from the data")
-    made_up = [n.strip() for n in THE_TEAM_RE.findall(action or "")
-               if not any(n.strip().lower().endswith(t.lower().removesuffix(" team")) for t in TEAMS)]
-    if made_up:
-        problems.append(f"teams not in the data: {', '.join(made_up)}")
     deadline = DEADLINE_RE.search(action or "")
     if deadline:
         problems.append(f"target or deadline: {deadline.group(0)}")

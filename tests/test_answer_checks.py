@@ -2,7 +2,7 @@
 import pytest
 
 import rag_answer
-from answer_checks import check_action, check_answer, data_block
+from answer_checks import TEAMS, _unknown_teams, check_action, check_answer, data_block
 
 BRIEF_PROMPT = """You are an SLA manager writing a Weekly Executive Brief.
 <data>
@@ -226,3 +226,36 @@ def test_normal_advice_is_not_replaced(action):
     ("Coach the Network team with Cloud Ops.", "teams not in the data: Network")])
 def test_false_or_invented_advice_is_replaced(action, problem):
     assert problem in "; ".join(check_action(action, REVIEW_PROMPT, ["Customer Operations"]))
+
+
+# ---------- LL-34: a made-up name that ends like a real team ----------
+ALL_TEAMS_PROMPT = f"<data>\nPeriod: All data\nBreaches by team: {dict.fromkeys(TEAMS, 5)}\n</data>"
+
+
+@pytest.mark.parametrize("text", [
+    "Review the {} workflows.", "The {} is slow.", "{} should review its queue.", "Work with {} on triage.",
+    "Ask {} to help.", "1. **{}** should act."])
+@pytest.mark.parametrize("name", ["Cloud Infrastructure Team", "Cloud Infrastructure team"])
+def test_made_up_team_that_ends_like_a_real_one_is_flagged(text, name):
+    action = text.format(name)
+    for problems in (check_answer(action, ALL_TEAMS_PROMPT), check_action(action, ALL_TEAMS_PROMPT, TEAMS)):
+        assert any(p.startswith("teams not in the data") and name in p for p in problems)
+
+
+@pytest.mark.parametrize("team", TEAMS)
+def test_every_real_team_passes_with_or_without_the_word_team(team):
+    short = team.removesuffix(" Team")
+    for name in (team, f"{short} Team", f"{short} team", f"the {short} Team", f"the {short} team"):
+        for text in (f"Coach {name} on triage.", f"Review triage with {name}.", f"{name[0].upper()}{name[1:]} should act."):
+            assert check_answer(text, ALL_TEAMS_PROMPT) == [], text
+            # Without its last word, "Infrastructure" and "SecOps" are not on the list as they stand
+            if team.lower() in text.lower():
+                assert check_action(text, ALL_TEAMS_PROMPT, TEAMS) == [], text
+
+
+def test_team_names_on_two_lines_are_not_one_name():
+    assert _unknown_teams("Cloud Ops\nInfrastructure Team") == []
+
+
+def test_team_without_a_name_is_not_made_up():
+    assert _unknown_teams("Ask team leads in Cloud Ops. The Team should act.") == []

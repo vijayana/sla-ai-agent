@@ -85,20 +85,21 @@ def log_eval(model, passed, total, failed_questions):
                           "failed_questions": "\n".join(failed_questions)})
 
 
-def _load(table):
+def _load(table, tz=None):
+    """The table, with ts shown in tz (None = this machine's time zone). It is stored in UTC."""
     with closing(sqlite3.connect(LOG_DB)) as conn:
         conn.executescript(_TABLES)
         df = pd.read_sql_query(f"SELECT * FROM {table} ORDER BY id", conn)
-    df["ts"] = [datetime.fromisoformat(t).astimezone().strftime("%Y-%m-%d %H:%M:%S") for t in df["ts"]]
+    df["ts"] = [datetime.fromisoformat(t).astimezone(tz).strftime("%Y-%m-%d %H:%M:%S") for t in df["ts"]]
     return df
 
 
-def load_calls():
-    return _load("llm_calls")
+def load_calls(tz=None):
+    return _load("llm_calls", tz)
 
 
-def load_evals():
-    return _load("eval_runs")
+def load_evals(tz=None):
+    return _load("eval_runs", tz)
 
 
 def load_cache_hits():

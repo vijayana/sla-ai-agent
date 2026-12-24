@@ -3,6 +3,7 @@ import streamlit as st
 import pandas as pd
 import sqlite3
 import plotly.express as px
+from zoneinfo import ZoneInfo
 
 from ask_data import MAX_ROWS, QueryTimeout, answer_question, forget_answer, single_value, should_chart
 from insights import add_breach_explanations, write_breach_summary
@@ -20,12 +21,23 @@ st.title("📊 SLA AI Agent - Dashboard")
 st.caption(f"Version {APP_VERSION}")
 # On a phone the six tabs wrap onto more lines; otherwise half of them are off the screen
 st.html("<style>@media (max-width: 640px) {[data-testid='stTabs'] [role='tablist'] {flex-wrap: wrap}}</style>")
+# Streamlit caps a filter at about 4 lines and scrolls the rest; without the cap every chosen value is visible
+st.html("<style>[data-testid='stMultiSelect'] div:has(> [data-testid='stMultiSelectTagsContainer']) "
+        "{max-height: none}</style>")
+
+
+def browser_tz():
+    """The browser's time zone, or None (this machine's zone) when it is missing or not a real zone."""
+    try:
+        return ZoneInfo(st.context.timezone or "")
+    except (KeyError, ValueError, OSError):  # unknown name, malformed name, unreadable file
+        return None
 
 
 def saved_note(info, flag):
     """On a cached answer: when it was saved, and a button that asks Qwen again on the next run."""
     if info.get("saved_at"):
-        st.caption(f"💾 Saved answer from {llm_cache.saved_label(info['saved_at'])}")
+        st.caption(f"💾 Saved answer from {llm_cache.saved_label(info['saved_at'], browser_tz())}")
         st.button("Generate again", key=f"{flag}_btn", on_click=st.session_state.__setitem__, args=(flag, True))
 
 DB = "itsm.db"
@@ -64,12 +76,12 @@ with tab1:
                "that were late on first response. The filters below do not change these five numbers.")
     st.divider()
     teams = sorted(df["assigned_team"].dropna().unique().tolist())
-    team_filter = st.multiselect("Team", teams, default=teams)
+    team_filter = st.multiselect("Team", teams, default=teams, wrap=True)
     col1, col2 = st.columns(2)
     with col1:
-        prio_filter = st.multiselect("Priority", sorted(df["priority"].dropna().unique().tolist()), default=sorted(df["priority"].dropna().unique().tolist()))
+        prio_filter = st.multiselect("Priority", sorted(df["priority"].dropna().unique().tolist()), default=sorted(df["priority"].dropna().unique().tolist()), wrap=True)
     with col2:
-        status_filter = st.multiselect("Resolution SLA Status", sorted(df["resolution_sla_status"].dropna().unique().tolist()), default=sorted(df["resolution_sla_status"].dropna().unique().tolist()))
+        status_filter = st.multiselect("Resolution SLA Status", sorted(df["resolution_sla_status"].dropna().unique().tolist()), default=sorted(df["resolution_sla_status"].dropna().unique().tolist()), wrap=True)
     filtered = df[(df["assigned_team"].isin(team_filter)) & (df["priority"].isin(prio_filter)) & (df["resolution_sla_status"].isin(status_filter))]
     st.caption(f"Showing {len(filtered)} of {total} tickets")
     if filtered.empty:
@@ -316,7 +328,7 @@ with tab5:
 with tab6:
     st.header("🩺 LLM Health")
     st.caption("Speed, failures and accuracy of the local LLM. Stored in llm_log.db on this machine only.")
-    calls, evals, hits = load_calls(), load_evals(), load_cache_hits()
+    calls, evals, hits = load_calls(browser_tz()), load_evals(browser_tz()), load_cache_hits()
     app_calls = calls[calls["feature"] != "llm_eval"]
     ok_secs = response_seconds(app_calls)
     asked = len(app_calls) + len(hits)
