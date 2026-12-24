@@ -105,6 +105,12 @@ def load_cache_hits():
     return _load("cache_hits")
 
 
+def response_seconds(calls):
+    """Seconds per successful call that reached Ollama. A real reply always has a token count;
+    a row without one was logged from a fake reply (0 ms), so it says nothing about speed."""
+    return calls.loc[(calls["ok"] == 1) & calls["output_tokens"].notna(), "latency_ms"] / 1000
+
+
 def summarize(calls):
     """Per feature: calls, error %, median and p95 seconds, average output tokens.
 
@@ -113,7 +119,7 @@ def summarize(calls):
     """
     rows = []
     for feature, g in calls.groupby("feature"):
-        secs = g.loc[g["ok"] == 1, "latency_ms"] / 1000
+        secs = response_seconds(g)
         rows.append({
             "Feature": feature,
             "Calls": len(g),

@@ -14,7 +14,7 @@ Ask your SLA data in plain English, see breaches, trends, and AI summaries — a
 - 💬 Ask Your Data - Ask in plain English, e.g. "Which team breached most in September?"
 - 🔍 Breach Explainer - Plain English why each ticket breached + a summary written by code (no AI): breached on resolution, on response and on both, and the top teams and priorities
 - 📄 Weekly Executive Brief - Summary written by code from the numbers + Top 3 Actions from the LLM, each checked by code + Breach Breakdown tables (By Team / Priority / Category)
-- 🤖 Auto-Triage + Resolution Suggester - Paste Title + Description, get Suggested Team + Priority + Resolution + Top 3 Similar Past Tickets
+- 🤖 Auto-Triage + Resolution Suggester - Paste Title + Description (category optional), get Suggested Team + Priority + Resolution + Top 3 Similar Past Tickets
 - 🔒 Safe Text-to-SQL - LLM only proposes SQL. Validator blocks writes, plus a read-only DB connection (see Security model)
 - 🩺 LLM Health - Response time, error rate and Ask Your Data accuracy for the local LLM
 - 📈 Plotly Charts - Interactive bar / pie charts
@@ -47,6 +47,7 @@ Ask your SLA data in plain English, see breaches, trends, and AI summaries — a
 - llm_cache.py - Saved answers (llm_cache.db)
 - feedback.py, review_feedback.py - "Report wrong answer" reports (feedback.db) and their review
 - Dockerfile, compose.yaml, .dockerignore - the dashboard in a container (Ollama stays on the host)
+- .streamlit/config.toml - Makes the app listen on this machine only (no login)
 - prompts.py - System prompt for Text-to-SQL
 - setup_db.py - Build itsm.db from Excel
 - rag_common.py, rag_build.py, rag_query.py, rag_answer.py, rag_eval.py - RAG (see below)
@@ -106,6 +107,8 @@ streamlit run dashboard.py
 
 `setup_db.py` builds `itsm.db`. `rag_build.py` builds `rag_index.pkl`, which only RAG needs.
 
+The app has no login, so `.streamlit/config.toml` makes it listen on this machine only. Other computers on the network cannot open it.
+
 Run `deactivate` to leave the venv.
 
 ## How to Use Auto-Triage
@@ -113,8 +116,10 @@ Run `deactivate` to leave the venv.
 1. Go to the Auto-Triage tab
 2. Enter Title, e.g. Payment failed
 3. Enter Description, e.g. Customer payment deducted but invoice still unpaid
-4. Select Category, e.g. Billing & Account
+4. Choose a category, e.g. Billing & Account, or leave it empty
 5. Click Triage This Ticket
+
+A chosen category decides the team. With none chosen, keywords in the title and description decide it, and the resolution and similar tickets follow that team.
 
 You get: Suggested Team, Suggested Priority + Reason, Suggested Resolution, Top 3 Similar Past Tickets + Avg Resolution Time.
 
@@ -195,6 +200,8 @@ python3 llm_eval.py --only Q02,Q07
 Each call is saved in `eval_runs/` (prompt, answer, SQL, time, score), which is not in Git. The score of the latest full run shows in the LLM Health tab. Prompts and answers are logged to `llm_log.db`, which stays on your machine and is not in Git. Delete the file to clear the log.
 
 ![LLM Health tab](docs/llm-health.png)
+
+Median and P95 times count only successful calls that reached Ollama: a real reply always has a token count. LLM Calls counts every logged call.
 
 ## Checking the Written Answers
 
@@ -361,7 +368,7 @@ docker compose down
 | `docker compose ps` | Shows its state; wait for `healthy` |
 | `docker compose down` | Stops it; the data volume is kept |
 
-- **No login, so local only.** The port is published on `127.0.0.1` only, never on the network.
+- **No login, so local only.** Inside the container the app listens on `0.0.0.0`, which Docker needs. The port is published on `127.0.0.1` only, never on the network.
 - **Small image.** Python 3.12 slim, a non-root user, a health check, and no `sentence-transformers` / torch (the dashboard does not use them; RAG stays on the command line).
 - **Data.** `itsm.db` is built from the demo spreadsheet inside the image. The log, saved answers and reports (`llm_log.db`, `llm_cache.db`, `feedback.db`) live in `/data` on a Docker volume. On the Mac without Docker nothing changes: they stay in the project folder.
 - **Settings** (environment variables; the defaults are the Mac's): `OLLAMA_HOST` (Ollama's address, read by both the `ollama` library and the app), `SLA_DATA_DIR` (the data folder), `APP_VERSION` (set from the release tag; otherwise the `VERSION` file). Use a full URL such as `http://host:11434` for `OLLAMA_HOST`.

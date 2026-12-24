@@ -74,6 +74,8 @@ streamlit run dashboard.py
 
 Verify: http://localhost:8501 opens and shows 300 total tickets, and the version (e.g. `Version 1.0.0`) under the title. Press Ctrl+C in the terminal to stop it.
 
+The app has no login. `.streamlit/config.toml` makes it listen on this machine only, so http://localhost:8501 works here and not from another computer. Do not change the address to `0.0.0.0`.
+
 ### Or run it in Docker
 
 Ollama keeps running on the Mac (Step 2). Only the dashboard is in the container.
@@ -178,7 +180,7 @@ Never paste a draft without finishing it: `kind: "TODO"` makes the eval fail.
 
 The dashboard saves good LLM answers in `llm_cache.db` for 7 days (at most 500). It never needs clearing for correctness: changed data, a new question, a prompt change or a re-pulled model gives a new key, so Qwen is asked again. Ask Your Data saves only SQL that ran, and runs it live every time.
 
-- To see how often saved answers are used: LLM Health tab, **Saved Answers Used**. **LLM Calls** and **Median Response** count real Qwen calls only.
+- To see how often saved answers are used: LLM Health tab, **Saved Answers Used**. Saved answers are not counted in **LLM Calls** or **Median Response**. The median also leaves out calls that never reached Ollama: failed ones, and any logged without a token count.
 - To clear: LLM Health tab, **Clear saved answers**, or delete `llm_cache.db` (it is rebuilt on the next answer).
 - The evals never read or write it. Run them as usual; nothing to clear first.
 
@@ -216,6 +218,8 @@ Limits:
 | Weekly Brief actions all say "Code-written (the AI is not available)" | The AI call failed. The summary is still correct, it is written by code. See Recent Failures in the LLM Health tab |
 | Weekly Brief actions all say "Code-written (no breaches in this period)" | Normal. Every action must name a team with breaches, so the AI is not asked |
 | A Weekly Brief action says "Code-written (the AI's action failed a check)" | The AI's action had a number, a deadline, no team from the data, or called the wrong team the worst. The reason is printed in the terminal running Streamlit. Nothing to fix unless it happens often |
+| The brief disappeared after choosing another period | Normal. A brief is shown only under the period it was made for. Choose that period again, or click **Generate Weekly Brief** |
+| The dashboard does not open from another computer | Normal. It has no login, so it listens on this machine only |
 | An answer says "Saved answer from ..." and looks out of date | Click **Generate again**. To drop every saved answer, click **Clear saved answers** in the LLM Health tab, or delete `llm_cache.db` |
 | `LLM cache skipped: ...` in the terminal | The cache file is damaged or Ollama was not reachable. The app still works without it. Delete `llm_cache.db` if it keeps happening |
 

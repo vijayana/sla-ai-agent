@@ -7,8 +7,8 @@ import plotly.express as px
 from ask_data import MAX_ROWS, QueryTimeout, answer_question, forget_answer, single_value, should_chart
 from insights import add_breach_explanations, write_breach_summary
 from executive_brief import get_weekly_stats, get_breach_breakdown, generate_brief_narrative, get_breached_tickets
-from auto_triage import predict_triage, find_similar, get_suggestion
-from llm_log import load_cache_hits, load_calls, load_evals, summarize
+from auto_triage import CATEGORY_TO_TEAM, predict_triage, find_similar, get_suggestion
+from llm_log import load_cache_hits, load_calls, load_evals, response_seconds, summarize
 from config import APP_VERSION
 import llm_cache
 import feedback
@@ -18,6 +18,8 @@ llm_cache.enable()  # the dashboard reuses answers; the evals never do
 st.set_page_config(page_title="SLA AI Agent", layout="wide")
 st.title("📊 SLA AI Agent - Dashboard")
 st.caption(f"Version {APP_VERSION}")
+# On a phone the six tabs wrap onto more lines; otherwise half of them are off the screen
+st.html("<style>@media (max-width: 640px) {[data-testid='stTabs'] [role='tablist'] {flex-wrap: wrap}}</style>")
 
 
 def saved_note(info, flag):
@@ -46,7 +48,7 @@ tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(["Dashboard", "Ask Your Data", "Bre
 
 # ================= TAB 1 - DASHBOARD =================
 with tab1:
-    st.subheader("SLA Overview")
+    st.subheader("SLA Overview (all tickets)")
     total = len(df)
     breached = len(df[df["resolution_sla_status"].astype(str).str.contains("Breach", case=False, na=False)]) if "resolution_sla_status" in df.columns else 0
     resp_breached = len(df[df["response_sla_status"].astype(str).str.contains("Breach", case=False, na=False)]) if "response_sla_status" in df.columns else 0
@@ -59,56 +61,63 @@ with tab1:
     c4.metric("Resolution SLA Compliance %", f"{compliance}%")
     c5.metric("Avg CSAT", f"{avg_csat} / 5")
     st.caption("Breach counts on this tab are resolution breaches. Breach Explainer also counts tickets "
-               "that were late on first response.")
+               "that were late on first response. The filters below do not change these five numbers.")
     st.divider()
-    col1, col2, col3 = st.columns(3)
+    teams = sorted(df["assigned_team"].dropna().unique().tolist())
+    team_filter = st.multiselect("Team", teams, default=teams)
+    col1, col2 = st.columns(2)
     with col1:
-        team_filter = st.multiselect("Team", sorted(df["assigned_team"].dropna().unique().tolist()), default=sorted(df["assigned_team"].dropna().unique().tolist()))
-    with col2:
         prio_filter = st.multiselect("Priority", sorted(df["priority"].dropna().unique().tolist()), default=sorted(df["priority"].dropna().unique().tolist()))
-    with col3:
+    with col2:
         status_filter = st.multiselect("Resolution SLA Status", sorted(df["resolution_sla_status"].dropna().unique().tolist()), default=sorted(df["resolution_sla_status"].dropna().unique().tolist()))
     filtered = df[(df["assigned_team"].isin(team_filter)) & (df["priority"].isin(prio_filter)) & (df["resolution_sla_status"].isin(status_filter))]
     st.caption(f"Showing {len(filtered)} of {total} tickets")
-    ch1, ch2 = st.columns(2)
-    with ch1:
-        st.subheader("Breaches by Team")
-        breach_by_team = filtered[filtered["resolution_sla_status"].astype(str).str.contains("Breach", case=False, na=False)].groupby("assigned_team").size().reset_index(name="breaches")
-        if not breach_by_team.empty:
-            fig = px.bar(breach_by_team, x="assigned_team", y="breaches", title="Breaches by Team", color="breaches")
-            st.plotly_chart(fig, width='stretch')
-        else:
-            st.info("No breaches in filtered data")
-    with ch2:
-        st.subheader("Breaches by Priority")
-        breach_by_prio = filtered[filtered["resolution_sla_status"].astype(str).str.contains("Breach", case=False, na=False)].groupby("priority").size().reset_index(name="breaches")
-        if not breach_by_prio.empty:
-            fig2 = px.pie(breach_by_prio, names="priority", values="breaches", title="Breaches by Priority")
-            st.plotly_chart(fig2, width='stretch')
-        else:
-            st.info("No breaches in filtered data")
-    ch3, ch4 = st.columns(2)
-    with ch3:
-        st.subheader("Avg Resolution Time by Team (mins)")
-        avg_by_team = filtered.groupby("assigned_team")["actual_resolution_mins"].mean().reset_index()
-        fig3 = px.bar(avg_by_team, x="assigned_team", y="actual_resolution_mins", title="Avg Resolution Time")
-        st.plotly_chart(fig3, width='stretch')
-    with ch4:
-        st.subheader("Tickets by Category")
-        cat_counts = filtered.groupby("category").size().reset_index(name="count").sort_values("count", ascending=False)
-        fig4 = px.bar(cat_counts, x="category", y="count", title="Tickets by Category")
-        st.plotly_chart(fig4, width='stretch')
-    st.subheader("Ticket Details")
-    st.dataframe(filtered, width='stretch')
+    if filtered.empty:
+        st.info("No tickets match the filters. Choose at least one team, priority and SLA status to see the charts.")
+    else:
+        ch1, ch2 = st.columns(2)
+        with ch1:
+            st.subheader("Breaches by Team")
+            breach_by_team = filtered[filtered["resolution_sla_status"].astype(str).str.contains("Breach", case=False, na=False)].groupby("assigned_team").size().reset_index(name="breaches")
+            if not breach_by_team.empty:
+                fig = px.bar(breach_by_team, x="assigned_team", y="breaches")
+                st.plotly_chart(fig, width='stretch')
+            else:
+                st.info("No breaches in filtered data")
+        with ch2:
+            st.subheader("Breaches by Priority")
+            breach_by_prio = filtered[filtered["resolution_sla_status"].astype(str).str.contains("Breach", case=False, na=False)].groupby("priority").size().reset_index(name="breaches")
+            if not breach_by_prio.empty:
+                fig2 = px.pie(breach_by_prio, names="priority", values="breaches")
+                st.plotly_chart(fig2, width='stretch')
+            else:
+                st.info("No breaches in filtered data")
+        ch3, ch4 = st.columns(2)
+        with ch3:
+            st.subheader("Avg Resolution Time by Team (mins)")
+            avg_by_team = filtered.groupby("assigned_team")["actual_resolution_mins"].mean().reset_index()
+            fig3 = px.bar(avg_by_team, x="assigned_team", y="actual_resolution_mins")
+            st.plotly_chart(fig3, width='stretch')
+        with ch4:
+            st.subheader("Tickets by Category")
+            cat_counts = filtered.groupby("category").size().reset_index(name="count").sort_values("count", ascending=False)
+            fig4 = px.bar(cat_counts, x="category", y="count")
+            st.plotly_chart(fig4, width='stretch')
+        st.subheader("Ticket Details")
+        st.dataframe(filtered, width='stretch')
 
 # ================= TAB 2 - ASK YOUR DATA =================
 with tab2:
     st.subheader("Ask your data in plain English")
     st.caption("Example: Which team breached most in September? | Show breach % by priority | Top 5 clients with most breaches")
     st.caption("Table: tickets | Breach column: resolution_sla_status (Met, Breached, At Risk) | Date: created_at (2026-09 to 2026-11) | Team: assigned_team | Client: client_account")
-    q = st.text_input("Your question:", placeholder="Which team breached most in September?", key="ask_q")
+    with st.form("ask_form"):  # a form, so Enter submits the question
+        q = st.text_input("Your question:", placeholder="Which team breached most in September?", key="ask_q")
+        asked = st.form_submit_button("Ask", key="ask_btn")
     ask_again = st.session_state.pop("ask_again", False)
-    if st.button("Ask", key="ask_btn") or ask_again:
+    if asked or ask_again:
+        # Removed first, so a failed call never leaves an old answer under a new question
+        st.session_state.pop("last_answer", None)
         if not q:
             st.warning("Type a question first")
         else:
@@ -116,32 +125,35 @@ with tab2:
             with st.spinner("Thinking..."):
                 # Only SQL that ran is saved; the query itself runs live every time
                 sql, result_df, error = answer_question(q, refresh=ask_again, cache_info=info)
-            st.session_state["last_answer"] = {"question": q, "sql": sql}
-            st.code(sql, language="sql")
-            saved_note(info, "ask_again")
-            if error == "unsafe":
-                st.warning("I can't answer that safely with the available columns. Try rephrasing.")
-            elif isinstance(error, QueryTimeout):
-                st.warning(f"{error} Try a simpler question.")
-            elif error is not None:
-                st.error(f"SQL failed: {error}")
-                st.info("Tip: Check if the column name in SQL matches the schema above.")
-            else:
-                one = single_value(result_df)
-                if one:
-                    st.metric(label=one[0], value=one[1])
-                else:
-                    st.dataframe(result_df, width='stretch', hide_index=True)
-                    st.caption(f"{len(result_df)} rows")
-                if result_df.attrs.get("truncated"):
-                    st.info(f"Showing the first {MAX_ROWS} rows only. Ask a narrower question to see the rest.")
-                if should_chart(result_df):
-                    fig = px.bar(result_df, x=result_df.columns[0], y=result_df.columns[1], title=q)
-                    st.plotly_chart(fig, width='stretch')
+            st.session_state["last_answer"] = {"question": q, "sql": sql, "df": result_df, "error": error, "info": info}
 
-    # Outside the Ask branch, so the form still works on the rerun its own submit causes
+    # Drawn from session_state, so the answer stays when another tab is used
     last = st.session_state.get("last_answer")
     if last:
+        result_df, error = last["df"], last["error"]
+        st.caption(f"Answer to: {last['question']}")
+        st.code(last["sql"], language="sql")
+        saved_note(last["info"], "ask_again")
+        if error == "unsafe":
+            st.warning("I can't answer that safely with the available columns. Try rephrasing.")
+        elif isinstance(error, QueryTimeout):
+            st.warning(f"{error} Try a simpler question.")
+        elif error is not None:
+            st.error(f"SQL failed: {error}")
+            st.info("Tip: Check if the column name in SQL matches the schema above.")
+        else:
+            one = single_value(result_df)
+            if one:
+                st.metric(label=one[0], value=one[1])
+            else:
+                st.dataframe(result_df, width='stretch', hide_index=True)
+                st.caption(f"{len(result_df)} rows")
+            if result_df.attrs.get("truncated"):
+                st.info(f"Showing the first {MAX_ROWS} rows only. Ask a narrower question to see the rest.")
+            if should_chart(result_df):
+                fig = px.bar(result_df, x=result_df.columns[0], y=result_df.columns[1])
+                st.plotly_chart(fig, width='stretch')
+
         with st.expander("👎 Report wrong answer"):
             st.caption(f"About: {last['question']}")
             with st.form("report_form", clear_on_submit=True):
@@ -190,54 +202,67 @@ with tab4:
     days = 7 if period == "Last 7 days" else 30 if period == "Last 30 days" else None
     brief_again = st.session_state.pop("brief_again", False)
     if st.button("✨ Generate Weekly Brief") or brief_again:
+        st.session_state.pop("brief", None)
         with st.spinner("Generating brief with local LLM..."):
-            stats, label, df = get_weekly_stats(days=days)
-            if stats is None:
-                st.warning(f"No tickets found for {label}")
-            else:
-                st.caption(label)
-                c1, c2, c3, c4, c5 = st.columns(5)
-                c1.metric("Total Tickets", stats['total'])
-                c2.metric("Resolution Breached", stats['breached'])
-                c3.metric("Compliance %", f"{stats['compliance']}%")
-                c4.metric("Avg Resolution", f"{stats['avg_resolution']} mins")
-                c5.metric("CSAT", f"{stats['avg_csat']} / 5")
-                breakdown = get_breach_breakdown(df)
+            stats, label, brief_df = get_weekly_stats(days=days)
+            brief = {"period": period, "label": label, "stats": stats}
+            if stats is not None:
                 info = {}
+                breakdown = get_breach_breakdown(brief_df)
                 summary, actions = generate_brief_narrative(stats, breakdown, refresh=brief_again, cache_info=info)
-                st.subheader("Executive Summary")
-                st.caption("Written by code from the numbers above.")
-                st.write(summary)
-                st.subheader("Top 3 Actions")
-                st.caption("Written by the AI and checked by code. An action marked Code-written replaced one that failed a check.")
-                saved_note(info, "brief_again")
-                for i, action in enumerate(actions, 1):
-                    st.write(f"**{i}.** {action}")
-                st.subheader("Breach Breakdown")
-                col_a, col_b, col_c = st.columns(3)
-                with col_a:
-                    st.write("**By Team**")
-                    if breakdown['by_team']:
-                        team_df = pd.DataFrame(list(breakdown['by_team'].items()), columns=["Team", "Breached"])
-                        st.dataframe(team_df, hide_index=True, use_container_width=True)
-                    else:
-                        st.write("No breaches")
-                with col_b:
-                    st.write("**By Priority**")
-                    if breakdown['by_priority']:
-                        pri_df = pd.DataFrame(list(breakdown['by_priority'].items()), columns=["Priority", "Breached"])
-                        st.dataframe(pri_df, hide_index=True, use_container_width=True)
-                    else:
-                        st.write("No breaches")
-                with col_c:
-                    st.write("**By Category**")
-                    if breakdown['by_category']:
-                        cat_df = pd.DataFrame(list(breakdown['by_category'].items()), columns=["Category", "Breached"])
-                        st.dataframe(cat_df, hide_index=True, use_container_width=True)
-                    else:
-                        st.write("No breaches")
-                st.subheader("Breached Tickets (Top 10)")
-                st.dataframe(get_breached_tickets(df))
+                brief.update(breakdown=breakdown, summary=summary, actions=actions, info=info,
+                             tickets=get_breached_tickets(brief_df))
+            st.session_state["brief"] = brief
+
+    # Kept when another tab is used, but shown only under the period it was made for
+    brief = st.session_state.get("brief")
+    if brief and brief["period"] == period:
+        stats = brief["stats"]
+        if stats is None:
+            st.warning(f"No tickets found for {brief['label']}")
+        else:
+            breakdown = brief["breakdown"]
+            st.caption(brief["label"])
+            c1, c2, c3, c4, c5 = st.columns(5)
+            c1.metric("Total Tickets", stats['total'])
+            c2.metric("Resolution Breached", stats['breached'])
+            c3.metric("Compliance %", f"{stats['compliance']}%")
+            c4.metric("Avg Resolution", f"{stats['avg_resolution']} mins")
+            c5.metric("CSAT", f"{stats['avg_csat']} / 5")
+            st.subheader("Executive Summary")
+            st.caption("Written by code from the numbers above.")
+            st.write(brief["summary"])
+            st.subheader("Top 3 Actions")
+            st.caption("Written by the AI and checked by code. An action marked Code-written replaced one that failed a check.")
+            saved_note(brief["info"], "brief_again")
+            for i, action in enumerate(brief["actions"], 1):
+                st.write(f"**{i}.** {action}")
+            st.subheader("Breach Breakdown")
+            col_a, col_b, col_c = st.columns(3)
+            with col_a:
+                st.write("**By Team**")
+                if breakdown['by_team']:
+                    team_df = pd.DataFrame(list(breakdown['by_team'].items()), columns=["Team", "Breached"])
+                    st.dataframe(team_df, hide_index=True, width='stretch')
+                else:
+                    st.write("No breaches")
+            with col_b:
+                st.write("**By Priority**")
+                if breakdown['by_priority']:
+                    pri_df = pd.DataFrame(list(breakdown['by_priority'].items()), columns=["Priority", "Breached"])
+                    st.dataframe(pri_df, hide_index=True, width='stretch')
+                else:
+                    st.write("No breaches")
+            with col_c:
+                st.write("**By Category**")
+                if breakdown['by_category']:
+                    cat_df = pd.DataFrame(list(breakdown['by_category'].items()), columns=["Category", "Breached"])
+                    st.dataframe(cat_df, hide_index=True, width='stretch')
+                else:
+                    st.write("No breaches")
+            st.subheader(f"Breached Tickets (showing {len(brief['tickets'])} of {stats['breached']})")
+            st.caption("In data order, not ranked.")
+            st.dataframe(brief["tickets"], width='stretch')
 
 # ================= TAB 5 - AUTO-TRIAGE + RESOLUTION SUGGESTER =================
 with tab5:
@@ -248,27 +273,38 @@ with tab5:
     title = st.text_input("Ticket Title:", placeholder="e.g. Payment failed for invoice #1234")
     desc = st.text_area("Description:", placeholder="e.g. Customer tried to pay, got error, payment deducted but invoice still unpaid...", height=100)
     cats = sorted(df["category"].dropna().unique().tolist()) if "category" in df.columns else ["Billing & Account", "Technical Issue", "Access & Login"]
-    category = st.selectbox("Category:", cats)
+    category = st.selectbox("Category:", cats, index=None, placeholder="Choose a category",
+                            help="Optional. With none chosen, the team comes from keywords in the ticket.")
     if st.button("🚀 Triage This Ticket"):
+        st.session_state.pop("triage", None)
         if not title or not desc:
             st.warning("Please enter both Title and Description")
         else:
-            team, priority, reason = predict_triage(title, desc, category)
-            c1, c2, c3 = st.columns(3)
-            c1.metric("Suggested Team", team)
-            c2.metric("Suggested Priority", priority)
-            c3.metric("Reason", reason)
-            st.subheader("💡 Suggested Resolution")
-            st.success(get_suggestion(category, team))
-            st.subheader("📚 Top 3 Similar Past Tickets")
-            sim = find_similar(category, team, limit=3)
-            if sim.empty:
-                st.info("No similar tickets found.")
-            else:
-                cols = [c for c in ["ticket_id", "category", "assigned_team", "priority", "status", "actual_resolution_mins", "resolution_sla_status"] if c in sim.columns]
-                st.dataframe(sim[cols], hide_index=True, use_container_width=True)
-                if "actual_resolution_mins" in sim.columns:
-                    st.caption(f"Avg resolution for similar tickets: {round(sim['actual_resolution_mins'].mean(), 1)} mins")
+            team, priority, reason = predict_triage(title, desc, category or "")
+            # No category chosen: use the one the suggested team handles
+            used = category or next(c for c, t in CATEGORY_TO_TEAM.items() if t == team)
+            st.session_state["triage"] = {
+                "title": title, "team": team, "priority": priority, "reason": reason,
+                "suggestion": get_suggestion(used, team), "similar": find_similar(used, team, limit=3)}
+
+    triage = st.session_state.get("triage")
+    if triage:
+        st.caption(f"Result for: {triage['title']}")
+        c1, c2 = st.columns(2)
+        c1.metric("Suggested Team", triage["team"])
+        c2.metric("Suggested Priority", triage["priority"])
+        st.write(f"**Reason for priority:** {triage['reason']}")
+        st.subheader("💡 Suggested Resolution")
+        st.success(triage["suggestion"])
+        st.subheader("📚 Top 3 Similar Past Tickets")
+        sim = triage["similar"]
+        if sim.empty:
+            st.info("No similar tickets found.")
+        else:
+            cols = [c for c in ["ticket_id", "category", "assigned_team", "priority", "status", "actual_resolution_mins", "resolution_sla_status"] if c in sim.columns]
+            st.dataframe(sim[cols], hide_index=True, width='stretch')
+            if "actual_resolution_mins" in sim.columns:
+                st.caption(f"Avg resolution for similar tickets: {round(sim['actual_resolution_mins'].mean(), 1)} mins")
     st.divider()
     st.caption("🗺️ RAG (search by meaning + LLM answer) already works from Terminal: python3 rag_answer.py 'laptop not working'. Next: bring it into this tab.")
 
@@ -278,7 +314,7 @@ with tab6:
     st.caption("Speed, failures and accuracy of the local LLM. Stored in llm_log.db on this machine only.")
     calls, evals, hits = load_calls(), load_evals(), load_cache_hits()
     app_calls = calls[calls["feature"] != "llm_eval"]
-    ok_secs = app_calls.loc[app_calls["ok"] == 1, "latency_ms"] / 1000
+    ok_secs = response_seconds(app_calls)
     asked = len(app_calls) + len(hits)
     c1, c2, c3, c4, c5 = st.columns(5)
     c1.metric("LLM Calls", len(app_calls))

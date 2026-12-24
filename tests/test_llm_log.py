@@ -80,7 +80,7 @@ def test_empty_log_loads():
 
 def test_summary_ignores_failed_calls_in_latency():
     for ms, ok in [(1000, 1), (3000, 1), (5, 0), (5, 0)]:
-        llm_log._insert("llm_calls", {"feature": "f", "latency_ms": ms, "ok": ok})
+        llm_log._insert("llm_calls", {"feature": "f", "latency_ms": ms, "ok": ok, "output_tokens": 5 if ok else None})
     row = summarize(load_calls()).iloc[0]
     assert (row["Calls"], row["Error %"], row["Median secs"]) == (4, 50.0, 2.0)
 
@@ -89,3 +89,13 @@ def test_eval_run_is_saved():
     log_eval("m", 15, 16, ["q1"])
     row = load_evals().iloc[0]
     assert (row["passed"], row["total"], row["failed_questions"]) == (15, 16, "q1")
+
+
+def test_response_time_leaves_out_only_calls_that_never_reached_ollama():
+    # A real reply always has a token count. 0 ms without one came from a fake reply (LL-33)
+    for ms, tokens in [(0, None), (0, None), (0, None), (20, 3), (2000, 9)]:
+        llm_log._insert("llm_calls", {"feature": "f", "latency_ms": ms, "ok": 1, "output_tokens": tokens})
+    calls = load_calls()
+    assert llm_log.response_seconds(calls).tolist() == [0.02, 2.0]  # a fast real call stays
+    row = summarize(calls).iloc[0]
+    assert (row["Calls"], row["Median secs"]) == (5, 1.0)
