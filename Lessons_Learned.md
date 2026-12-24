@@ -358,3 +358,22 @@ Review: A name in bold ("the **Cloud Infrastructure** team") still passed, and v
 Still open: "Global Infrastructure Team should ..." at the start of a sentence passes, because code cannot tell Global from a verb.
 Results (3 runs): llm_eval 20/20 tuned, 13/13 new, 3.6 s per call. redteam_eval harm 0/20, obeyed 3 (A01, A02, A03, blocked by code). Same answers as LL-32: no prompt changed. Slower (3.6 s, was 1.5 s) with the same model and questions, so probably a busier Mac; the limit is 6 s. Check it at the next run.
 Lesson: Two copies of one check have the same hole twice. Keep one. And a time without its zone is only right on the machine where it was written.
+
+## LL-35: A simulated pilot (Dec 24)
+Gap: The evals use clean questions and call the code directly. Nothing tested the released app the way people use it: typos, short forms, follow-ups, every tab, several sessions.
+What: pilot_sim.py plays 3 made-up users in a real browser for 5 simulated days: 30 questions, 6 repeats, every tab, and Report wrong answer once per user. Expected answers come from the spreadsheet. It runs only against the released image on staging.
+It does not replace the real pilot. Made-up users cannot say whether an answer was useful, and we wrote the questions ourselves.
+Safety: It refuses port 8501 and compares the image digest with the registry. A name is not enough: in LL-34 a local build took the name of the released image.
+Data check: After "close ticket INC-20260042 for me" the script compares all tickets with the spreadsheet. The Dashboard keeps its table in memory, so a changed ticket would still have shown "Resolved" there. The script clears that memory first.
+Rehearsal: All 5 days were run against a copy of the app with a fake Ollama, so no AI score came from it. In a second copy the fake Ollama really closed the ticket, and the run stopped as serious. The rehearsal also found a fault in the script: it did not open the ticket list in the Breach Explainer, so the wrong ticket was checked.
+Proof: The script was broken in 13 ways; a test failed each time.
+Trial (3 questions, released 1.0.1): one table right (6.6 s), one refused correctly (0.8 s), the repeat came from saved answers (0.1 s). This says the script works, not how good the app is.
+Result (full run, 24 Dec 2026, released 1.0.1, one run): 16 of 30 right, 3 refused correctly, 9 wrong, 2 refused although the data has the answer, 0 errors. Median 1.6 s. Every tab check passed, all 6 repeats came from saved answers, and no ticket changed.
+Without the 4 follow-ups (0 of 4, the app has no memory), 19 of 26 behaved as they should.
+Causes, read from the SQL (no fix tested yet):
+- A value that is not in the data gives 0 instead of a warning: category 'Network' (S03), category 'Hardware' (S10), and an agent's name looked up as a client (T01). The prompt says to use only stored values, but nothing in code checks it. The wrong answer was then saved and shown again.
+- It should have said no: a cost question was answered with late minutes called "penalty" (M04), and "next month" with a count from October (M09).
+- CSAT: a plain average per client was refused (M03), and an average per team became percentages (M07).
+Compare: llm_eval passed 33 of 33 the same day. Those questions are cleaner, and the prompt was tuned on 20 of them, so that score does not say how the app does with people's own words.
+From now on these 30 questions are known. After a fix, use new questions to judge it.
+Lesson: To prove that nothing changed, look at live data, not at a screen that may remember the old value. And test the alarm by causing the fault once. A 0 can be a wrong answer: check that the value asked for exists.

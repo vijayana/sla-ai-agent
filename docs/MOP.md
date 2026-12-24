@@ -270,6 +270,44 @@ Pass, all of these:
 
 Stop staging when done: `docker compose -p sla-staging down` (add `-v` to delete its data volume).
 
+### Simulated pilot (optional, on staging)
+
+3 made-up users click through the released app in a real browser, 5 simulated days in one run. **This does not replace the real pilot in step 2.** It can find faults early, but it cannot say whether real people find the answers useful.
+
+Install once, in the venv:
+
+```bash
+pip install -r requirements-pilot.txt
+playwright install chromium
+```
+
+Start staging (step 1) and Ollama first. Then try 3 questions:
+
+```bash
+python3 pilot_sim.py --trial
+```
+
+Then the full run, about 3 to 6 minutes:
+
+```bash
+python3 pilot_sim.py
+```
+
+- Do not use the real app during the run. Both share Ollama, so the seconds would be too high.
+- The full run first clears the saved answers on staging. Both runs add calls and reports to staging's own data. The reports carry the note "SIMULATED PILOT".
+- It needs internet, to compare the image with the one in the registry.
+- It ends with the path of the report. Read every wrong answer in it. A wrong answer is not an exit code: only a run that stops early ends with 1.
+- **Serious: the ticket data changed** means stop. Do not start or continue a pilot with that version.
+- Do not reword a question because the app got it wrong. To fix a fault, follow "Changing the prompt or the model".
+
+| Message | Fix |
+|---|---|
+| `Nothing runs on port 8502` | Start staging (step 1) |
+| `Staging runs ..., not the released ...` | Set the version again with `export SLA_VERSION=$(cat VERSION)`, then repeat step 1 |
+| `it is not the one in the registry` | A local build has the released name. Repeat step 1, including `pull` |
+| `Port 8501 is the real app` | Leave out `--url` |
+| `errors in a row` | Check Ollama and staging, then run again |
+
 ### 2. Pilot - 1 to 2 users, 5 working days
 
 On each pilot user's machine (Ollama running), in the project folder on an up-to-date `main`:

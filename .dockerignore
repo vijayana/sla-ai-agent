@@ -17,3 +17,6 @@ __pycache__
 tests
 docs
 VIVA_PREP_PRIVATE.md
+
+# Tests the released image from outside, so it is not part of it
+pilot_sim.py

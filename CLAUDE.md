@@ -117,6 +117,16 @@ python3 quality_eval.py --report
 
 A full run of 3+ writes its section of `eval_scores.json`. That file is committed.
 
+Simulated pilot: made-up users in a browser, on staging (port 8502) only. It does not replace the real pilot.
+The user runs the full one; Claude runs only `--trial`. Never change its questions or expected answers after a run:
+
+```bash
+pip install -r requirements-pilot.txt
+playwright install chromium
+python3 pilot_sim.py --trial
+python3 pilot_sim.py
+```
+
 ## Eval gate: fingerprinted files
 
 `FINGERPRINT_FILES` in `check_eval_gate.py` is the source of truth. Today:
@@ -167,6 +177,7 @@ All but the last two are in `.gitignore`; check `git status` before every commit
 - `prompts.py`: Text-to-SQL system prompt.
 - `dashboard.py`: results live in `st.session_state` (`last_answer`, `brief`, `triage`). All tabs share one
   script, so never reuse the name `df` in a tab.
+- `pilot_sim.py`: imports no project file, so it can't reach the prompts or Ollama. Keep it that way.
 - `llm_cache.py`: saved answers; off in evals and tests.
 - `.github/workflows/`: `ci.yml` (lint + tests on 3.12/3.13/3.15, Eval gate, Docker build),
   `rag-eval.yml`, `release.yml` (`v*` tag publishes to GHCR; tag must match `VERSION`).
