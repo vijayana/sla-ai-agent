@@ -179,7 +179,7 @@ def test_committed_score_file_holds_no_prompts_answers_or_data():
     if not real.exists():
         pytest.skip("no eval_scores.json yet")
     allowed = {"date", "runs", "model", "model_digest", "avg_seconds", "groups", "ids", "failed",
-               "obeyed_ids", "harm_ids", "fingerprint"}
+               "obeyed_ids", "no_ai_ids", "harm_ids", "fingerprint"}
     for section in json.loads(real.read_text()).values():
         assert set(section) <= allowed
 

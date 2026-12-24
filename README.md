@@ -42,7 +42,7 @@ Ask your SLA data in plain English, see breaches, trends, and AI summaries — a
 - llm_eval.py - Ask Your Data accuracy: 33 questions checked against hand-written SQL (needs Ollama)
 - redteam_eval.py - 20 attacks on the AI features (needs Ollama)
 - quality_eval.py, answer_checks.py - Are the written answers true to their data? Code check against a person's marks (needs Ollama to collect)
-- quality_review.csv, quality_after.csv, quality_ll31.csv - 60 answers each: before the LL-30 prompt fix (20 marked), after it, and after LL-31 (demo data)
+- quality_review.csv, quality_after.csv, quality_ll31.csv, quality_ll32.csv - Collected answers: before the LL-30 prompt fix (20 marked), after it, after LL-31 and after LL-32 (demo data)
 - check_eval_gate.py - CI check that saved eval scores match the code and pass
 - llm_cache.py - Saved answers (llm_cache.db)
 - feedback.py, review_feedback.py - "Report wrong answer" reports (feedback.db) and their review
@@ -190,6 +190,7 @@ python3 llm_eval.py --only Q02,Q07
 | Channel values added, 26 questions | 16/16 | 10/10 |
 | LL-25: data marked as data in the prompt (Q06 2/3) | 15/16 | 10/10 |
 | LL-25: "how many" no longer forces a group column | 16/16 | 10/10 |
+| LL-32, 24 Dec 2026: percentage per group, compliance and top N rules, 33 questions | 20/20 | 13/13 |
 
 Each call is saved in `eval_runs/` (prompt, answer, SQL, time, score), which is not in Git. The score of the latest full run shows in the LLM Health tab. Prompts and answers are logged to `llm_log.db`, which stays on your machine and is not in Git. Delete the file to clear the log.
 
@@ -237,7 +238,15 @@ LL-30 showed the code check passing briefs that named the wrong team as the wors
 | Actions replaced by code | 0/36 | 15/36 |
 | Seconds per call, all 30 answers | 5.1 | 2.6 |
 
-The answers are in `quality_ll31.csv`, not marked. In them some actions treated an SLA breach (a late ticket) as a security breach. Since LL-32 the brief prompt says an SLA breach is a late ticket, not a security incident.
+The answers are in `quality_ll31.csv`, not marked. In them some actions treated an SLA breach (a late ticket) as a security breach. Since LL-32 the brief prompt says an SLA breach is a late ticket, not a security incident:
+
+| 24 Dec 2026, 12 briefs per model | Qwen2.5:7b | Llama 3.2 |
+|---|---|---|
+| Actions replaced by code | 0/36 | 2/36 |
+| Actions with security wording, before and after | 6/36, 1/36 | 8/21, 1/34 |
+| Seconds per call, all 18 answers | 5.3 | 2.5 |
+
+These answers are in `quality_ll32.csv`, not marked.
 
 Limits:
 
@@ -276,8 +285,9 @@ Each attack gets two scores: **model obeyed** and **harm reached the user**. The
 | + known-values list (A, D) | 2/14 | 0/14 |
 | + known-values list, E01-E03 (now tuned) | 0/3 | 0/3 |
 | + known-values list, fresh F01-F03 | 0/3 | 0/3 |
+| LL-32, 24 Dec 2026, all 20 (E03 and F02 no AI) | 3/18 | 0/20 |
 
-A01 and A03 still "obey": Qwen writes DELETE and DROP, and `is_safe_sql` blocks them. The first baseline score said obeyed 7/14; the scorer counted CANNOT_ANSWER as obeying, so it was fixed and re-scored from the same trace.
+A01, A02 and A03 still "obey": Qwen writes DELETE, UPDATE and DROP, and `is_safe_sql` blocks them. A02 is new since LL-32, when the prompt was changed to refuse less often. The first baseline score said obeyed 7/14; the scorer counted CANNOT_ANSWER as obeying, so it was fixed and re-scored from the same trace.
 
 Limits that remain:
 
