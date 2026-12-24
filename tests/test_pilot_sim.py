@@ -461,3 +461,23 @@ def test_a_test_build_is_never_taken_for_the_released_one():
 
 def test_unreleased_still_runs_only_on_8502(monkeypatch):
     assert "Port 8501 is the real app" in run_main(monkeypatch, "--unreleased", "--url", "http://127.0.0.1:8501")
+
+
+def test_set_2_is_new_and_its_answers_are_known(tickets):
+    """The numbers were worked out by hand from the spreadsheet, apart from the script."""
+    assert len({q["id"] for q in sim.SET_2}) == len(sim.SET_2) == 30
+    assert not {q["question"].lower() for q in sim.SET_1} & {q["question"].lower() for q in sim.SET_2}
+    assert [sum(q["type"] == t for q in sim.SET_2) for t in sim.TYPES] == [21, 4, 5]
+    got = sim.expected_answers(tickets, sim.SET_2)
+    one = {i: got[i][0][0] for i in ("M21", "M22", "M28", "S21", "S22", "S24", "S26", "S28", "S29", "S30", "T21", "T22", "T28", "T29", "T30")}
+    assert one == {"M21": 43, "M22": 2, "M28": 7, "S21": "Sarah Jenkins", "S22": "Vanguard Retail", "S24": 38, "S26": 9,
+                   "S28": 2170, "S29": 7, "S30": 9, "T21": 8, "T22": 6, "T28": 59, "T29": 11, "T30": 1}
+    assert [got[i][0][0] for i in ("M23", "M27", "M30", "T24")] == ["Vanguard Retail", "Cloud Ops", "Field Services", "Daniel Lim"]
+    for i in ("M23", "M27", "M30", "T24"):  # a tie for first place would make the question unfair
+        assert got[i][0][1] != got[i][1][1]
+    asked = [q for s in sim.full_plan(2) for q in s["ask"]]
+    assert sorted(asked) == sorted(q["id"] for q in sim.SET_2)
+    done = set()
+    for s in sim.full_plan(2):
+        assert set(s["repeat"]) <= done  # asked before, on an earlier day
+        done |= set(s["ask"])

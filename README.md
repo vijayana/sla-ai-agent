@@ -413,7 +413,7 @@ docker compose down
 
 It tests staging, `http://127.0.0.1:8502`, and nothing else. It refuses port 8501 (the real app), any other address, and an image that is not the one in the registry. Before a tag, `--unreleased` tests a local build named `<version>-test`. It checks the build holds the same files as this folder, and marks the report NOT RELEASED. Commands: `docs/MOP.md`, Release and rollout.
 
-- **Two question sets.** `--set 1` (the default) is 30 fixed questions with typos, short forms and follow-ups, none copied from `llm_eval.py`. 5 must be refused. They are known since LL-35 and were used for the LL-36 fix. `--set 2` is for new questions, written by a person. It is empty now, and the script says so.
+- **Two question sets.** `--set 1` (the default) is 30 fixed questions with typos, short forms and follow-ups, none copied from `llm_eval.py`. 5 must be refused. They are known since LL-35 and were used for the LL-36 fix. `--set 2` is 30 other questions, written after that fix and before any run of them. The reviewer who wrote them (Claude, in another chat) had read the fix, and no real person took part, so they are a fairer test than set 1 but not a blind one. Once a fix is based on them, they are known too.
 - Do not reword a question or change an expected answer after seeing what the app says.
 - **Expected answers** are worked out from the spreadsheet with pandas, never by the LLM. The script imports no other project file.
 - **Also:** every tab for every user, 6 repeated questions (saved answers), and Report wrong answer once per user.

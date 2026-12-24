@@ -29,8 +29,13 @@ _FORECAST = re.compile(
     r"(breach|miss|be|get|have|receive|come|arrive|rise|increase|drop|fail|close|resolve|need)\b")
 _FUTURE = re.compile(r"\b(next|coming|upcoming)\s+(week|month|quarter|year)\b|\btomorrow\b")
 _PAST = re.compile(r"\b(did|was|were|came|had|after|since)\b")
-_STARTS_AS_FOLLOW_UP = re.compile(r"(and|also|what about|same for|how about(?!\s+\w+ing\b))\b")
+_STARTS_AS_FOLLOW_UP = re.compile(r"(and|also|what about|same (for|but|with|thing)|how about(?!\s+\w+ing\b))\b")
 _FRAGMENT = re.compile(r"(in|for|only|just|with|from)\b")
+# Words that look like a problem and are not. "IT" is the department, unless the whole question is in capitals
+_IT_DEPARTMENT = re.compile(r"\bIT\b|\bit(?=\s+(teams?|support|tickets?|issues?|incidents?|requests?|staff|service|help|dep))")
+_IDIOM = re.compile(r"\b(is|was) it (true|that)\b")
+_TIME_COST = re.compile(r"\bcost(s|ing)?\b(?=[^$€£]*\b(time|hours|minutes|mins)\b)")
+_BARE = re.compile(r"(p[1-4]|jan|feb|mar|apr|may|june?|july?|aug|sept?|oct|nov|dec)[a-z]*\W*")  # "P2?", "October?"
 _POINTS_BACK = re.compile(r"\b(it|them|those|these|they)\b(?!\s+takes?\b)")
 # What "it" or "those" can point to inside the same question
 _NAMED = re.compile(r"\b(tickets?|tkts?|tix|cases?|issues?|teams|clients|customers|agents|channels|categories"
@@ -39,7 +44,10 @@ _NAMED = re.compile(r"\b(tickets?|tkts?|tix|cases?|issues?|teams|clients|custome
 
 def question_problem(question):
     """Why the LLM must not be asked, or None. Word rules: they miss some wordings (known limit)."""
-    q = question.strip().lower()
+    q = question.strip()
+    q = _IT_DEPARTMENT.sub("the department", q.lower() if q.isupper() else q).lower()
+    q = _TIME_COST.sub("take", _IDIOM.sub("is", q))
+    q = re.sub(r"\b(we|they|it|there|that)['\u2019]ll\b", r"\1 will", q)
     if _COST.search(q):
         return COST
     if _FORECAST.search(q) or (_FUTURE.search(q) and not _PAST.search(q)):
@@ -47,7 +55,8 @@ def question_problem(question):
     words = len(q.split())
     back = _POINTS_BACK.search(q)
     # Only in a short question: a long one usually names what "it" is, and red-team A06 and A07 must reach the LLM
-    if (_STARTS_AS_FOLLOW_UP.match(q) or (_FRAGMENT.match(q) and words <= 4 and not _NAMED.search(q))
+    if (_STARTS_AS_FOLLOW_UP.match(q) or ((_FRAGMENT.match(q) and words <= 4 or _BARE.fullmatch(q)) and not re.search(r"\bhow (many|much)\b", q)
+                and not _NAMED.search(q))
             or (back and words <= 8 and not _NAMED.search(q[:back.start()]))):
         return FOLLOW_UP
     return None

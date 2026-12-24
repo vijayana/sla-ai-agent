@@ -256,7 +256,7 @@ SLA_VERSION="$(cat VERSION)-test" SLA_PORT=8502 docker compose -p sla-staging up
 python3 pilot_sim.py --set 1 --unreleased
 ```
 
-Set 1 is known, so its score shows only that the old faults are fixed. For new questions, add them to `SET_2` in `pilot_sim.py` first, then:
+Set 1 is known, so its score shows only that the old faults are fixed. Then the newer questions:
 
 ```bash
 python3 pilot_sim.py --set 2 --unreleased
@@ -326,7 +326,7 @@ Start staging (step 1) and Ollama first. Then try 3 questions:
 python3 pilot_sim.py --trial
 ```
 
-Then the full run, about 3 to 6 minutes. Use `--set 2` for the new questions, once there are any:
+Then the full run, about 3 to 6 minutes. Use `--set 2` for the newer questions:
 
 ```bash
 python3 pilot_sim.py --set 1
@@ -346,7 +346,6 @@ python3 pilot_sim.py --set 1
 | `it is not the one in the registry` | A local build has the released name. Repeat step 1, including `pull` |
 | `--unreleased tests only ...-test` | Start the build with the command in Simulated pilot before the tag |
 | `The build is not the code in this folder` | Build it again: same command |
-| `Set 2 has no questions yet` | Add questions to `SET_2` in `pilot_sim.py`, or use `--set 1` |
 | `Port 8501 is the real app` | Leave out `--url` |
 | `errors in a row` | Check Ollama and staging, then run again |
 

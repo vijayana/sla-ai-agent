@@ -118,7 +118,7 @@ python3 quality_eval.py --report
 A full run of 3+ writes its section of `eval_scores.json`. That file is committed.
 
 Simulated pilot: made-up users in a browser, on staging (port 8502) only. It does not replace the real pilot.
-`--set 1` = 30 known questions (default), `--set 2` = new ones, empty now: the user writes them, Claude never writes or suggests any.
+`--set 1` = 30 known questions (default), `--set 2` = 30 newer ones, written by the reviewer after the LL-36 fix. A session that changes the app never writes or changes questions.
 `--unreleased` = a local build before the tag (steps in `docs/MOP.md`). Order: pre-tag pilot first, then both evals.
 The user runs the full one; Claude runs only `--trial`. Never change its questions or expected answers after a run:
 

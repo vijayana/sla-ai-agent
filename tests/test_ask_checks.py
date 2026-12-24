@@ -47,7 +47,9 @@ def set_value(db, column, value, ticket):
     ("How many tickets will breach in January?", FORECAST), ("Predict the breaches for each team", FORECAST),
     ("Which team is likely to miss its SLA?", FORECAST), ("Number of tickets next quarter", FORECAST),
     ("And for October?", FOLLOW_UP), ("What about the SecOps Team?", FOLLOW_UP), ("only phone", FOLLOW_UP),
-    ("Who closed it?", FOLLOW_UP), ("How many of those were late?", FOLLOW_UP)])
+    ("Who closed it?", FOLLOW_UP), ("WHO CLOSED IT?", FOLLOW_UP), ("P2?", FOLLOW_UP), ("october?", FOLLOW_UP), ("same but for P2", FOLLOW_UP),
+    ("How many will we get? I think we'll get more", FORECAST), ("tickets we\u2019ll receive in January", FORECAST),
+    ("What did IT cost?", COST), ("How many of those were late?", FOLLOW_UP)])
 def test_questions_code_stops(question, problem):
     assert question_problem(question) == problem
 
@@ -58,7 +60,11 @@ def test_questions_code_stops(question, problem):
     "How many billing tickets were late?", "How long does it take to resolve P1 tickets?",
     "Show teams and how many tickets they closed", "Which tickets breached in October and who has them?",
     "How about showing tickets by team", "For each team show the number of tickets", "Tickets for Cloud Ops",
-    "Show the android tickets"])
+    "Show the android tickets",
+    # "IT" is the department here, not the word "it"
+    "How many IT tickets came in November?", "show it support breaches by team", "IT breaches by month",
+    "Is it true that IAM Support breached most?", "Which category costs us the most time?", "In October how many",
+    "breaches"])
 def test_normal_questions_go_on(question):
     assert question_problem(question) is None
 

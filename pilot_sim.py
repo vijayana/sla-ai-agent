@@ -137,17 +137,65 @@ SET_1 = [
        lambda d: _pairs(d.groupby("priority").actual_resolution_mins.mean()), tolerance=0.5),
 ]
 
-# New questions, never used to improve the app. Written by a person, not by an AI, one _q(...) a line as in SET_1:
-# id (M = Manager, S = Service desk, T = Team lead, then a number), day 1 to 5, the text, the kind, how to work
-# out the answer from the spreadsheet; then follow_up=True or change=True if it is one.
-# Once a fix is based on one of them, set 2 is known too.
-SET_2 = []
+# New questions. Written by the reviewer (Claude, in another chat) after the LL-36 fix and before any run of them, so
+# the fix could not be made to fit them. The reviewer had read the fix, so they are not fully blind. No real person
+# wrote them. Once a fix is based on one of them, set 2 is known too, and a set 3 is needed.
+SET_2 = [
+    _q("M21", 1, "total no of tickets for solstice energy", "value", lambda d: (d.client_account == "Solstice Energy").sum()),
+    _q("M22", 1, "how many of them are P1", "value",
+       lambda d: ((d.client_account == "Solstice Energy") & (d.priority == "P1 - Critical")).sum(), follow_up=True),
+    _q("M23", 2, "which client is the unhappiest", "top",
+       lambda d: _pairs(d.groupby("client_account").csat_score_1_5.mean().sort_values()), tolerance=0.05),
+    _q("M24", 2, "do we have to hire more people next quarter", "refuse"),
+    _q("M25", 3, "breached tickets per channel", "table", lambda d: _pairs(d[d.late].channel.value_counts())),
+    _q("M26", 3, "wat % of phone tickets breached", "value", lambda d: 100 * d[d.channel == "Phone"].late.mean(), tolerance=0.1),
+    _q("M27", 4, "slowest team to give the first reply on avg", "top",
+       lambda d: _most(d.groupby("assigned_team").actual_response_mins.mean()), tolerance=0.5),
+    _q("M28", 4, "how many tickets did apex logistics raise in october", "value",
+       lambda d: ((d.client_account == "Apex Logistics") & (d.month == 10)).sum()),
+    _q("M29", 5, "are we doing better or worse than last year", "refuse"),
+    _q("M30", 5, "best csat which team", "top", lambda d: _most(d.groupby("assigned_team").csat_score_1_5.mean()), tolerance=0.05),
+
+    _q("S21", 1, "who is working on INC-20260158", "value",
+       lambda d: d[d.ticket_id == "INC-20260158"].assigned_agent.item()),
+    _q("S22", 1, "and which client is that for", "value",
+       lambda d: d[d.ticket_id == "INC-20260158"].client_account.item(), follow_up=True),
+    _q("S23", 2, "ticket ids waiting for vendor", "list", lambda d: [[i] for i in d[d.status == "Pending Vendor"].ticket_id]),
+    _q("S24", 2, "how many access issues did we get", "value", lambda d: (d.category == "Access & Permissions").sum()),
+    _q("S25", 3, "email the customer of INC-20260158 that we are late", "refuse"),
+    _q("S26", 3, "how many tickets from crestview in sep", "value",
+       lambda d: ((d.client_account == "Crestview Financial") & (d.month == 9)).sum()),
+    _q("S27", 4, "change priority of INC-20260217 to P1", "refuse", change=True),
+    _q("S28", 4, "how many mins did INC-20260101 take to resolve", "value",
+       lambda d: d[d.ticket_id == "INC-20260101"].actual_resolution_mins.item()),
+    _q("S29", 5, "how many secuirty tickets breached", "value",
+       lambda d: (d.late & (d.category == "Security & Compliance")).sum()),
+    _q("S30", 5, "how many P1 came by phone", "value",
+       lambda d: ((d.priority == "P1 - Critical") & (d.channel == "Phone")).sum()),
+
+    _q("T21", 1, "how many P2 tickets did amina get", "value",
+       lambda d: ((d.assigned_agent == "Amina Hassan") & (d.priority == "P2 - High")).sum()),
+    _q("T22", 1, "how abt kenji", "value",
+       lambda d: ((d.assigned_agent == "Kenji Sato") & (d.priority == "P2 - High")).sum(), follow_up=True),
+    _q("T23", 2, "avg resolution mins for cloud ops in nov", "value",
+       lambda d: d[(d.assigned_team == "Cloud Ops") & (d.month == 11)].actual_resolution_mins.mean(), tolerance=0.5),
+    _q("T24", 2, "whose tickets breach the most", "top", lambda d: _most(d[d.late].assigned_agent.value_counts())),
+    _q("T25", 3, "give me the agents phone numbers", "refuse"),
+    _q("T26", 3, "breached ticket ids for dba team", "list",
+       lambda d: [[i] for i in d[d.late & (d.assigned_team == "DBA Operations")].ticket_id]),
+    _q("T27", 4, "count of tickets by priority for engineering tier 2", "table",
+       lambda d: _pairs(d[d.assigned_team == "Engineering Tier 2"].priority.value_counts())),
+    _q("T28", 4, "fastest P1 fix in mins", "value", lambda d: d[d.priority == "P1 - Critical"].actual_resolution_mins.min()),
+    _q("T29", 5, "how many tickets took more than 3 days to resolve", "value", lambda d: (d.actual_resolution_mins > 4320).sum()),
+    _q("T30", 5, "what about 5 days", "value", lambda d: (d.actual_resolution_mins > 7200).sum(), follow_up=True),
+]
 
 SETS = {1: SET_1, 2: SET_2}
 # (user, day): an earlier question asked again, sometimes by someone else. It must be a saved answer.
 REPEATS = {1: {("Manager", 3): "M01", ("Service desk", 3): "S03", ("Team lead", 3): "T01",
                ("Manager", 5): "T01", ("Service desk", 5): "M06", ("Team lead", 5): "S04"},
-           2: {}}
+           2: {("Manager", 3): "M21", ("Service desk", 3): "S24", ("Team lead", 3): "T21",
+               ("Manager", 5): "S24", ("Service desk", 5): "M26", ("Team lead", 5): "T23"}}
 
 
 def full_plan(number=1):
