@@ -107,6 +107,9 @@ QUESTIONS = [
      "gold": f"SELECT client_account, COUNT(*) AS count FROM tickets WHERE {BREACHED} "
              "GROUP BY client_account ORDER BY count DESC LIMIT 5",
      "tests": "LL-32: listed 8 clients (LIMIT 100 beat top 5); 6th client has fewer, so no tie at the cut"},
+    {"id": "Q20", "kind": "number", "tolerance": 0.1, "question": "What is the response SLA compliance percentage?",
+     "gold": "SELECT 100.0 * SUM(CASE WHEN response_sla_status = 'Breached' THEN 0 ELSE 1 END) / COUNT(*) FROM tickets",
+     "tests": "LL-32 review: the new compliance rule must not force resolution when response is asked"},
 
     # New questions: prompts.py was NOT tuned on these. If Q passes and N fails, the prompt
     # has only learned the test. Once you tune on an N question, replace it with a fresh one.

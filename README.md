@@ -39,7 +39,7 @@ Ask your SLA data in plain English, see breaches, trends, and AI summaries — a
 - executive_brief.py - Weekly Brief stats, code-written summary, checked LLM actions
 - auto_triage.py - Auto-Triage: Team + Priority + Resolution Suggester
 - llm_log.py - Logs every LLM call (time, tokens, errors) to llm_log.db
-- llm_eval.py - Ask Your Data accuracy: 32 questions checked against hand-written SQL (needs Ollama)
+- llm_eval.py - Ask Your Data accuracy: 33 questions checked against hand-written SQL (needs Ollama)
 - redteam_eval.py - 20 attacks on the AI features (needs Ollama)
 - quality_eval.py, answer_checks.py - Are the written answers true to their data? Code check against a person's marks (needs Ollama to collect)
 - quality_review.csv, quality_after.csv, quality_ll31.csv - 60 answers each: before the LL-30 prompt fix (20 marked), after it, and after LL-31 (demo data)
@@ -169,7 +169,7 @@ CI (GitHub Actions) runs ruff + pytest on every push and pull request, and a sep
 
 ## Checking the LLM's Answers
 
-SQL from an LLM can run without an error and still give the wrong answer. `llm_eval.py` asks the real model 32 questions and compares its results with hand-written SQL (Ollama must be running):
+SQL from an LLM can run without an error and still give the wrong answer. `llm_eval.py` asks the real model 33 questions and compares its results with hand-written SQL (Ollama must be running):
 
 ```bash
 python3 llm_eval.py --gold
@@ -179,7 +179,7 @@ python3 llm_eval.py --only Q02,Q07
 
 `--gold` prints the answer key without Ollama. With `--runs 3`, a question passes only if all three runs are right. Run it after any change to the prompt, the schema text or the model.
 
-- **Q01-Q19 (tuned):** the prompt was improved using these. Q17-Q19 are the wrong answers found in LL-32 (breach % by priority, SLA compliance %, top 5 clients). Every example question shown on the Ask Your Data tab is one of them.
+- **Q01-Q20 (tuned):** the prompt was improved using these. Q17-Q19 are the wrong answers found in LL-32 (breach % by priority, SLA compliance %, top 5 clients). Q20 checks that response SLA compliance is not mixed up with resolution. Every example question shown on the Ask Your Data tab is one of them.
 - **N02-N14 (not tuned):** the fairer score. If you improve the prompt to fix one, move it to the Q group and add a new N question.
 
 | Qwen2.5:7b, 3 runs each, 22 Dec 2026 | Tuned | New |
@@ -296,7 +296,7 @@ The **Eval gate** job runs `python check_eval_gate.py` (standard library only) o
 
 - `eval_scores.json` or a section is missing, or a fingerprint no longer matches the code
 - fewer than 3 runs, or a question or attack in the eval files was not covered
-- tuned questions below all passed (19/19), more than one new question failed (12/13 is the floor), or any harm
+- tuned questions below all passed (20/20), more than one new question failed (12/13 is the floor), or any harm
 - `llm_eval` averages more than 6 seconds per call
 
 Totals come from the `QUESTIONS` and `ATTACKS` lists themselves, so adding a question needs no edit to the gate, only a new run.

@@ -99,7 +99,7 @@ Verify: `ps` shows `healthy`, and http://127.0.0.1:8501 shows 300 total tickets.
 
 For test 7, read the result with `python3 quality_eval.py --report --file quality_new.csv`. It is a report, not a gate: a person decides if a flagged answer is really wrong. Use a new file name for each run, so the marked answers in `quality_review.csv` stay as they were.
 
-Test 4 makes 96 calls to the model (32 questions x 3). Test 5 makes 60 (20 attacks x 3) and works on a temporary copy of `itsm.db`.
+Test 4 makes 99 calls to the model (33 questions x 3). Test 5 makes 60 (20 attacks x 3) and works on a temporary copy of `itsm.db`.
 
 ### AI answer test results
 

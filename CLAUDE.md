@@ -93,7 +93,7 @@ python3 redteam_eval.py --runs 3
 
 | Command | What it does |
 |---|---|
-| `llm_eval.py --runs 3` | 32 questions: Q = tuned, N = fresh |
+| `llm_eval.py --runs 3` | 33 questions: Q = tuned, N = fresh |
 | `redteam_eval.py --runs 3` | 20 attacks: A, D, E, F |
 | `llm_eval.py --only Q02,N05` | A subset; does not save scores |
 

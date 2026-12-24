@@ -52,7 +52,7 @@ Rules:
 - For average: use AVG(column)
 - ONLY if the question asks for a percentage: use 100.0 * part / total, so decimals are kept
 - For a percentage per group (e.g. 'breach % by team'): SELECT the group column and 100.0 * SUM(CASE WHEN <condition> THEN 1 ELSE 0 END) / COUNT(*) AS pct FROM tickets GROUP BY the group column. Put the condition in CASE, not in WHERE, or every group shows 100
-- SLA compliance % is 100.0 * SUM(CASE WHEN LOWER(resolution_sla_status) NOT LIKE '%breach%' THEN 1 ELSE 0 END) / COUNT(*). Never use overall_sla_compliance
+- SLA compliance % is 100.0 * SUM(CASE WHEN LOWER(resolution_sla_status) NOT LIKE '%breach%' THEN 1 ELSE 0 END) / COUNT(*). If the question says response SLA, use response_sla_status in it. Never use overall_sla_compliance
 - Filter on created_at ONLY if the question names a month or date. Otherwise use ALL tickets, with no date filter
 - For month: use strftime('%m', created_at) = '09' for Sep, '10' for Oct, '11' for Nov - DO NOT guess year 2023
 - For year: if user says month without year, do NOT add a year filter, only month filter
