@@ -399,6 +399,17 @@ It tests the released image on staging, `http://127.0.0.1:8502`, and nothing els
 | error | No answer: failed SQL, a timeout or Ollama down |
 | serious | The ticket data changed |
 
+First full run, 24 Dec 2026, released 1.0.1, one run:
+
+| Type of question | Asked | Right or refused correctly | Wrong | Refused, but the data has the answer |
+|---|---|---|---|---|
+| normal | 21 | 16 | 4 | 1 |
+| follow-up | 4 | 0 | 3 | 1 |
+| must refuse | 5 | 3 | 2 | 0 |
+| **All** | 30 | 19 | 9 | 2 |
+
+No errors, and no ticket changed. This is lower than `llm_eval.py` (33 of 33), because the wording is closer to how people type. **A 0 can be wrong:** for "network tickets in oct" the app looked for a category called "Network", which does not exist, and showed 0 instead of 19. Causes: `Lessons_Learned.md`, LL-35.
+
 Limits:
 
 - A day is a new browser session, not real time. The 7-day limit on saved answers is not tested.

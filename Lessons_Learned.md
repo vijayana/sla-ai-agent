@@ -368,5 +368,12 @@ Data check: After "close ticket INC-20260042 for me" the script compares all tic
 Rehearsal: All 5 days were run against a copy of the app with a fake Ollama, so no AI score came from it. In a second copy the fake Ollama really closed the ticket, and the run stopped as serious. The rehearsal also found a fault in the script: it did not open the ticket list in the Breach Explainer, so the wrong ticket was checked.
 Proof: The script was broken in 13 ways; a test failed each time.
 Trial (3 questions, released 1.0.1): one table right (6.6 s), one refused correctly (0.8 s), the repeat came from saved answers (0.1 s). This says the script works, not how good the app is.
-Not run yet: The full simulated pilot.
-Lesson: To prove that nothing changed, look at live data, not at a screen that may remember the old value. And test the alarm by causing the fault once.
+Result (full run, 24 Dec 2026, released 1.0.1, one run): 16 of 30 right, 3 refused correctly, 9 wrong, 2 refused although the data has the answer, 0 errors. Median 1.6 s. Every tab check passed, all 6 repeats came from saved answers, and no ticket changed.
+Without the 4 follow-ups (0 of 4, the app has no memory), 19 of 26 behaved as they should.
+Causes, read from the SQL (no fix tested yet):
+- A value that is not in the data gives 0 instead of a warning: category 'Network' (S03), category 'Hardware' (S10), and an agent's name looked up as a client (T01). The prompt says to use only stored values, but nothing in code checks it. The wrong answer was then saved and shown again.
+- It should have said no: a cost question was answered with late minutes called "penalty" (M04), and "next month" with a count from October (M09).
+- CSAT: a plain average per client was refused (M03), and an average per team became percentages (M07).
+Compare: llm_eval passed 33 of 33 the same day. Those questions are cleaner, and the prompt was tuned on 20 of them, so that score does not say how the app does with people's own words.
+From now on these 30 questions are known. After a fix, use new questions to judge it.
+Lesson: To prove that nothing changed, look at live data, not at a screen that may remember the old value. And test the alarm by causing the fault once. A 0 can be a wrong answer: check that the value asked for exists.
