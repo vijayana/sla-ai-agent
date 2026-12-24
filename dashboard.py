@@ -124,8 +124,12 @@ with tab2:
             info = {}
             with st.spinner("Thinking..."):
                 # Only SQL that ran is saved; the query itself runs live every time
-                sql, result_df, error = answer_question(q, refresh=ask_again, cache_info=info)
-            st.session_state["last_answer"] = {"question": q, "sql": sql, "df": result_df, "error": error, "info": info}
+                try:
+                    sql, result_df, error = answer_question(q, refresh=ask_again, cache_info=info)
+                    st.session_state["last_answer"] = {"question": q, "sql": sql, "df": result_df, "error": error, "info": info}
+                except Exception as e:  # no SQL came back; uncaught, it would also blank every tab after this one
+                    st.error("The local AI did not answer. Check that Ollama is running (`ollama serve`), then ask again.")
+                    st.caption(f"Details: {type(e).__name__}: {e}")
 
     # Drawn from session_state, so the answer stays when another tab is used
     last = st.session_state.get("last_answer")

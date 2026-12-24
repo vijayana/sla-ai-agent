@@ -123,6 +123,9 @@ def test_a_failed_call_leaves_no_old_answer(app, monkeypatch):  # noqa: F811
     at.text_input(key="ask_q").input("Another question")
     at.button(key="ask_btn").click()
     at.run()
+    # One clear message, and the tabs after this one still load
+    assert not at.exception and "Check that Ollama is running" in texts(at.error)
+    assert widget(at.button, "🚀 Triage This Ticket") and metric(at, "LLM Calls")
     at.run()  # any later click
     assert "Answer to: How many tickets?" not in texts(at.caption)
 

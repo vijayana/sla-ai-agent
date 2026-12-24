@@ -208,7 +208,7 @@ Limits:
 
 | Symptom | Fix |
 |---|---|
-| `Ollama problem` or connection refused | Open the Ollama app, or run `ollama serve` |
+| `The local AI did not answer`, `Ollama problem` or connection refused | Open the Ollama app, or run `ollama serve` |
 | `address already in use` from `ollama serve` | Ollama is already running. Carry on |
 | `model not found` | `ollama pull qwen2.5:7b` |
 | `itsm.db not found` | `python3 setup_db.py` |
