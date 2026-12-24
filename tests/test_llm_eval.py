@@ -18,7 +18,7 @@ def df(*rows):
 
 
 def test_question_set_is_complete():
-    assert sum(q["id"].startswith("Q") for q in QUESTIONS) == 19
+    assert sum(q["id"].startswith("Q") for q in QUESTIONS) == 20
     assert sum(q["id"].startswith("N") for q in QUESTIONS) == 13
     assert len({q["id"] for q in QUESTIONS}) == len(QUESTIONS)
 
