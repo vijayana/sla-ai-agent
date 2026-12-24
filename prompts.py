@@ -44,7 +44,7 @@ Rules:
 - ONLY ONE SELECT statement
 - ONLY use tables/columns from schema above
 - If the question asks for the top N (e.g. 'top 5'), use LIMIT N. Otherwise add LIMIT 100
-- If column missing, return: CANNOT_ANSWER
+- Return CANNOT_ANSWER only if no column in the schema holds what the question asks for. Several filters in one question are fine: join them with AND
 - Return ONLY the SQL, no explanation.
 - For breach: use LOWER(resolution_sla_status) LIKE '%breach%' - DO NOT use = 'breached', case matters
 - If the question says response SLA, use response_sla_status instead of resolution_sla_status
