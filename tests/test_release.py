@@ -3,6 +3,7 @@ import os
 import re
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -95,6 +96,13 @@ def test_compose_publishes_on_localhost_only():
     assert ports == ["127.0.0.1:${SLA_PORT:-8501}:8501"]
     assert "0.0.0.0" not in c.split("services:")[1]
     assert "sla-data:/data" in c and "OLLAMA_HOST: http://host.docker.internal:11434" in c
+
+
+def test_app_listens_on_localhost_and_only_docker_opens_it():
+    assert tomllib.loads(read(".streamlit/config.toml"))["server"]["address"] == "localhost"
+    assert '"--server.address=0.0.0.0"' in read("Dockerfile")  # published on 127.0.0.1 by compose
+    ignore = read(".gitignore").split("\n")
+    assert ignore.index(".streamlit/*") < ignore.index("!.streamlit/config.toml")  # secrets.toml stays ignored
 
 
 def test_ci_builds_and_starts_the_image_but_never_pushes():

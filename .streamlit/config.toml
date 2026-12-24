@@ -1,0 +1,4 @@
+# The app has no login, so it listens on this machine only.
+# Docker sets --server.address=0.0.0.0 itself; compose.yaml publishes it on 127.0.0.1 only.
+[server]
+address = "localhost"

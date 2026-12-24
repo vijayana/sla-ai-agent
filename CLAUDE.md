@@ -65,6 +65,7 @@ python3 review_feedback.py
 | `review_feedback.py` | Lists open "Report wrong answer" reports |
 
 Settings are env vars read in `config.py`: `OLLAMA_HOST`, `SLA_DATA_DIR`, `APP_VERSION`.
+`.streamlit/config.toml` keeps the app on localhost (no login); Docker's command overrides it.
 
 ## Test (no Ollama needed)
 
@@ -164,6 +165,8 @@ All but the last two are in `.gitignore`; check `git status` before every commit
   `check_action` decides which Weekly Brief actions are shown (a failed one is replaced, marked Code-written).
 - `executive_brief.write_summary`: the brief's Executive Summary, written by code, never by the LLM.
 - `prompts.py`: Text-to-SQL system prompt.
+- `dashboard.py`: results live in `st.session_state` (`last_answer`, `brief`, `triage`). All tabs share one
+  script, so never reuse the name `df` in a tab.
 - `llm_cache.py`: saved answers; off in evals and tests.
 - `.github/workflows/`: `ci.yml` (lint + tests on 3.12/3.13/3.15, Eval gate, Docker build),
   `rag-eval.yml`, `release.yml` (`v*` tag publishes to GHCR; tag must match `VERSION`).

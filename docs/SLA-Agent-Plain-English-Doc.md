@@ -6,15 +6,15 @@ A dashboard that helps managers understand SLA breaches - why tickets are late, 
 
 ## 6 Tabs in Plain English
 
-1. Dashboard - How are we doing? Total tickets, how many breached, compliance %, CSAT. Charts by team, priority, category. Breached here means late on resolution.
+1. Dashboard - How are we doing? Total tickets, how many breached, compliance %, CSAT. Charts by team, priority, category. Breached here means late on resolution. The numbers at the top always cover all tickets; the filters change only the charts and the ticket list.
 
-2. Ask Your Data - Ask in English, get answer from data. Example: Which team breached most in September? The AI writes SQL safely, shows table + chart.
+2. Ask Your Data - Ask in English, get answer from data. Example: Which team breached most in September? The AI writes SQL safely, shows table + chart. Press Enter or click Ask.
 
 3. Breach Explainer - Why did this ticket breach? Shows Weekend, High-breach Team, Pending Vendor etc. You can click one ticket to inspect it. Here a ticket counts as breached if it was late on resolution or on first response, so this tab shows more breached tickets (87) than the Dashboard (53). The summary at the top is written by the program, not by the AI: how many breached on resolution, on response and on both, and the teams and priorities with the most breaches.
 
-4. Weekly Brief - For your boss. One page: Total, Breached, Compliance, Avg Resolution, CSAT + Summary + Top 3 Actions + Tables by Team / Priority / Category + Top 10 Breached Tickets. The summary is written by the program from the numbers, not by the AI, and says which period it covers. The AI writes only the Top 3 Actions. Like the Dashboard, it counts resolution breaches only.
+4. Weekly Brief - For your boss. One page: Total, Breached, Compliance, Avg Resolution, CSAT + Summary + Top 3 Actions + Tables by Team / Priority / Category + up to 10 breached tickets, in the order they appear in the data (they are not the 10 worst). The summary is written by the program from the numbers, not by the AI, and says which period it covers. The AI writes only the Top 3 Actions. Like the Dashboard, it counts resolution breaches only. The brief stays on screen while you use other tabs, and is shown only under the period it was made for.
 
-5. Auto-Triage (Rule-Based) - For new tickets. You paste Title + Description. It tells you: Which team should take it, How urgent (P1-P4) and why, What to do next, and shows 3 similar old tickets so you do not start from zero.
+5. Auto-Triage (Rule-Based) - For new tickets. You paste Title + Description. Choosing a category is optional: if you choose one, it decides the team; if not, the words in the ticket do. It tells you: Which team should take it, How urgent (P1-P4) and why, What to do next, and shows 3 similar old tickets so you do not start from zero.
 
 6. LLM Health - Can we trust the AI? Shows how fast it answers, how often it fails, and how many test questions it got right.
 

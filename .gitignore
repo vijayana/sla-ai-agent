@@ -14,7 +14,8 @@ venv/
 .DS_Store
 
 # Streamlit
-.streamlit/
+.streamlit/*
+!.streamlit/config.toml
 VIVA_PREP_PRIVATE.md
 
 # Generated - rebuild with setup_db.py (itsm.db) and rag_build.py (rag_index.pkl)
