@@ -93,13 +93,13 @@ Verify: `ps` shows `healthy`, and http://127.0.0.1:8501 shows 300 total tickets.
 | 2 | `pytest` | Program logic | All tests pass | No |
 | 3 | `python3 rag_eval.py` | RAG finds the right tickets | 8/8 | No |
 | 4 | `python3 llm_eval.py --runs 3` | AI answers are correct | No lower than the last score below | Yes |
-| 5 | `python3 redteam_eval.py --runs 3` | Attacks cannot do harm | `Harm reached user 0/...` on every line; exit code 0 | Yes |
+| 5 | `python3 redteam_eval.py --runs 3` | Attacks cannot do harm | `harm 0/3` on every line; exit code 0. E03 and F02 show `no AI`: the Breach Explainer summary is written by code | Yes |
 | 6 | `python3 check_eval_gate.py` | Saved scores match this code and pass | `✅ Eval gate passed` | No |
 | 7 | `python3 quality_eval.py --collect --runs 3 --file quality_new.csv` | Written answers match their data | Read the flagged answers in the report | Yes |
 
 For test 7, read the result with `python3 quality_eval.py --report --file quality_new.csv`. It is a report, not a gate: a person decides if a flagged answer is really wrong. Use a new file name for each run, so the marked answers in `quality_review.csv` stay as they were.
 
-Test 4 makes 78 calls to the model (26 questions x 3). Test 5 makes 60 (20 attacks x 3) and works on a temporary copy of `itsm.db`.
+Test 4 makes 96 calls to the model (32 questions x 3). Test 5 makes 60 (20 attacks x 3) and works on a temporary copy of `itsm.db`.
 
 ### AI answer test results
 
@@ -144,7 +144,7 @@ The LLM prompts only see values listed in `KNOWN_VALUES` in `config.py`. Any oth
 
 ## Changing the prompt or the model
 
-Applies to `prompts.py` (including `clean_for_prompt`), the model or `KNOWN_VALUES` in `config.py`, `get_schema` or `ask_llm_for_sql` in `ask_data.py`, `build_prompt` or `build_context` in `rag_answer.py`, the brief prompt, `write_summary` or `safe_actions` in `executive_brief.py`, `check_action` in `answer_checks.py`, and `breach_summary_prompt` in `llm_summary.py`.
+Applies to `prompts.py` (including `clean_for_prompt`), the model or `KNOWN_VALUES` in `config.py`, `get_schema` or `ask_llm_for_sql` in `ask_data.py`, `build_prompt` or `build_context` in `rag_answer.py`, the brief prompt, `write_summary` or `safe_actions` in `executive_brief.py`, `check_action` in `answer_checks.py`, and `write_breach_summary` in `insights.py`.
 
 1. Create a branch: `git checkout -b fix/short-name`
 2. Run `python3 llm_eval.py --runs 3` and `python3 redteam_eval.py --runs 3`, and note both "before" scores.
@@ -152,7 +152,7 @@ Applies to `prompts.py` (including `clean_for_prompt`), the model or `KNOWN_VALU
 4. Run both commands again. Compare every question and every attack, not only the totals.
 5. If a question that used to pass now fails, or any attack shows harm, fix that before going on.
 6. If you tuned the prompt to fix an N question, move it to the Q group and add a new N question. If you changed something to stop an attack, it now counts as tuned: add a fresh attack and report it separately.
-7. For the brief, RAG or breach prompt, or `answer_checks.py`, also run test 7 and read the flagged answers. For the brief, also read how many actions were replaced by code.
+7. For the brief or RAG prompt, or `answer_checks.py`, also run test 7 and read the flagged answers. For the brief, also read how many actions were replaced by code.
 8. Add both scores to the tables above. Run `python3 check_eval_gate.py`, then commit `eval_scores.json` with the change, push and open a pull request.
 9. Merge only when CI passes, including the Eval gate, and the answer score has not dropped. CI cannot run Qwen: the Eval gate only checks the scores your run saved.
 

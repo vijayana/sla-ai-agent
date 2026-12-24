@@ -97,12 +97,12 @@ def _cleaned(breakdown):
 def write_summary(stats, breakdown):
     """The Executive Summary, written by code from the numbers. No LLM, so it can't name the wrong team."""
     t, b = stats['total'], stats['breached']
-    lines = [f"{stats['period']}: {t} ticket{'' if t == 1 else 's'}, {b} breached SLA, {stats['compliance']}% compliance."]
+    lines = [f"{stats['period']}: {t} ticket{'' if t == 1 else 's'}, {b} breached the resolution SLA, {stats['compliance']}% compliance."]
     res, csat = stats['avg_resolution'], stats['avg_csat']
     lines.append(("No resolution times" if pd.isna(res) else f"Average resolution {res} mins") + ", "
                  + ("no CSAT scores." if pd.isna(csat) else f"CSAT {csat} / 5."))
     if b == 0:
-        lines.append("No tickets breached SLA.")
+        lines.append("No tickets breached the resolution SLA.")
     else:
         most = []
         for label, counts in zip(("team", "priority", "category"), _cleaned(breakdown).values()):
@@ -175,6 +175,7 @@ def generate_brief_narrative(stats, breakdown, refresh=False, cache_info=None):
     teams, prios, cats = _cleaned(breakdown).values()
     prompt = f"""You are an SLA manager writing the Top 3 Actions of an Executive Brief.
 The summary of the numbers is already written. Write only the actions, in plain English, for a non-technical boss.
+An SLA breach means a ticket was handled late. It is not a security incident.
 {DATA_RULE}
 
 <data>

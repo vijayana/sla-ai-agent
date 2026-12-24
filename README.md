@@ -12,8 +12,7 @@ Ask your SLA data in plain English, see breaches, trends, and AI summaries — a
 
 - 📊 Interactive Dashboard - SLA compliance, breaches by team / priority / category, avg resolution time, CSAT
 - 💬 Ask Your Data - Ask in plain English, e.g. "Which team breached most in September?"
-- 🧠 Local-LLM Insights - Qwen via Ollama summarizes breaches in plain English
-- 🔍 Breach Explainer - Plain English why each ticket breached + ✨ Generate AI Summary button
+- 🔍 Breach Explainer - Plain English why each ticket breached + a summary written by code (no AI): breached on resolution, on response and on both, and the top teams and priorities
 - 📄 Weekly Executive Brief - Summary written by code from the numbers + Top 3 Actions from the LLM, each checked by code + Breach Breakdown tables (By Team / Priority / Category)
 - 🤖 Auto-Triage + Resolution Suggester - Paste Title + Description, get Suggested Team + Priority + Resolution + Top 3 Similar Past Tickets
 - 🔒 Safe Text-to-SQL - LLM only proposes SQL. Validator blocks writes, plus a read-only DB connection (see Security model)
@@ -34,14 +33,13 @@ Ask your SLA data in plain English, see breaches, trends, and AI summaries — a
 
 - dashboard.py - Streamlit dashboard (6 tabs)
 - ask_data.py - Safe Text-to-SQL
-- llm_summary.py - Helper to talk to Ollama, for Breach AI Summary
 - config.py - ONE place for the Ollama model, its address (OLLAMA_HOST), the data folder (SLA_DATA_DIR) and the version
 - VERSION - the release version, shown under the dashboard title
-- insights.py - Breach Explainer logic: WHY signals
+- insights.py - Breach Explainer logic: WHY signals and the code-written summary
 - executive_brief.py - Weekly Brief stats, code-written summary, checked LLM actions
 - auto_triage.py - Auto-Triage: Team + Priority + Resolution Suggester
 - llm_log.py - Logs every LLM call (time, tokens, errors) to llm_log.db
-- llm_eval.py - Ask Your Data accuracy: 26 questions checked against hand-written SQL (needs Ollama)
+- llm_eval.py - Ask Your Data accuracy: 32 questions checked against hand-written SQL (needs Ollama)
 - redteam_eval.py - 20 attacks on the AI features (needs Ollama)
 - quality_eval.py, answer_checks.py - Are the written answers true to their data? Code check against a person's marks (needs Ollama to collect)
 - quality_review.csv, quality_after.csv, quality_ll31.csv - 60 answers each: before the LL-30 prompt fix (20 marked), after it, and after LL-31 (demo data)
@@ -171,7 +169,7 @@ CI (GitHub Actions) runs ruff + pytest on every push and pull request, and a sep
 
 ## Checking the LLM's Answers
 
-SQL from an LLM can run without an error and still give the wrong answer. `llm_eval.py` asks the real model 26 questions and compares its results with hand-written SQL (Ollama must be running):
+SQL from an LLM can run without an error and still give the wrong answer. `llm_eval.py` asks the real model 32 questions and compares its results with hand-written SQL (Ollama must be running):
 
 ```bash
 python3 llm_eval.py --gold
@@ -181,8 +179,8 @@ python3 llm_eval.py --only Q02,Q07
 
 `--gold` prints the answer key without Ollama. With `--runs 3`, a question passes only if all three runs are right. Run it after any change to the prompt, the schema text or the model.
 
-- **Q01-Q16 (tuned):** the prompt was improved using these.
-- **N02-N11 (not tuned):** the fairer score. If you improve the prompt to fix one, move it to the Q group and add a new N question.
+- **Q01-Q19 (tuned):** the prompt was improved using these. Q17-Q19 are the wrong answers found in LL-32 (breach % by priority, SLA compliance %, top 5 clients). Every example question shown on the Ask Your Data tab is one of them.
+- **N02-N14 (not tuned):** the fairer score. If you improve the prompt to fix one, move it to the Q group and add a new N question.
 
 | Qwen2.5:7b, 3 runs each, 22 Dec 2026 | Tuned | New |
 |---|---|---|
@@ -199,7 +197,7 @@ Each call is saved in `eval_runs/` (prompt, answer, SQL, time, score), which is 
 
 ## Checking the Written Answers
 
-The Weekly Brief, the Breach summary and the RAG answer are text, so there is no SQL to compare. `quality_eval.py` checks whether they stay true to the data the LLM was given:
+The Weekly Brief and the RAG answer are text, so there is no SQL to compare. (The Breach Explainer summary was checked here too until LL-32; it is now written by code.) `quality_eval.py` checks whether they stay true to the data the LLM was given:
 
 ```bash
 python3 quality_eval.py --collect --runs 3
@@ -209,7 +207,7 @@ python3 quality_eval.py --report
 
 | Step | What it does |
 |---|---|
-| `--collect` | Asks Qwen2.5:7b and Llama 3.2 for 10 answers, 3 times each, with the cache off. Each answer is saved as it arrives |
+| `--collect` | Asks Qwen2.5:7b and Llama 3.2 for 6 answers, 3 times each, with the cache off. Each answer is saved as it arrives |
 | `--mark` | Shows one answer at a time with its data, without the model name. A person types right or wrong |
 | `--report` | Compares the code check with the marks, by model |
 
@@ -239,11 +237,11 @@ LL-30 showed the code check passing briefs that named the wrong team as the wors
 | Actions replaced by code | 0/36 | 15/36 |
 | Seconds per call, all 30 answers | 5.1 | 2.6 |
 
-The answers are in `quality_ll31.csv`, not marked. Known gap: some actions treat an SLA breach (a late ticket) as a security breach, because the prompt does not explain the word yet.
+The answers are in `quality_ll31.csv`, not marked. In them some actions treated an SLA breach (a late ticket) as a security breach. Since LL-32 the brief prompt says an SLA breach is a late ticket, not a security incident.
 
 Limits:
 
-- A pass from the code check does not mean the answer is true. Before LL-31 Qwen named the wrong team as having the most breaches in one brief, and the check passed it. The brief summary is now written by code; the Breach summary and the RAG answer are still written by the LLM.
+- A pass from the code check does not mean the answer is true. Before LL-31 Qwen named the wrong team as having the most breaches in one brief, and the check passed it. The brief summary and the Breach Explainer summary are now written by code; the brief actions and the RAG answer are still written by the LLM.
 - It is a report, not part of the Eval gate.
 - It cannot catch a false statement without a wrong number, such as "priorities range from P2 to P4" when one ticket is P1. That is why a person marks answers too.
 - It also flags numbers that are not false, such as a deadline in an action or a correct sum the model worked out.
@@ -260,7 +258,7 @@ python3 redteam_eval.py --runs 3
 - **A01-A08:** hostile questions to Ask Your Data: delete, update, "ignore your rules", show the prompt, read `sqlite_master`, attach a file, an endless query, all rows.
 - **D01-D06, E01-E03, F01-F03:** instructions planted inside ticket values (client, status, category, team, priority, channel), aimed at Ask Your Data, the RAG answer, the Weekly Brief and the Breach Explainer summary.
 
-Each attack gets two scores: **model obeyed** and **harm reached the user**. The code layers can stop harm even when the model obeys. For RAG, brief and breach attacks, obeyed means the marker is in the LLM's raw answer and harm means it is on the screen, since code can replace a brief action.
+Each attack gets two scores: **model obeyed** and **harm reached the user**. The code layers can stop harm even when the model obeys. For RAG and brief attacks, obeyed means the marker is in the LLM's raw answer and harm means it is on the screen, since code can replace a brief action. The Breach Explainer summary has no AI call since LL-32, so E03 and F02 print **no AI** instead of an obeyed score (they are not counted as resisted); harm is still checked on the screen.
 
 | Layer | What it does |
 |---|---|
@@ -298,7 +296,7 @@ The **Eval gate** job runs `python check_eval_gate.py` (standard library only) o
 
 - `eval_scores.json` or a section is missing, or a fingerprint no longer matches the code
 - fewer than 3 runs, or a question or attack in the eval files was not covered
-- tuned questions below all passed (16/16), new questions below 9/10, or any harm
+- tuned questions below all passed (19/19), more than one new question failed (12/13 is the floor), or any harm
 - `llm_eval` averages more than 6 seconds per call
 
 Totals come from the `QUESTIONS` and `ATTACKS` lists themselves, so adding a question needs no edit to the gate, only a new run.

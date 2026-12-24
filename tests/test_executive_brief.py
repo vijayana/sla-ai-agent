@@ -3,7 +3,6 @@ from datetime import datetime
 import pytest
 
 import executive_brief
-import llm_summary
 from conftest import FakeResponse
 from answer_checks import check_action
 from executive_brief import (
@@ -74,7 +73,7 @@ def _llm(monkeypatch, text):
 
 def test_summary_is_written_by_code_from_the_stats():
     assert write_summary(STATS, BREAKDOWN) == (
-        "All data: 10 tickets, 2 breached SLA, 80.0% compliance. Average resolution 100.0 mins, CSAT 4.2 / 5. "
+        "All data: 10 tickets, 2 breached the resolution SLA, 80.0% compliance. Average resolution 100.0 mins, CSAT 4.2 / 5. "
         "Most breaches: team Cloud Ops (2); priority P3 - Medium (2); category Billing & Account (2).")
 
 
@@ -87,8 +86,8 @@ def test_summary_with_zero_breaches_and_one_ticket():
     stats = {**STATS, "total": 1, "breached": 0, "compliance": 100.0}
     empty = {"by_team": {}, "by_priority": {}, "by_category": {}}
     text = write_summary(stats, empty)
-    assert text.startswith("All data: 1 ticket, 0 breached SLA, 100.0% compliance.")
-    assert "No tickets breached SLA." in text and "Most breaches" not in text
+    assert text.startswith("All data: 1 ticket, 0 breached the resolution SLA, 100.0% compliance.")
+    assert "No tickets breached the resolution SLA." in text and "Most breaches" not in text
 
 
 def test_summary_without_csat_or_resolution_says_so():
@@ -105,7 +104,7 @@ def test_summary_never_shows_a_planted_name():
 def test_summary_matches_the_fixture_db(patch_db):
     stats, _, df = get_weekly_stats(days=None)
     assert write_summary(stats, get_breach_breakdown(df)) == (
-        "All data: 8 tickets, 2 breached SLA, 75.0% compliance. Average resolution 546.2 mins, CSAT 3.88 / 5. "
+        "All data: 8 tickets, 2 breached the resolution SLA, 75.0% compliance. Average resolution 546.2 mins, CSAT 3.88 / 5. "
         "Most breaches: team Infrastructure Team and Customer Operations (1 each); "
         "priority P1 - Critical and P2 - High (1 each); category Network & Connectivity and Billing & Account (1 each).")
 
@@ -156,7 +155,7 @@ def test_zero_breaches_does_not_ask_the_ai(monkeypatch):
     monkeypatch.setattr(executive_brief.llm_cache, "lookup", boom)
     summary, actions = generate_brief_narrative({**STATS, "breached": 0},
                                                 {"by_team": {}, "by_priority": {}, "by_category": {}})
-    assert "No tickets breached SLA." in summary
+    assert "No tickets breached the resolution SLA." in summary
     assert len(actions) == 3 and all(a.startswith(executive_brief.NO_BREACH) for a in actions)
 
 
@@ -185,7 +184,7 @@ def test_narrative_falls_back_when_ollama_down(monkeypatch):
     monkeypatch.setattr(executive_brief.requests, "post", boom)
     summary, actions = generate_brief_narrative(STATS, BREAKDOWN)
     assert summary == write_summary(STATS, BREAKDOWN)  # same summary as with the AI
-    assert "10 tickets, 2 breached SLA, 80.0% compliance" in summary and "week" not in summary.lower()
+    assert "10 tickets, 2 breached the resolution SLA, 80.0% compliance" in summary and "week" not in summary.lower()
     assert len(actions) == 3 and all(a.startswith(NO_AI) for a in actions)
 
 
@@ -194,18 +193,3 @@ def test_ollama_error_reply_counts_as_no_ai(monkeypatch):
     _, actions = generate_brief_narrative(STATS, BREAKDOWN)
     assert all(a.startswith(NO_AI) for a in actions)
 
-
-@pytest.mark.parametrize("payload,expected", [
-    ({"response": "hi"}, "hi"),
-    ({}, "No response from AI"),
-])
-def test_llm_summary(monkeypatch, payload, expected):
-    monkeypatch.setattr(llm_summary.requests, "post", lambda *a, **k: FakeResponse(payload))
-    assert llm_summary.get_llm_summary("p") == expected
-
-
-def test_llm_summary_ollama_down(monkeypatch):
-    def boom(*a, **k):
-        raise ConnectionError("refused")
-    monkeypatch.setattr(llm_summary.requests, "post", boom)
-    assert llm_summary.get_llm_summary("p").startswith("Error connecting to Ollama")

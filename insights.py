@@ -1,5 +1,8 @@
 import pandas as pd
 
+from executive_brief import _join
+from prompts import clean_counts
+
 def normalize_cols(df):
     df = df.copy()
     df.columns = (
@@ -92,6 +95,32 @@ def add_breach_explanations(df):
         }
         df.at[idx, 'Explanation'] = explain_breach(r, ctx)
     return df
+
+def _top(counts, n=3):
+    """The n highest counts, plus any name tied with the nth: 'A (17), B (14) and C (14)'."""
+    ranked = sorted(counts.items(), key=lambda kv: -kv[1])
+    cut = ranked[min(n, len(ranked)) - 1][1]
+    return _join([f"{k} ({v})" for k, v in ranked if v >= cut])
+
+
+def write_breach_summary(breached_df):
+    """The Breach Explainer summary, written by code from the breached tickets. No LLM.
+    breached_df is add_breach_explanations output cut to is_breached_any."""
+    if breached_df.empty:
+        return "No tickets breached SLA."
+    res = breached_df["resolution_sla_status"].astype(str).str.contains("Breach", case=False, na=False)
+    resp = breached_df["response_sla_status"].astype(str).str.contains("Breach", case=False, na=False)
+    lines = [f"{len(breached_df)} tickets breached SLA: {int(res.sum())} on resolution, "
+             f"{int(resp.sum())} on response, and {int((res & resp).sum())} of these on both."]
+    # Names come from tickets: only allow-listed values are written, anything else is UNRECOGNISED
+    teams = clean_counts(breached_df["assigned_team"].value_counts().to_dict(), "assigned_team")
+    prios = clean_counts(breached_df["priority"].value_counts().to_dict(), "priority")
+    if teams:
+        lines.append(f"Most breaches by team: {_top(teams)}.")
+    if prios:
+        lines.append(f"By priority: {_top(prios)}.")
+    return " ".join(lines)
+
 
 if __name__ == "__main__":
     df = pd.read_excel('sla_service_records_300.xlsx')
