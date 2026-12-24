@@ -154,7 +154,8 @@ with tab2:
             st.code(last["sql"], language="sql")
         saved_note(last["info"], "ask_again")
         if error == "unsafe":
-            st.warning("I can't answer that safely with the available columns. Try rephrasing.")
+            st.warning("I can't answer that safely with the available columns. The ticket data may not hold it, or you asked for a "
+                       "change, and I only read. Ask about ticket counts, times, SLA or CSAT, for example 'How many P1 tickets breached?'")
         elif isinstance(error, NotAnswered):
             # It can hold names from the data: every sign is escaped, so none becomes a link, picture or formatting
             st.warning(re.sub(r"([!-/:-@\[-`{-~])", r"\\\1", str(error)))

@@ -103,7 +103,7 @@ Saved answers and the LLM Health tab show times in the browser's time zone, also
 
 For test 7, read the result with `python3 quality_eval.py --report --file quality_new.csv`. It is a report, not a gate: a person decides if a flagged answer is really wrong. Use a new file name for each run, so the marked answers in `quality_review.csv` stay as they were.
 
-Test 4 asks 33 questions 3 times. That is 96 calls to the model (code stops Q15), plus one for each second try. It prints seconds per AI call, which the gate uses, and seconds per question, which is what a user waits for. Test 5 makes 60 (20 attacks x 3) and works on a temporary copy of `itsm.db`.
+Test 4 asks 36 questions 3 times. That is 105 calls to the model (code stops Q15), plus one for each second try. It prints seconds per AI call, which the gate uses, and seconds per question, which is what a user waits for. Test 5 makes 60 (20 attacks x 3) and works on a temporary copy of `itsm.db`.
 
 ### AI answer test results
 
@@ -218,7 +218,7 @@ Limits:
 | `Not found: no ... is called ...` | The name is not in the data. Use one of the close names, or check the spelling. A new team, category or channel must also be added to `KNOWN_VALUES` (see above) |
 | `Please ask the full question` | The app does not remember the question before. Ask again with the team, client, agent or month in it |
 | `Which agent do you mean` | The name fits more than one agent. Ask again with the full name |
-| `I can't answer that: ...` for a normal question | A word in it looks like cost or the future. Ask in other words, and click **Report wrong answer** |
+| `I can't answer that: ...` for a normal question | The message says why and gives an example. Ask that way. For a time question, say which tickets you mean (`all tickets`, `breached tickets`, `tickets with status Resolved`) and if you mean the first reply or the time to resolve. If a normal question is refused, click **Report wrong answer** |
 | A count is 0 for a month | The data covers September to November 2026 only. Another month shows 0 |
 | `itsm.db not found` | `python3 setup_db.py` |
 | `rag_index.pkl` missing | `python3 rag_build.py` |

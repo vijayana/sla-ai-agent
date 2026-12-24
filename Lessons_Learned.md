@@ -395,3 +395,17 @@ Trial (3 questions, not released): all correct. This says the script works on a 
 Not measured yet: both evals and the full simulated pilot on this version. The 30 questions of set 1 are known, so only new ones can show if the app is really better.
 Known limits: A month with no data, such as December, still shows 0. The question checks are word rules and will miss some wordings.
 Lesson: Test the path the user gets, not a shortcut next to it. When you block something, check what else you blocked.
+
+## LL-37: Wrong answers that look right (Dec 24), version 1.0.2
+Gap: The pilot on question set 2 (a build from before the tag) gave 4 wrong answers that a user would believe: "more than 3 days" gave 259 instead of 11, the fastest P1 fix 73 instead of 59, the slowest team to reply was the wrong team, and the unhappiest client was ranked by a count of 1-star scores. Version 1.0.1 also gets the 3 days question wrong (294).
+Root cause: Qwen turned 3 days into 180 minutes, and added filters on status or SLA that nobody asked for. The SQL ran without error and every value in it existed, so the LL-36 checks passed it.
+Fix: In code, no new prompt rule. The time in the question is turned into minutes and must be in the SQL, on the right column and in the right direction. A status or SLA filter nobody asked for is a problem only if the answer changes without it. "Happiest" must rank by average CSAT. Business days are refused as a length of time, not as "created on weekdays".
+Found while building it:
+- Dropping a filter is not safe by itself: the second try also dropped or added others, such as a date range. So code compares everything else with the first SQL, and refuses on any difference.
+- "Resolved" in "how fast was it resolved" is not a status. A word that is not known may be the reason for a filter ("tardy"), so then the filter is not dropped but the question is refused.
+- The wording of the hint for the second try matters. With one wording the slowest team was refused, with another it was right 3 times out of 3.
+Price: "Fastest P1 fix in mins" is refused, not answered. A flagged question waits for a second AI call. 3 of 30 questions with correct SQL are wrongly flagged.
+Proof: Tests first: 69 of the first 122 failed before the fix. Expected numbers come from hand-written SQL on the demo tickets. 30 parts of the checks were broken once each; 8 were not caught at first and got a test, now all 30 are. None of 162 saved question and SQL pairs that were right before is flagged.
+Not measured yet: both evals and the simulated pilot with these checks. Set 2 is known now, so a fair score needs a set 3.
+Known limits: in README, "Checks on Ask Your Data".
+Lesson: "It ran" and "the values exist" do not mean "it answers the question". Compare the SQL with the words of the question. And 0 false alarms on old questions says little if none of them is about the thing you check.

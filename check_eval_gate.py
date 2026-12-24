@@ -30,7 +30,7 @@ FINGERPRINT_FILES = [
 TEXT_SUFFIXES = {".py", ".json", ".md", ".txt"}
 
 MIN_RUNS = 3
-MAX_NEW_FAILURES = 1      # new (not tuned) questions: at most one may fail (12/13 today)
+MAX_NEW_FAILURES = 1      # new (not tuned) questions: at most one may fail (15/16 today)
 MAX_SECONDS_PER_CALL = 6.0
 
 COMMANDS = {"llm_eval": "python3 llm_eval.py --runs 3", "redteam_eval": "python3 redteam_eval.py --runs 3"}

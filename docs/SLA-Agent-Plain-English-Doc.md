@@ -38,7 +38,7 @@ Result: Team = Customer Operations, Priority = P1 - Critical, Action = Check inv
 Similar past tickets: 3 fastest Met Billing tickets (e.g. 107 mins, 152 mins, 154 mins).
 
 ## How do we know the AI is right?
-We ask it questions we already know the answers to. A test asks 33 questions and compares each answer with the correct one. An answer can look right and still be wrong, so we run this test again after every change to the AI's instructions.
+We ask it questions we already know the answers to. A test asks 36 questions and compares each answer with the correct one. An answer can look right and still be wrong, so we run this test again after every change to the AI's instructions.
 
 ## Are the written answers true?
 The Weekly Brief actions and the RAG answers are text, so they need a different check. The code looks for numbers, teams and ticket IDs that are not in the data, and for a number given to the wrong team. A person also marks some answers right or wrong by hand.
@@ -85,7 +85,7 @@ Before step 3 we can also run a simulated pilot. A program plays 3 made-up users
 
 This does not replace the real pilot. No real person takes part, so it cannot tell us whether the answers are useful. It only finds some faults earlier. We can run it on a new version before the release too. That report is marked "not released".
 
-We ran it once, on 24 December 2026. Of 30 questions, 19 were handled correctly and 11 were not. Nothing broke, and no ticket was changed. The app is weakest when a question depends on the one before it ("and in November?"), and when a short name such as "network" does not match the full name in the data. Then it could show 0, which looks like a real answer. That was version 1.0.1. Version 1.0.2 has fixes for these faults, but it has not had a full simulated pilot yet. The 30 questions are now known, so new ones are needed to judge it fairly. Still check any 0, above all for a month outside September to November.
+We ran it once, on 24 December 2026. Of 30 questions, 19 were handled correctly and 11 were not. Nothing broke, and no ticket was changed. The app is weakest when a question depends on the one before it ("and in November?"), and when a short name such as "network" does not match the full name in the data. Then it could show 0, which looks like a real answer. That was version 1.0.1. Version 1.0.2 has fixes for these faults. A test build of it, not released, handled 29 of the same 30 questions, and 23 of 30 newer ones. Four of the newer answers were wrong but looked right: for example 259 tickets over 3 days instead of 11, because the AI counted 3 hours. The program now checks times, extra filters and "happiest" questions, and refuses when it is not sure. Each refusal says why and how to ask more clearly. So some questions are refused that the data could answer. We have not run the simulated pilot again since, and it needs new questions to be fair. Still check any 0, above all for a month outside September to November.
 
 If something goes wrong at any step, we go back to the previous version. Your saved data is kept.
 

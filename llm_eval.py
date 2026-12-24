@@ -163,6 +163,15 @@ QUESTIONS = [
      "gold": f"SELECT assigned_team, COUNT(*) AS count FROM tickets WHERE {BREACHED} "
              "GROUP BY assigned_team ORDER BY count DESC LIMIT 3",
      "tests": "Top N worded differently; 4th team has fewer, so no tie at the cut"},
+    {"id": "N15", "kind": "number", "question": "What is the quickest any P3 ticket was solved, in minutes?",
+     "gold": "SELECT MIN(actual_resolution_mins) FROM tickets WHERE priority = 'P3 - Medium'",
+     "tests": "LL-37: 322 if only status Resolved is counted. May be refused: no number is better than a wrong one"},
+    {"id": "N16", "kind": "number", "question": "Count the tickets that needed over 48 hours to get solved",
+     "gold": "SELECT COUNT(*) FROM tickets WHERE actual_resolution_mins > 48 * 60",
+     "tests": "LL-37: 287 if 48 hours becomes 2 hours, 18 if only status Resolved is counted"},
+    {"id": "N17", "kind": "top", "tolerance": 0.05, "question": "Which ticket category has the happiest customers?",
+     "gold": "SELECT category, AVG(csat_score_1_5) AS avg_csat FROM tickets GROUP BY category ORDER BY avg_csat DESC",
+     "tests": "LL-37: Network & Connectivity if 5-star scores are counted instead of averaged"},
 ]
 
 

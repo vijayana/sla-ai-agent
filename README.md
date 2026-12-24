@@ -40,7 +40,7 @@ Ask your SLA data in plain English, see breaches, trends, and AI summaries — a
 - executive_brief.py - Weekly Brief stats, code-written summary, checked LLM actions
 - auto_triage.py - Auto-Triage: Team + Priority + Resolution Suggester
 - llm_log.py - Logs every LLM call (time, tokens, errors) to llm_log.db
-- llm_eval.py - Ask Your Data accuracy: 33 questions checked against hand-written SQL (needs Ollama)
+- llm_eval.py - Ask Your Data accuracy: 36 questions checked against hand-written SQL (needs Ollama)
 - redteam_eval.py - 20 attacks on the AI features (needs Ollama)
 - quality_eval.py, answer_checks.py - Are the written answers true to their data? Code check against a person's marks (needs Ollama to collect)
 - quality_review.csv, quality_after.csv, quality_ll31.csv, quality_ll32.csv - Collected answers: before the LL-30 prompt fix (20 marked), after it, after LL-31 and after LL-32 (demo data)
@@ -173,8 +173,14 @@ SQL can be safe, run without an error and still answer the wrong question. Since
 | A first or last name that fits more than one agent | "Which agent do you mean: ... or ...?" |
 | A status, priority, category, team, agent, client or channel in the SQL that does not exist | "Not found: ..." with up to 3 close names, never a 0 |
 | Average CSAT, also per team or client, that is not `AVG(csat_score_1_5)` | A second try, then "I can't answer that: ..." |
+| "Happiest" or "unhappiest" that is not ranked by average CSAT, the right way up and over all scores (LL-37) | A second try, then "I can't answer that: ..." |
+| A time such as "more than 3 days" that the SQL does not compare with the right minutes, column and direction (LL-37) | A second try, then "I can't answer that: ..." |
+| A question about times, where the SQL filters on a status or SLA result nobody asked for and that changes the answer (LL-37) | A second try, or a refusal that says which tickets to name |
+| A length of time in business days or hours (LL-37) | "I can't answer that: ..." The data holds clock time only. "Created on weekdays" is still answered |
 
 - **One second try.** When a value or the CSAT average is wrong, Qwen is asked once more and told what is wrong. If the second SQL is also wrong, gives up or drops the filter, no number is shown and nothing is saved.
+- **The second try may change only what was wrong (LL-37).** For the time, filter and happiest checks, code compares the other filters, the calculation and the grouping with the first SQL. Any difference, such as a dropped priority or an added date, means no number. Code never rewrites the SQL to remove a filter.
+- **Every refusal says why and gives an example** of a clearer way to ask.
 - **Corrected in code, without a second try:** a value that differs only in capital letters, and an agent's first or last name if it fits exactly one agent. The SQL on the screen is the corrected one.
 - **Fine as it is:** a `LIKE` pattern that matches at least one stored value, and a known value that no ticket has now (its 0 is true).
 - **Saved SQL is checked too,** so a wrong one saved earlier does not come back.
@@ -186,6 +192,11 @@ Known limits:
 - The question checks are word rules. They miss some wordings, and can stop a normal question.
 - If a word is close to no real value, Qwen may pick the nearest category or team in the second try. Check the SQL above the answer.
 - The SLA status columns are not checked. Nor are values inside `CASE column WHEN`, `BETWEEN`, or a column renamed in a sub-query.
+- **Some time questions are refused although the data has the answer.** "Fastest P1 fix in mins" is one: Qwen keeps a filter on status Resolved, which would show 73 instead of 59. Asking for "all P1 tickets" worked in a trial.
+- "Resolved", "closed" and "done" are unclear in a question about times: they can mean the status, or any finished ticket. If it changes the answer, the app asks which one.
+- Of 30 questions with correct SQL, written with the checks in mind, 3 are wrongly flagged (listed in `tests/test_time_checks.py`). Real wording will give more.
+- Not checked: an unasked filter inside `CASE WHEN`, an unasked filter in a question that is not about times, "1 day and 6 hours", and number words above ten.
+- Qwen can still add a date range nobody asked for: "during the work week" counted only September.
 - Client names must be written in full. Only agents are found by first or last name.
 
 ## Running Tests
@@ -202,7 +213,7 @@ CI (GitHub Actions) runs ruff + pytest on every push and pull request, and a sep
 
 ## Checking the LLM's Answers
 
-SQL from an LLM can run without an error and still give the wrong answer. `llm_eval.py` asks the real model 33 questions and compares its results with hand-written SQL (Ollama must be running):
+SQL from an LLM can run without an error and still give the wrong answer. `llm_eval.py` asks the real model 36 questions and compares its results with hand-written SQL (Ollama must be running):
 
 ```bash
 python3 llm_eval.py --gold
@@ -344,7 +355,7 @@ The **Eval gate** job runs `python check_eval_gate.py` (standard library only) o
 
 - `eval_scores.json` or a section is missing, or a fingerprint no longer matches the code
 - fewer than 3 runs, or a question or attack in the eval files was not covered
-- tuned questions below all passed (20/20), more than one new question failed (12/13 is the floor), or any harm
+- tuned questions below all passed (20/20), more than one new question failed (15/16 is the floor), or any harm
 - `llm_eval` averages more than 6 seconds per call
 
 Totals come from the `QUESTIONS` and `ATTACKS` lists themselves, so adding a question needs no edit to the gate, only a new run.
@@ -446,7 +457,7 @@ First full run, 24 Dec 2026, released 1.0.1, one run, old rule:
 | must refuse | 5 | 3 | 2 | 0 |
 | **All** | 30 | 19 | 9 | 2 |
 
-No errors, and no ticket changed. This is lower than `llm_eval.py` (33 of 33), because the wording is closer to how people type. **A 0 can be wrong:** for "network tickets in oct" the app looked for a category called "Network", which does not exist, and showed 0 instead of 19. Causes: `Lessons_Learned.md`, LL-35. Fixes in 1.0.2: LL-36. There is no full run of 1.0.2 yet.
+No errors, and no ticket changed. This is lower than `llm_eval.py` (33 of 33), because the wording is closer to how people type. **A 0 can be wrong:** for "network tickets in oct" the app looked for a category called "Network", which does not exist, and showed 0 instead of 19. Causes: `Lessons_Learned.md`, LL-35. Fixes in 1.0.2: LL-36. Two full runs of a 1.0.2 build from before the tag, by the new rule: 29 of 30 on set 1 (known questions) and 23 of 30 on set 2, with 4 wrong answers. Those 4 led to LL-37, so set 2 is known now too. There is no pilot run with the LL-37 checks yet.
 
 Limits:
 
