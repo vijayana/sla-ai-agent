@@ -375,3 +375,175 @@ def test_the_screen_says_why_and_how_for_an_unsafe_answer():
     source = (pilot_sim.ROOT / "dashboard.py").read_text(encoding="utf-8")
     text = re.sub(r'"\n\s+"', "", source)  # one text over two lines
     assert re.search(r"I can't answer that safely with the available columns\. .+Ask .+for example", text)
+
+
+# ---------- Review 1: every time in the SQL must come from the question ----------
+
+HOW_LONG = "how many tickets took {} to resolve"
+
+
+@pytest.mark.parametrize("question,minutes", [
+    ("how many tickets took more then 3 days to resolve", 4320), (HOW_LONG.format("longer then 3 days"), 4320),
+    (HOW_LONG.format("more than twenty-four hours"), 1440), (HOW_LONG.format("over 1 day and 6 hours"), 1800),
+    (HOW_LONG.format("over a day and a half"), 2160), (HOW_LONG.format("over 1,440 minutes"), 1440),
+    (HOW_LONG.format("over half a day"), 720), (HOW_LONG.format("over 1 week"), 10080)])
+def test_review1_the_time_is_read_and_a_wrong_one_is_never_shown(demo, monkeypatch, question, minutes):
+    good = count(f"{RES} > {minutes}")
+    for wrong in (f"{RES} > 3 * 60", f"{RES} > 3 * 60 * 24 / 60 / 60", f"{RES} < {minutes}"):
+        assert refused(ask(monkeypatch, question, count(wrong), count(wrong)))
+        assert ask(monkeypatch, question, count(wrong), good)[0] == truth(demo, good)
+    assert ask(monkeypatch, question, good)[2] == 1
+
+
+# These words are in no rule, on purpose. Do not add them to ask_checks.py to get an answer
+NEW_WORDINGS = ["how many tickets dragged on past 3 days", "how many tickets needed north of 3 days to fix",
+                "how many tickets were still not solved after 3 days", "how many tickets ate up 3 days plus",
+                "how many tickets took upwards of 72 hours to resolve"]
+
+
+@pytest.mark.parametrize("question", NEW_WORDINGS)
+def test_review1_a_wording_no_rule_knows_never_shows_a_wrong_number(demo, monkeypatch, question):
+    for wrong in (f"{RES} > 3 * 60", f"{RES} > 3 * 60 * 24 / 60 / 60", f"{RES} < 4320", f"{RESP} > 4320", f"{RES} > 72",
+                  "resolved_at > date('2026-11-27')"):
+        result = ask(monkeypatch, question, count(wrong), count(wrong))
+        assert refused(result) and re.match(r"I can't answer that: .+\. (Ask|Say) .*'.+'", str(result[1]))
+
+
+@pytest.mark.parametrize("question", [
+    "how many tickets took more than a couple of days", "how many tickets took ages to fix", "how many tickets took over 3 dyas to fix",
+    "how many tickets took more than a hundred hours", "how many tickets were slow to fix", "how many tickets took 2-3 days"])
+def test_review1_a_number_the_ai_made_up_is_refused(demo, monkeypatch, question):
+    assert refused(ask(monkeypatch, question, count(f"{RES} > 2880"), count(f"{RES} > 2880")))
+
+
+@pytest.mark.parametrize("question,sql", [
+    ("how many tickets were fixed in 4 hours", count(f"{RES} <= 240")), ("tickets created in the last 3 days", count("created_at > date('2026-11-27')")),
+    ("how many tickets created in the last 5 days took over 1 hour", count(f"created_at > date('2026-11-25') AND {RES} > 60")),
+    ("how many tickets created 3 days ago took over 1 hour", count(f"date(created_at) = date('2026-11-27') AND {RES} > 60")),
+    ("how many P4 tickets a week took over 1 day", count(f"priority = 'P4 - Low' AND {RES} > 1440")),
+    ("how many tickets have a 4 hour resolution target", count("resolution_sla_target_mins = 240")),
+    ("how many tickets took longer than average to resolve", count(f"{RES} > (SELECT AVG({RES}) FROM tickets)"))])
+def test_review1_other_times_are_left_alone(demo, monkeypatch, question, sql):
+    rows, error, calls = ask(monkeypatch, question, sql)
+    assert error is None and calls == 1 and rows == truth(demo, sql)
+
+
+# ---------- Review 2: happy and unhappy in other words ----------
+
+@pytest.mark.parametrize("question,group,order", [
+    ("which client is least happy", "client_account", "ASC"), ("which client is the most unhappy", "client_account", "ASC"),
+    ("which client is the least satisfied", "client_account", "ASC"), ("which client is the most dissatisfied", "client_account", "ASC"),
+    ("which team has the most satisfied customers", "assigned_team", "DESC"), ("which channel has the happiest customers", "channel", "DESC")])
+def test_review2_least_happy_is_the_lowest_average(demo, monkeypatch, question, group, order):
+    good = f"SELECT {group}, AVG({CSAT}) AS a FROM tickets GROUP BY {group} ORDER BY a {order} LIMIT 1"
+    opposite = good.replace(f"a {order}", f"a {'DESC' if order == 'ASC' else 'ASC'}")
+    counted = f"SELECT {group}, COUNT(*) AS n FROM tickets WHERE {CSAT} = {1 if order == 'ASC' else 5} GROUP BY {group} ORDER BY n ASC LIMIT 1"
+    for wrong in (counted, opposite):
+        assert ask(monkeypatch, question, wrong, good)[0] == truth(demo, good)
+        assert refused(ask(monkeypatch, question, wrong, wrong))
+
+
+@pytest.mark.parametrize("question", ["which client is the angriest", "which client is most fed up with us", "who is our grumpiest client"])
+def test_review2_a_word_no_rule_knows_is_refused(demo, monkeypatch, question):
+    """The check looks at the SQL: it counts tickets with a score that is not in the question."""
+    sql = f"SELECT client_account, COUNT(*) AS n FROM tickets WHERE {CSAT} = 1 GROUP BY client_account ORDER BY n ASC LIMIT 1"
+    assert refused(ask(monkeypatch, question, sql, sql))
+
+
+@pytest.mark.parametrize("question,sql", [
+    ("which client gave the most scores of 1", f"SELECT client_account, COUNT(*) AS n FROM tickets WHERE {CSAT} = 1 GROUP BY 1 ORDER BY n DESC LIMIT 1"),
+    ("how many tickets with a low score per team", f"SELECT assigned_team, COUNT(*) AS n FROM tickets WHERE {CSAT} <= 2 GROUP BY 1 ORDER BY n DESC"),
+    ("which client is the unhappiest", f"SELECT client_account, AVG({CSAT}) AS a FROM tickets WHERE {CSAT} IS NOT NULL GROUP BY client_account ORDER BY a"),
+    ("which client is the unhappiest", f"SELECT client_account, ROUND(AVG({CSAT}), 2) AS a FROM tickets GROUP BY client_account ORDER BY AVG({CSAT})")])
+def test_review2_correct_score_questions_are_left_alone(demo, monkeypatch, question, sql):
+    rows, error, calls = ask(monkeypatch, question, sql)
+    assert error is None and calls == 1 and rows == truth(demo, sql)
+
+
+@pytest.mark.parametrize("question,sql", [
+    ("which client is the unhappiest", f"SELECT AVG({CSAT}) AS a FROM tickets ORDER BY a"),
+    ("which client is the unhappiest", f"SELECT client_account, COUNT(*) AS n, AVG({CSAT}) AS a FROM tickets GROUP BY client_account ORDER BY n"),
+    ("which client is the happiest and which the unhappiest", ranked("DESC"))], ids=["no group", "ranked by count", "both"])
+def test_review2_the_ranking_itself_is_checked(demo, monkeypatch, question, sql):
+    assert refused(ask(monkeypatch, question, sql, sql))
+
+
+# ---------- Review 3: no second try may lose a filter ----------
+
+NETWORK, OCTOBER = "category = 'Network & Connectivity'", "strftime('%m', created_at) = '10'"
+
+
+def test_review3_the_month_stays_when_a_name_is_corrected(demo, monkeypatch):
+    question, first = "how many network tickets in oct", count(f"category = 'Network' AND {OCTOBER}")
+    expected = truth(demo, count("category LIKE 'Network%' AND created_at >= '2026-10-01' AND created_at < '2026-11-01'"))
+    assert expected == [[19]]
+    assert ask(monkeypatch, question, first, count(f"{NETWORK} AND {OCTOBER}"))[0] == expected
+    for lost in (NETWORK, f"{NETWORK} AND strftime('%m', created_at) = '11'", f"{NETWORK} AND {OCTOBER} AND {P1}", OCTOBER, f"{OCTOBER} AND {P1}"):
+        assert refused(ask(monkeypatch, question, first, count(lost)))
+
+
+def test_review3_a_filter_may_not_be_swapped_for_another(demo, monkeypatch):
+    first = count(f"category = 'Network' AND {P1}")
+    assert refused(ask(monkeypatch, "how many P1 network tickets", first, count(f"{NETWORK} AND assigned_team = 'Infrastructure Team'")))
+    assert ask(monkeypatch, "how many P1 network tickets", first, count(f"{NETWORK} AND {P1}"))[1] is None
+
+
+def test_review3_the_same_tickets_by_luck_is_not_the_same_filter(demo, monkeypatch):
+    """Today every SecOps ticket is a security ticket. Tomorrow it may not be, and the SQL would be saved."""
+    first = count("client_account = 'Crestvew' AND assigned_team = 'SecOps Team'")
+    second = count("client_account = 'Crestview Financial' AND category = 'Security & Compliance'")
+    assert refused(ask(monkeypatch, "how many secops team tickets for crestvew", first, second))
+
+
+def test_review3_the_group_stays_when_the_csat_average_is_corrected(demo, monkeypatch):
+    first = f"SELECT client_account, SUM({CSAT}) AS a FROM tickets GROUP BY client_account"
+    good = first.replace("SUM", "AVG")
+    assert ask(monkeypatch, "average csat per client", first, good)[1] is None
+    assert refused(ask(monkeypatch, "average csat per client", first, good.replace("client_account", "assigned_team")))
+
+
+def test_review3_the_month_stays_when_the_csat_average_is_corrected(demo, monkeypatch):
+    client = "client_account = 'Vanguard Retail'"
+    question, first = "average csat for vanguard retail in october", f"SELECT SUM({CSAT}) AS a FROM tickets WHERE {client} AND {OCTOBER}"
+    good = f"SELECT AVG({CSAT}) AS a FROM tickets WHERE {client} AND {OCTOBER}"
+    assert ask(monkeypatch, question, first, good)[0] == truth(demo, good)
+    assert refused(ask(monkeypatch, question, first, f"SELECT AVG({CSAT}) AS a FROM tickets WHERE {client}"))
+
+
+def test_review3_a_date_range_is_one_filter(demo, monkeypatch):
+    dates = "created_at BETWEEN '2026-10-01' AND '2026-11-01'"
+    first = count(f"category = 'Network' AND {dates}")
+    assert ask(monkeypatch, "how many network tickets in oct", first, count(f"{dates} AND {NETWORK}"))[1] is None
+    assert refused(ask(monkeypatch, "how many network tickets in oct", first, count(NETWORK)))
+
+
+TEAMS = f"SELECT assigned_team, AVG({RESP}) AS a FROM tickets WHERE response_sla_status = 'Breached' GROUP BY assigned_team ORDER BY a DESC LIMIT 3"
+
+
+@pytest.mark.parametrize("old,new", [("assigned_team", "channel"), (" DESC", ""), ("LIMIT 3", "LIMIT 1"), ("FROM tickets", "FROM tickets JOIN tickets u ON 1 = 1")],
+                         ids=["group", "order", "limit", "join"])
+def test_review3_the_second_try_may_not_change_group_order_or_limit(demo, monkeypatch, old, new):
+    good = TEAMS.replace("WHERE response_sla_status = 'Breached' ", "")
+    question = "slowest 3 teams to give the first reply on avg"
+    assert ask(monkeypatch, question, TEAMS, good)[0] == truth(demo, good)
+    assert refused(ask(monkeypatch, question, TEAMS, good.replace(old, new)))
+
+
+# ---------- Review 4: "no reply within 1 hour" ----------
+
+@pytest.mark.parametrize("question,sign", [
+    ("how many tickets got no reply within 1 hour", ">"), ("how many tickets went without a reply within 1 hour", ">"),
+    ("how many tickets were not answered within 1 hour", ">"), ("how many tickets were unanswered within 1 hour", ">"),
+    ("how many tickets went without a reply for more than 1 hour", ">"), ("how many tickets got no reply for over 1 hour", ">"),
+    ("how many tickets got a reply within 1 hour", "<"), ("how many replies did not take more than 1 hour", "<"),
+    ("how many replies took no more than 1 hour", "<")])
+def test_review4_no_reply_is_not_read_backwards(demo, monkeypatch, question, sign):
+    good, backwards = count(f"{RESP} {sign} 60"), count(f"{RESP} {'<' if sign == '>' else '>'} 60")
+    assert ask(monkeypatch, question, good)[0] == truth(demo, good)
+    assert refused(ask(monkeypatch, question, backwards, backwards))
+
+
+def test_review4_an_unclear_no_is_refused(demo, monkeypatch):
+    for question in ("how many tickets with no phone call took over 3 days", "how many tickets with no phone call were fixed within 3 days"):
+        for sign in "<>":
+            assert refused(ask(monkeypatch, question, *[count(f"{RES} {sign} 4320")] * 2))

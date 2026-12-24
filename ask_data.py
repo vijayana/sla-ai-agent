@@ -9,10 +9,11 @@ import numpy as np
 import pandas as pd
 import ollama
 import llm_cache
-from ask_checks import (CHECKED_COLUMNS, FILTER_COLUMNS, NO_CSAT_AVERAGE, UNASKED_FILTER, UNCLEAR_TIME, WRONG_HAPPIEST,
-                        WRONG_TIME, NotAnswered, asks_happiest, calculation, columns_in, compared_values, has_plain_csat,
-                        name_words, named_filters, needs_plain_csat, only_plain_words, question_problem, ranks_by_csat,
-                        sql_times, take_apart, time_column, uses_time, wanted_times)
+from ask_checks import (CHECKED_COLUMNS, FILTER_COLUMNS, NO_CSAT_AVERAGE, UNASKED_FILTER, UNCLEAR_LENGTH, UNCLEAR_TIME,
+                        WRONG_HAPPIEST, WRONG_TIME, NotAnswered, calculation, columns_in, compared_values, happiest_order,
+                        has_plain_csat, may_mean_a_count, name_words, named_filters, needs_plain_csat, only_plain_words,
+                        question_problem, ranks_by_csat, ranks_by_made_up_score, sql_times, take_apart, time_column,
+                        uses_time, wanted_times)
 from prompts import DATA_RULE, TEXT_TO_SQL_SYSTEM, clean_for_prompt
 from config import KNOWN_VALUES, OLLAMA_MODEL
 from llm_log import LLMCall
@@ -307,13 +308,17 @@ def _number(amount):
 
 def _wrong_time(question, sql):
     """(line for a second try, problem) if the SQL does not hold exactly the times in the question, else None."""
-    wanted = wanted_times(question)
-    if not wanted:
-        return None
+    wanted, found = wanted_times(question), sql_times(sql, _number)
+    if not wanted:  # a time in the SQL that is not in the question was made up or misread
+        return ("", NotAnswered(UNCLEAR_LENGTH)) if found else None
     column = time_column(question)
+    if any(sign is None for sign, _ in wanted):
+        if found and all(sign == "=" and minutes in {m for _, m in wanted} for _, sign, minutes in found):
+            return None  # "a 4 hour target"
+        return ("", NotAnswered(UNCLEAR_LENGTH)) if found or column or uses_time(sql) or columns_in(sql) & {"resolved_at", "first_response_at"} else None
     if column is None:
         return ("", NotAnswered(UNCLEAR_TIME)) if uses_time(sql) else None
-    if sql_times(sql, _number) == {(column, sign, minutes) for sign, minutes in wanted}:
+    if found == {(column, sign, minutes) for sign, minutes in wanted}:
         return None
     times = " and ".join(f"{column} {sign} {minutes:g}" for sign, minutes in sorted(wanted, reverse=True))
     return f"- {column} is in minutes. The time in the question means: {times}\n", NotAnswered(WRONG_TIME)
@@ -350,29 +355,72 @@ def _unasked_filters(question, sql):
         return set()
 
 
-def _same_question(question, first, second):
-    """May the second try be shown? Only if it changed nothing but what was wrong: the same tickets, the same sum.
-    Compared in the database, so another way to write the same filter is fine. Any doubt gives False."""
-    a, b = take_apart(first), take_apart(second)
-    if a is None or b is None:
+def _ranks_happiest(question, sql):
+    """Does the SQL rank by average CSAT? "The most satisfied customers" may also be a count, if that has the same winner."""
+    if ranks_by_csat(question, sql):
+        return True
+    query, order = take_apart(sql), happiest_order(question)
+    if query is None or not order or not may_mean_a_count(question):
         return False
-    fixed = (FILTER_COLUMNS - named_filters(question)) if _unasked_filters(question, first) else set()
-    times, happy = _wrong_time(question, first) is not None, asks_happiest(question) and not ranks_by_csat(question, first)
-    if times:
-        fixed |= {"actual_response_mins", "actual_resolution_mins", "response_sla_target_mins", "resolution_sla_target_mins", "julianday"}
-    if happy:
-        fixed |= {"csat_score_1_5"}
-    elif calculation(first, times) != calculation(second, times):
+    group = re.match(r"select (\w+)", query.before)
+    if not group or group[1] not in CHECKED_COLUMNS:
         return False
-    stored = {c.lower() for c in run_query("SELECT * FROM tickets LIMIT 1").columns}
-    a, b = ([p for p in q.parts if not columns_in(p) & fixed] for q in (a, b))
-    if set().union(*map(columns_in, a)) & stored != set().union(*map(columns_in, b)) & stored:
+    where = " AND ".join(p for p in query.parts if "csat_score_1_5" not in p) or "1"
+    try:
+        best = _rows(f"SELECT {group[1]} FROM tickets WHERE {where} GROUP BY 1 ORDER BY AVG(csat_score_1_5) {order} LIMIT 1")
+        return [r[0] for r in _rows(sql)[:1]] == [r[0] for r in best]
+    except sqlite3.Error:
         return False
-    a, b = (" AND ".join(q) or "1" for q in (a, b))
+
+
+def _same_tickets(a, b):
+    """Do two conditions pick the same tickets? Asked in the database, so another way to write a filter is fine."""
     try:
         return run_query(f"SELECT COUNT(*) FROM tickets WHERE COALESCE(({a}), 0) <> COALESCE(({b}), 0)").iat[0, 0] == 0
     except sqlite3.Error:
         return False
+
+
+def _replaces(question, columns, part):
+    """Is this new filter what the user asked for: on the column that was wrong, or on a name in the question?"""
+    said = name_words(question)
+    return bool(compared_values(part)) and all(c.column in columns or name_words(c.value) & said for c in compared_values(part))
+
+
+def _same_question(question, first, second):
+    """May the second try be shown? Only if it changed nothing but what was wrong: every other filter, the calculation,
+    the grouping, the order and the limit must be the same. Any doubt gives False."""
+    a, b = take_apart(first), take_apart(second)
+    if a is None or b is None:
+        return False
+    fixed = (FILTER_COLUMNS - named_filters(question)) if _unasked_filters(question, first) else set()
+    times = _wrong_time(question, first) is not None
+    score = (needs_plain_csat(question) and not has_plain_csat(first)
+             or happiest_order(question) is not None and not _ranks_happiest(question, first))
+    if times:
+        fixed |= {"actual_response_mins", "actual_resolution_mins", "response_sla_target_mins", "resolution_sla_target_mins", "julianday"}
+    if score:
+        fixed |= {"csat_score_1_5"}
+        if calculation(first)[1] not in (None, calculation(second)[1]):  # the sum was wrong, the group was not
+            return False
+    elif calculation(first, times) != calculation(second, times):
+        return False
+    stored = {c.lower() for c in run_query("SELECT * FROM tickets LIMIT 1").columns}
+    a, b = ([p for p in q.parts if not columns_in(p) & fixed] for q in (a, b))
+    replaced = [p for p in a if any(not _exists(c, c.value) for c in compared_values(p))]
+    if replaced:  # a value that does not exist: one filter for each may be new, and each other one must still be there
+        for part in (p for p in a if p not in replaced):
+            same = next((p for p in b if columns_in(p) & stored == columns_in(part) & stored and _same_tickets(p, part)), None)
+            if same is None:
+                return False
+            b.remove(same)
+        columns = {c.column for p in replaced for c in compared_values(p)}
+        return len(b) == len(replaced) and all(_replaces(question, columns, p) for p in b)
+    if score:  # the first SQL may also have missed a filter that the user named
+        b = [p for p in b if columns_in(p) & stored <= set().union(*map(columns_in, a)) or not _replaces(question, set(), p)]
+    if set().union(*map(columns_in, a)) & stored != set().union(*map(columns_in, b)) & stored:
+        return False
+    return _same_tickets(" AND ".join(a) or "1", " AND ".join(b) or "1")
 
 
 def _check_meaning(question, sql):
@@ -391,8 +439,11 @@ def _check_meaning(question, sql):
         lines += (f"It is wrong only because it filters on {' or '.join(sorted(filters))}. Write the same SQL without that filter. "
                   "Change and add nothing else\n")
         problem = problem or NotAnswered(UNASKED_FILTER)
-    if asks_happiest(question) and not ranks_by_csat(question, sql):
-        order = "ASC, lowest first" if "unhappiest" in question.lower() else "DESC, highest first"
+    happiest = happiest_order(question)
+    if happiest == "" or happiest is None and ranks_by_made_up_score(question, sql):
+        return "", NotAnswered(WRONG_HAPPIEST)
+    if happiest and not _ranks_happiest(question, sql):
+        order = "ASC, lowest first" if happiest == "asc" else "DESC, highest first"
         lines += ("- Happy or unhappy is the average CSAT: SELECT the group column and AVG(csat_score_1_5) AS avg_csat, GROUP BY it, "
                   f"ORDER BY avg_csat {order}. No filter on csat_score_1_5\n")
         problem = problem or NotAnswered(WRONG_HAPPIEST)
@@ -405,7 +456,7 @@ def _check_sql(question, sql):
     csat = needs_plain_csat(question)
     csat_line = "- Average CSAT is AVG(csat_score_1_5), one plain average for each client or team. Never percentages\n"
     if sql == "CANNOT_ANSWER":
-        return sql, (csat_line if csat else "") + (_check_meaning(question, sql)[0] if asks_happiest(question) else ""), "unsafe"
+        return sql, (csat_line if csat else "") + (_check_meaning(question, sql)[0] if happiest_order(question) else ""), "unsafe"
     if not is_safe_sql(sql):
         return sql, "", "unsafe"
     missing, changes = [], {}
@@ -454,17 +505,13 @@ def checked_sql(question, schema, feature="text_to_sql", refresh=False, cache_in
         if not wrong:
             return sql, problem
         info.pop("saved_at", None)  # what comes now is not the saved answer
-        filtered = {c.column for c in compared_values(sql)}
-        meaning = _check_meaning(question, sql)[1] is not None if sql != "CANNOT_ANSWER" else asks_happiest(question)
+        meaning = _check_meaning(question, sql)[1] is not None if sql != "CANNOT_ANSWER" else happiest_order(question)
         note += (f"Your last SQL was:\n{written}\n{wrong}" if meaning else
                  f"Your last SQL was wrong:\n{wrong}If no stored value fits, return CANNOT_ANSWER\n")
         again = ask_llm_for_sql(question, schema, feature, refresh=True, note=note)
         again, wrong, second = _check_sql(question, again)
-        # Giving up, or dropping the filter that failed (which would count every ticket), answers nothing
-        if again == "CANNOT_ANSWER":
-            return again, problem
-        if second is None and (not _same_question(question, sql, again) if meaning and sql != "CANNOT_ANSWER"
-                               else len({c.column for c in compared_values(again)}) < len(filtered)):
+        # Giving up, or changing anything else (such as dropping a filter, which counts too many tickets), answers nothing
+        if again == "CANNOT_ANSWER" or (second is None and sql != "CANNOT_ANSWER" and not _same_question(question, sql, again)):
             return again, problem
         return again, second
     except QueryTimeout as e:

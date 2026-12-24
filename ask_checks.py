@@ -30,6 +30,8 @@ UNASKED_FILTER = ("I can't answer that: the AI left out some tickets because of 
                   "'tickets with status Resolved' or 'breached tickets'")
 UNCLEAR_TIME = ("I can't answer that: it is not clear if you mean the time to the first reply or the time to resolve. "
                 "Say which one, for example 'took more than 3 days to resolve'")
+UNCLEAR_LENGTH = ("I can't answer that: I can't read for certain which length of time you mean. "
+                  "Say it with a number and 'more than' or 'less than', for example 'took more than 3 days to resolve'")
 WRONG_TIME = ("I can't answer that: the AI did not compare the tickets with the time in your question. "
               "Ask for one time in minutes, for example 'took more than 4320 minutes to resolve'")
 WRONG_HAPPIEST = ("I can't answer that: the AI did not rank by the average CSAT score. "
@@ -80,19 +82,33 @@ def question_problem(question):
 
 # ---------- Times in the question ----------
 
-_WORD_NUMBERS = {w: n for n, w in enumerate("one two three four five six seven eight nine ten".split(), 1)} | {"a": 1, "an": 1}
-_NUMBER = rf"(\d{{1,3}}(?:,\d{{3}})+|\d+(?:\.\d+)?|half(?:\s+an?)?|{'|'.join(_WORD_NUMBERS)})"
+_UNITS = "one two three four five six seven eight nine".split()
+_WORD_NUMBERS = {w: n for n, w in enumerate(_UNITS + "ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(), 1)}
+for _n, _ten in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2):
+    _WORD_NUMBERS |= {_ten: 10 * _n} | {f"{_ten}{gap}{w}": 10 * _n + n for n, w in enumerate(_UNITS, 1) for gap in "- "}
+_WORD_NUMBERS |= {"a": 1, "an": 1}
+_NUMBER = rf"(\d{{1,3}}(?:,\d{{3}})+|\d+(?:\.\d+)?|(?:half(?:\s+an?)?|{'|'.join(sorted(_WORD_NUMBERS, key=len, reverse=True))})\b)"
 _UNIT = r"(minutes?|mins?|hours?|hrs?|h|days?|d|weeks?|wks?)\b"
 _UNIT_MINUTES = {"m": 1, "h": 60, "d": 24 * 60, "w": 7 * 24 * 60}
-_MORE = r"more than|over|longer than|greater than|slower than|above|exceed\w*|beyond|at least|>=?"
-_LESS = r"less than|under|below|shorter than|faster than|quicker than|within|at most|up to|<=?"
-_COMPARED_TIME = re.compile(rf"(\b(?:no|not)\s+)?(?:(?<!\w)({_MORE})|(?<!\w)({_LESS}))\s*{_NUMBER}\s*(?:(?:full|whole)\s+)?-?{_UNIT}(?!\s+(?:ago|old)\b)")
-_TIME_OR_MORE = re.compile(rf"\b{_NUMBER}\s*(?:(\+)\s*{_UNIT}|{_UNIT}\s*(?:(\+)|or\s+(more|longer|over|above|less|under|shorter|faster|quicker)\b))")
+_HALF = r"(\s+and\s+a\s+half)?"
+# Every length of time, whatever the words around it. Not the 3 of "2-3 days"
+_AMOUNT = re.compile(rf"(?<![\w.,/-]){_NUMBER}{_HALF}\s*(\+)?\s*(?:(?:full|whole)\s+)?-?{_UNIT}{_HALF}")
 _BETWEEN_TIMES = re.compile(rf"\b(?:between|from)\s+{_NUMBER}\s*(?:{_UNIT})?\s*(?:and|to|-)\s*{_NUMBER}\s*{_UNIT}")
-_NOT = re.compile(r"\b(not|never|(did|was|were|is|are|has|have)n['\u2019]?t|failed to)\b(?!.*\b(and|but|that|which|who)\b)")
+_NOT_A_LENGTH = re.compile(r"\b(last|previous|next|first|the past)\s*$")  # "in the last 3 days" is a date
+_MORE = r"more|over|longer|greater|slower|above|exceed\w*|beyond|at least|>=?"
+_LESS = r"less|under|below|shorter|faster|quicker|within|at most|up to|<=?"
+_COMPARES = re.compile(rf"(?<!\w)(?:({_MORE})|({_LESS}|in))(?:\s+than)?\s*$")
+_COMPARES_LOOSELY = re.compile(rf"(?<!\w)(?:({_MORE})|({_LESS}))\s+(?!(?:to|by|or|and|at|on|for)\b)[a-z]{{2,5}}\s*$")  # "more then"
+_OR_MORE = re.compile(r"\s*(?:(\+)|or\s+(?:(more|longer|over|above)|less|under|shorter|faster|quicker)\b)")
+_NO = r"(?:not|never|failed to|(?:did|do|does|was|were|is|are|has|have|could)n['\u2019]?t)"
+_ANY_NO = re.compile(rf"\b(?:{_NO}|no|none|nobody|nothing|without|un(?:answered|resolved|solved|fixed|closed|finished))\b")
+_DONE = r"(?:repl\w+|respon\w+|answer\w*|resol\w+|solv\w+|solution|fix\w*|clos\w+|complet\w+|finish\w*|done)"
+_NOT_DONE = re.compile(rf"(?:\b(?:no|without)(?:\s+(?:a|an|any|first))*\s+{_DONE}|\b{_NO}(?:\s+(?:yet|been|be|get|got|have|receive|a|an|any|first|{_DONE}))*"
+                       r"|\bun(?:answered|resolved|solved|fixed|closed|finished))\s*$")
+_DID_NOT_TAKE = re.compile(rf"\b{_NO}\s+(?:take|taken|need|last|run|spend)\s*$")
 
 _BUSINESS_UNIT = r"((business|working|work)[\s-]+(days?|hours?|hrs?|weeks?)|weekdays)\b"
-_LONGER_THAN_BUSINESS = re.compile(rf"(?<!\w)({_MORE}|{_LESS})\s*{_NUMBER}\s+(full\s+)?{_BUSINESS_UNIT}")
+_LONGER_THAN_BUSINESS = re.compile(rf"(?<!\w)({_MORE}|{_LESS})(\s+th[ae]n)?\s*{_NUMBER}\s+(full\s+)?{_BUSINESS_UNIT}")
 _NUMBER_OF_BUSINESS = re.compile(rf"(?<!last )(?<!past )(?<!previous )\b{_NUMBER}\s+(full\s+)?{_BUSINESS_UNIT}")
 _BUSINESS = re.compile(r"(?<!on )(?<!during )(?<!outside )\b(business|working|work)[\s-]+(days?|hours?|hrs?)\b"
                        r"|\b(excluding|without|not counting)\s+weekends?\b")
@@ -107,30 +123,53 @@ def is_business_time(q):
     return not _CREATED.search(q) and bool(_NUMBER_OF_BUSINESS.search(q) or _BUSINESS.search(q) and _LENGTH_OF_TIME.search(q))
 
 
-def _minutes(number, unit):
+def _minutes(number, unit, half=False):
     n = 0.5 if number.startswith("half") else _WORD_NUMBERS.get(number) or float(number.replace(",", ""))
-    return n * _UNIT_MINUTES[unit[0]]
+    return (n + 0.5 * bool(half)) * _UNIT_MINUTES[unit[0]]
+
+
+def _direction(before, after):
+    """">" (longer), "<" (shorter) or None (not clear) for a length of time, from the words just before and after it."""
+    if m := _OR_MORE.match(after):
+        sign = ">" if m[1] or m[2] else "<"
+    elif m := _COMPARES.search(before) or _COMPARES_LOOSELY.search(before):
+        sign, before = ">" if m[1] else "<", before[:m.start()]
+    else:
+        return None
+    if re.search(r"\b(no|not)\s*$", before) or _DID_NOT_TAKE.search(before):  # "no more than", "did not take more than"
+        return "<" if sign == ">" else ">"
+    if not _ANY_NO.search(re.split(r"\b(?:and|but|that|which|who)\b", before)[-1]):
+        return sign
+    if sign == "<" and _NOT_DONE.search(before) or sign == ">" and re.search(r"\bfor\s*$", before):
+        return ">"  # "no reply within 1 hour", "no reply for more than 1 hour"
+    return None
 
 
 def wanted_times(question):
-    """{(">" or "<", minutes)}: "more than 3 days" gives (">", 4320). ">" also stands for "at least".
-
-    shortcut: number words only up to ten, and one unit ("1 day and 6 hours" is not added up); such a question is
-    refused or not checked. Use a date parser if people write those.
-    """
+    """{(">", "<" or None, minutes)}: "more than 3 days" gives (">", 4320). ">" also stands for "at least".
+    None means that the words do not say it for certain. Then only the user knows, and code must not guess."""
     q, found = " ".join(question.lower().split()), set()
-    for m in _COMPARED_TIME.finditer(q):
-        # "not fixed within 3 days" means more than 3 days
-        flip = bool(m[1]) != bool(_NOT.search(" ".join(q[:m.start()].split()[-5:])))
-        found.add((">" if bool(m[2]) != flip else "<", _minutes(m[4], m[5])))
-    for m in _TIME_OR_MORE.finditer(q):
-        found.add(("<" if m[6] in ("less", "under", "shorter", "faster", "quicker") else ">", _minutes(m[1], m[3] or m[4])))
     for m in _BETWEEN_TIMES.finditer(q):
-        found |= {(">", _minutes(m[1], m[2] or m[4])), ("<", _minutes(m[3], m[4]))}
+        unclear = _ANY_NO.search(q[:m.start()])
+        found |= {(None if unclear else ">", _minutes(m[1], m[2] or m[4])), (None if unclear else "<", _minutes(m[3], m[4]))}
+    q = _BETWEEN_TIMES.sub(lambda m: "#" * len(m[0]), q)
+    amounts = []  # [start, end, minutes, unit, "+"]
+    for m in _AMOUNT.finditer(q):
+        minutes, unit = _minutes(m[1], m[4], m[2] or m[5]), _UNIT_MINUTES[m[4][0]]
+        if amounts and unit < amounts[-1][3] and re.fullmatch(r"\s*(and|,)?\s*", q[amounts[-1][1]:m.start()]):
+            amounts[-1][1:4] = m.end(), amounts[-1][2] + minutes, unit  # "1 day and 6 hours"
+        else:
+            amounts.append([m.start(), m.end(), minutes, unit, m[3] or ""])
+    for start, end, minutes, _, plus in amounts:
+        if _NOT_A_LENGTH.search(q[:start]) or re.match(r"\s+(ago|old)\b", q[end:]):
+            continue
+        sign = _direction(q[:start], plus + q[end:])
+        if sign or not re.match(r"an?\b", q[start:]):  # "tickets a day" is not a length of time
+            found.add((sign, minutes))
     return found
 
 
-_REPLY = re.compile(r"\b(respon\w+|repl(y|ies|ied)|acknowledg\w*|answered|first (contact|touch))\b")
+_REPLY = re.compile(r"\b(respon\w+|repl(y|ies|ied)|acknowledg\w*|(un)?answered|first (contact|touch))\b")
 _RESOLVE = re.compile(r"\b(resol\w*|solv\w*|fix\w*|clos\w*|complet\w*|finish\w*|done)\b")
 _TOOK = re.compile(r"\b(took|takes?|taken|taking|need(ed|s)?|lasted|ran|spent)\b")  # "took 3 days" is time to resolve
 
@@ -151,7 +190,7 @@ _SLA_COLUMNS = {"response_sla_status", "resolution_sla_status", "overall_sla_com
 FILTER_COLUMNS = {"status"} | _SLA_COLUMNS
 _TIME_COLUMN = r"((?:actual_(?:response|resolution)|(?:response|resolution)_sla_target)_mins)"
 _SCALED = rf"\b{_TIME_COLUMN}((?:\s*[*/]\s*[\d.]+)*)"
-_SUM = r"([\d.(][\d.\s*/+()-]*)"
+_SUM = r"(\(*\s*[\d.][\d.\s*/+()-]*)"
 _TIME_FIRST = re.compile(rf"{_SCALED}\s*(<=|>=|<>|!=|==?|<|>)\s*{_SUM}")
 _TIME_LAST = re.compile(rf"(?<![\w.]){_SUM}(<=|>=|<|>)\s*{_SCALED}")
 _TIME_BETWEEN = re.compile(rf"{_SCALED}\s+between\s+{_SUM}\s*\band\s+{_SUM}")
@@ -232,7 +271,7 @@ def take_apart(sql):
             depth += 1 if t[0] == "(" else -1
         elif depth == 0 and t[0] == "or":
             either = True
-        elif depth == 0:
+        elif depth == 0 and not re.search(r"\bbetween\b(?!.*\band\b)", where[last:t.start()]):  # not the AND of BETWEEN x AND y
             parts.append(where[last:t.start()])
             last = t.end()
     parts.append(where[last:])
@@ -305,21 +344,48 @@ def has_plain_csat(sql):
     return bool(_PLAIN_AVG.search(sql)) and not _TIMES_100.search(sql)
 
 
-def asks_happiest(question):
+_HAPPY, _UNHAPPY = r"(?:happy|satisfied|pleased|content)", r"(?:unhappy|dissatisfied|unsatisfied|displeased)"
+_HAPPIEST = re.compile(rf"\bhappiest\b|\bmost {_HAPPY}\b|\bleast {_UNHAPPY}\b")
+_UNHAPPIEST = re.compile(rf"\bunhappiest\b|\bleast {_HAPPY}\b|\bmost {_UNHAPPY}\b")
+_MOST_HAPPY_PEOPLE = re.compile(rf"\bmost (?:{_HAPPY}|{_UNHAPPY}) (?:customers|clients|users|people)\b")
+_SCORE_WORDS = {"one": "1", "two": "2", "three": "3", "four": "4", "five": "5"}
+
+
+def happiest_order(question):
+    """"desc" for the happiest, "asc" for the unhappiest, "" for both in one question, None if it asks for neither."""
     q = question.lower()
-    return bool(re.search(r"\b(un)?happiest\b", q)) and not _COUNT_OR_SHARE.search(q)
+    high, low = bool(_HAPPIEST.search(q)), bool(_UNHAPPIEST.search(q))
+    if _COUNT_OR_SHARE.search(q) or not (high or low):
+        return None
+    return "" if high and low else "desc" if high else "asc"
+
+
+def may_mean_a_count(question):
+    """"The most satisfied customers": the highest average, or the largest number of them."""
+    return bool(_MOST_HAPPY_PEOPLE.search(question.lower()))
 
 
 def ranks_by_csat(question, sql):
     """Does the SQL rank by plain average CSAT, over all scores, with the group that was asked for on top?"""
-    query, asked = take_apart(sql), set(re.findall(r"\b(?:un)?happiest\b", question.lower()))
-    if query is None or len(asked) != 1 or not has_plain_csat(sql) or "group by" not in query.after:
+    query, wanted = take_apart(sql), happiest_order(question)
+    if query is None or not wanted or not has_plain_csat(sql) or "group by" not in query.after:
         return False
     if any("csat_score_1_5" in p and not p.endswith("is not null") for p in query.parts):
         return False
     order = re.search(r"\border by (.+?)( asc| desc)?(?= limit |$|,)", query.after)
     names = re.findall(r"\bcsat_score_1_5\s*\)(?:\s*,\s*\d+\s*\))?\s*(?:as\s+)?(\w+)", query.before)
-    return bool(order) and (order[1] in names or "csat_score_1_5" in order[1]) and (order[2] == " desc") == ("happiest" in asked)
+    return bool(order) and (order[1] in names or "csat_score_1_5" in order[1]) and (order[2] or " asc").strip() == wanted
+
+
+def ranks_by_made_up_score(question, sql):
+    """Does the SQL rank groups by tickets with a CSAT score that is not in the question? "The angriest client" does not
+    say which scores count, or if few or many should be on top. This looks at the SQL, so it needs no list of such words."""
+    query, q = take_apart(sql), question.lower()
+    if query is None or _COUNT_OR_SHARE.search(q) or not ("group by" in query.after and "order by" in query.after):
+        return False
+    said = set(re.findall(r"\d+", q)) | {n for w, n in _SCORE_WORDS.items() if re.search(rf"\b{w}\b", q)}
+    used = {n for p in query.parts if "csat_score_1_5" in p for n in re.findall(r"\d+", p.replace("csat_score_1_5", ""))}
+    return not used <= said
 
 
 # ---------- Values in the SQL ----------

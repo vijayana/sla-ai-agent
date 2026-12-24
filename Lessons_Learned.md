@@ -409,3 +409,24 @@ Proof: Tests first: 69 of the first 122 failed before the fix. Expected numbers 
 Not measured yet: both evals and the simulated pilot with these checks. Set 2 is known now, so a fair score needs a set 3.
 Known limits: in README, "Checks on Ask Your Data".
 Lesson: "It ran" and "the values exist" do not mean "it answers the question". Compare the SQL with the words of the question. And 0 false alarms on old questions says little if none of them is about the thing you check.
+
+### LL-37 review: four more, found by asking in other words (Dec 24)
+Gap: "more then 3 days" (a typo) showed 294 instead of 11, and version 1.0.1 had it right. "Least happy client" named the happiest one. A second try could lose the month: 40 network tickets instead of 19. "No reply within 1 hour" was read as "a reply within 1 hour".
+Root cause: The checks looked for known words in the question. Without a known word, the SQL was not checked at all. And "nothing that worked before is worse" was proven only on saved questions.
+Fix: Start from the SQL. A time in it must come from the question, and if the words do not say longer or shorter for certain, the app refuses. A ranking by CSAT scores that the question does not name is refused. Every second try is now compared with the first SQL, not only for the new checks. "No" and "without" are read together with what follows, or the question is refused.
+Proof: Tests first: 32 failed before the fix, and 2 more for a gap found in a live trial. 5 wordings that are in no rule ("dragged on past", "north of", "still not solved after", "3 days plus", "upwards of") never show a wrong number in the tests. 37 parts of the changed code were broken once each: 5 were missed at first, one of them was useless and is gone, and now all are caught.
+Price: "Upwards of 72 hours" is refused, and version 1.0.1 answers it correctly.
+Lesson: A check that needs a known word fails open. Check the output, and refuse when the input is not understood.
+
+Can wait, with the reason:
+
+| Finding | Why it can wait |
+|---|---|
+| "Average resolution time of resolved tickets" is refused; 1.0.1 gives 1,341 | A refusal, not a wrong number, and the message says how to ask. It is common, so decide after the pilot |
+| "Which teams take more than 1 day on average" and "response time of tickets that took over 3 days" are refused, also with correct SQL | Refusals. 1.0.1 gave wrong numbers for both |
+| "Which tickets took longer than average" is refused if the SQL also lists the status | A refusal. In a live trial the SQL did not do this |
+| A filter missing from the first SQL (P1 forgotten), or the resolution SLA used for a response SLA question | A wrong number is possible, but it was only made with hand-written SQL, and 1.0.1 has the same gap. It needs a new kind of check: every name in the question must be in the SQL |
+| An extra status filter inside a percentage (50% instead of 89%) | Only made with hand-written SQL. Listed as a known limit in README |
+| Parts of the LL-37 code that no test covers | The parts touched by this review now have tests. Do the rest when that code changes |
+| The pilot report does not call set 2 "known questions"; `pilot_sim.py` and `CLAUDE.md` still call it the newer set | It changes no answer. Fix it together with set 3, and until then do not read a set 2 score as a fresh one |
+| README says the SLA status columns are not checked, and that every refusal gives an example ("Not found" and "Which agent" do not) | Wording only. Both messages do say what to do next |
