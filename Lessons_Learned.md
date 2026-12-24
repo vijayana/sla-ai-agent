@@ -430,3 +430,10 @@ Can wait, with the reason:
 | Parts of the LL-37 code that no test covers | The parts touched by this review now have tests. Do the rest when that code changes |
 | The pilot report does not call set 2 "known questions"; `pilot_sim.py` and `CLAUDE.md` still call it the newer set | It changes no answer. Fix it together with set 3, and until then do not read a set 2 score as a fresh one |
 | README says the SLA status columns are not checked, and that every refusal gives an example ("Not found" and "Which agent" do not) | Wording only. Both messages do say what to do next |
+
+## For version 1.0.3: known limits of 1.0.2 to fix
+
+1. "Unhappy customers may count only scores of 1. Check what the number includes." Example: "which agent has the most unhappy customers" names the right agent, Priya Nair, but shows 7. Counting scores of 1 and 2 gives 13.
+2. "The app may miss a condition in your question. Check that the answer used every condition you asked for." Nothing in the code notices a filter that is missing from the first SQL. This is the same gap as in the "can wait" table above.
+
+Both are also on the sign-off page, `docs/signoff-v1.0.2.md`.

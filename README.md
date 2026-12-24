@@ -55,7 +55,7 @@ Ask your SLA data in plain English, see breaches, trends, and AI summaries — a
 - tests/ - pytest suite (no Ollama or model needed)
 - docs/MOP.md - Install, run, test, change, release and rollback steps
 - pilot_sim.py, requirements-pilot.txt - Simulated pilot: 3 made-up users in a real browser, on staging only (needs Playwright)
-- docs/SIGNOFF.md, docs/signoff-v1.0.0.md, docs/signoff-v1.0.1.md - Release sign-off template and one copy per version
+- docs/SIGNOFF.md, docs/signoff-v1.0.0.md, docs/signoff-v1.0.1.md, docs/signoff-v1.0.2.md (draft) - Release sign-off template and one copy per version
 - docs/SLA-Agent-Plain-English-Doc.md - What the project does, without the code
 
 ## Data
