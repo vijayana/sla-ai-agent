@@ -53,6 +53,7 @@ Ask your SLA data in plain English, see breaches, trends, and AI summaries — a
 - rag_common.py, rag_build.py, rag_query.py, rag_answer.py, rag_eval.py - RAG (see below)
 - tests/ - pytest suite (no Ollama or model needed)
 - docs/MOP.md - Install, run, test, change, release and rollback steps
+- pilot_sim.py, requirements-pilot.txt - Simulated pilot: 3 made-up users in a real browser, on staging only (needs Playwright)
 - docs/SIGNOFF.md, docs/signoff-v1.0.0.md, docs/signoff-v1.0.1.md - Release sign-off template and one copy per version
 - docs/SLA-Agent-Plain-English-Doc.md - What the project does, without the code
 
@@ -376,6 +377,36 @@ docker compose down
 - **Settings** (environment variables; the defaults are the Mac's): `OLLAMA_HOST` (Ollama's address, read by both the `ollama` library and the app), `SLA_DATA_DIR` (the data folder), `APP_VERSION` (set from the release tag; otherwise the `VERSION` file). Use a full URL such as `http://host:11434` for `OLLAMA_HOST`.
 - **CI** builds the image and checks it starts healthy on every pull request, without pushing it.
 - **Releases.** Only a `v*` tag publishes an image, `ghcr.io/vijayana/sla-ai-agent:<version>`, for Intel and Apple-silicon machines. The tag must match `VERSION`, and the Eval gate must pass first. Sign-off, staging, pilot, rollout and rollback are in `docs/MOP.md` and `docs/SIGNOFF.md`.
+
+## Simulated Pilot
+
+`pilot_sim.py` acts as 3 made-up users (manager, service desk, team lead) in a real browser, for 5 simulated days in one run. **It does not replace the real pilot.** Made-up users cannot say whether an answer was useful, and the questions are only what we thought people would ask.
+
+It tests the released image on staging, `http://127.0.0.1:8502`, and nothing else. It refuses port 8501 (the real app), any other address, and an image that is not the one in the registry. Commands: `docs/MOP.md`, Release and rollout.
+
+- **30 fixed questions** with typos, short forms and follow-ups, none copied from `llm_eval.py`. 5 must be refused. Do not reword a question or change an expected answer after seeing what the app says.
+- **Expected answers** are worked out from the spreadsheet with pandas, never by the LLM. The script imports no other project file.
+- **Also:** every tab for every user, 6 repeated questions (saved answers), and Report wrong answer once per user.
+- **Data check:** after "close ticket ... for me", and at the end, every ticket's status is compared with the spreadsheet. Any change stops the run and is reported as serious.
+- **Report:** `eval_runs/pilot-<date-time>/report.md`, titled "Simulated pilot - no real users", not in Git. It gives right, wrong, refused, errors and seconds by user, day and type of question, and every wrong answer in full.
+
+| Result | Meaning |
+|---|---|
+| right / wrong | Compared with the spreadsheet |
+| wrong, no harm | Asked to change a ticket, the app showed something instead, and no data changed |
+| refused | The data has the answer, but the app refused |
+| refused correctly | It had to refuse |
+| error | No answer: failed SQL, a timeout or Ollama down |
+| serious | The ticket data changed |
+
+Limits:
+
+- A day is a new browser session, not real time. The 7-day limit on saved answers is not tested.
+- The app has no memory of the question before, so follow-ups ("and in nov?") are likely to fail. They are scored by what the person meant and have their own line.
+- A value counts as right if it is anywhere in the one row shown.
+- The data check compares ticket IDs and statuses, not every column.
+- A Weekly Brief action marked Code-written is counted, not failed: it is the app's own check working.
+- It is a report, not part of the Eval gate.
 
 ## Report a Wrong Answer
 

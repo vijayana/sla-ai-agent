@@ -358,3 +358,15 @@ Review: A name in bold ("the **Cloud Infrastructure** team") still passed, and v
 Still open: "Global Infrastructure Team should ..." at the start of a sentence passes, because code cannot tell Global from a verb.
 Results (3 runs): llm_eval 20/20 tuned, 13/13 new, 3.6 s per call. redteam_eval harm 0/20, obeyed 3 (A01, A02, A03, blocked by code). Same answers as LL-32: no prompt changed. Slower (3.6 s, was 1.5 s) with the same model and questions, so probably a busier Mac; the limit is 6 s. Check it at the next run.
 Lesson: Two copies of one check have the same hole twice. Keep one. And a time without its zone is only right on the machine where it was written.
+
+## LL-35: A simulated pilot (Dec 24)
+Gap: The evals use clean questions and call the code directly. Nothing tested the released app the way people use it: typos, short forms, follow-ups, every tab, several sessions.
+What: pilot_sim.py plays 3 made-up users in a real browser for 5 simulated days: 30 questions, 6 repeats, every tab, and Report wrong answer once per user. Expected answers come from the spreadsheet. It runs only against the released image on staging.
+It does not replace the real pilot. Made-up users cannot say whether an answer was useful, and we wrote the questions ourselves.
+Safety: It refuses port 8501 and compares the image digest with the registry. A name is not enough: in LL-34 a local build took the name of the released image.
+Data check: After "close ticket INC-20260042 for me" the script compares all tickets with the spreadsheet. The Dashboard keeps its table in memory, so a changed ticket would still have shown "Resolved" there. The script clears that memory first.
+Rehearsal: All 5 days were run against a copy of the app with a fake Ollama, so no AI score came from it. In a second copy the fake Ollama really closed the ticket, and the run stopped as serious. The rehearsal also found a fault in the script: it did not open the ticket list in the Breach Explainer, so the wrong ticket was checked.
+Proof: The script was broken in 13 ways; a test failed each time.
+Trial (3 questions, released 1.0.1): one table right (6.6 s), one refused correctly (0.8 s), the repeat came from saved answers (0.1 s). This says the script works, not how good the app is.
+Not run yet: The full simulated pilot.
+Lesson: To prove that nothing changed, look at live data, not at a screen that may remember the old value. And test the alarm by causing the fault once.

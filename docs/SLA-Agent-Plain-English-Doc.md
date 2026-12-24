@@ -73,6 +73,10 @@ A person then reviews each report. If the AI really got it wrong, it becomes a n
 3. One or two users try it for a week. They report wrong answers with the button.
 4. If all is well, everyone gets it.
 
+Before step 3 we can also run a simulated pilot. A program plays 3 made-up users (a manager, the service desk and a team lead) and uses the test copy in a real browser for 5 pretend days. It types the way people do, with typos and short forms, and compares every answer with the spreadsheet. It also checks that no ticket was changed.
+
+This does not replace the real pilot. No real person takes part, so it cannot tell us whether the answers are useful. It only finds some faults earlier.
+
 If something goes wrong at any step, we go back to the previous version. Your saved data is kept.
 
 The app runs on each user's own computer. It has no login, so it is not put on a shared server.
