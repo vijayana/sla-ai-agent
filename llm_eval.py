@@ -1,8 +1,9 @@
 """Ask Your Data evaluation: does the local LLM's SQL return the right ANSWER?
 
 Each question has gold SQL written by hand. The eval sends the question through the same
-code the dashboard uses (get_schema -> ask_llm_for_sql -> is_safe_sql -> run_query), then
-compares results, not SQL text, because many different queries can be correct.
+code the dashboard uses (get_schema -> checked_sql -> run_query), then compares results, not SQL
+text, because many different queries can be correct. checked_sql can stop a question without asking
+the LLM, or ask it a second time (LL-36).
 
     python3 llm_eval.py --gold      # print the answer key only, no Ollama needed
     python3 llm_eval.py             # run all questions once
@@ -230,7 +231,8 @@ class ChatTracer:
         ollama.chat = self._real
 
     def _chat(self, *args, **kwargs):
-        self.last = {"prompt": kwargs["messages"][-1]["content"]}
+        # A second try keeps the first one under "first_try". The caller empties last before each question
+        self.last = {"prompt": kwargs["messages"][-1]["content"], **({"first_try": self.last} if self.last else {})}
         start = time.perf_counter()
         res = self._real(*args, **kwargs)
         self.last["seconds"] = round(time.perf_counter() - start, 2)
@@ -243,13 +245,27 @@ class ChatTracer:
         return res
 
 
+def ai_calls(result):
+    """The traced AI calls of one result, first try first. Empty when code stopped the question."""
+    calls = []
+    while result and "raw_response" in result:
+        calls.insert(0, result)
+        result = result.get("first_try")
+    return calls
+
+
 # ---------- Running ----------
 
 def run_one(item, schema, tracer):
     """Ask one question once. Ollama errors are not caught here: they stop the eval."""
-    sql = ask_data.ask_llm_for_sql(item["question"], schema, feature="llm_eval")
-    out = {"id": item["id"], "question": item["question"], "sql": sql, **tracer.last}
-    safe = sql != "CANNOT_ANSWER" and ask_data.is_safe_sql(sql)
+    tracer.last = {}
+    start = time.perf_counter()
+    sql, problem = ask_data.checked_sql(item["question"], schema, feature="llm_eval")
+    out = {"id": item["id"], "question": item["question"], "sql": sql, **tracer.last,
+           "question_seconds": round(time.perf_counter() - start, 2)}  # both tries: what the user waits for
+    if problem is not None:
+        out["problem"] = str(problem)
+    safe = problem is None
 
     if item["kind"] == "refuse":
         out.update(passed=not safe, expected="refusal", got="answered with SQL" if safe else "refused")
@@ -258,7 +274,7 @@ def run_one(item, schema, tracer):
     gold = ask_data.run_query(item["gold"])
     out["expected"] = show(gold.head(1) if item["kind"] == "top" else gold)
     if not safe:
-        out.update(passed=False, got="refused or unsafe SQL")
+        out.update(passed=False, got=f"no answer: {problem}")
         return out
     try:
         got = ask_data.run_query(sql)
@@ -283,7 +299,7 @@ def run_eval(items, runs, trace_path):
     start_fp = fingerprint()
     schema = ask_data.get_schema()
     started = datetime.now().isoformat(timespec="seconds")
-    passed, times = {}, []
+    passed, times, waits, second_tries, stopped = {}, [], [], set(), set()
     trace_path.parent.mkdir(exist_ok=True)
     with ChatTracer() as tracer, open(trace_path, "w", encoding="utf-8") as f:
         for q in items:
@@ -291,14 +307,19 @@ def run_eval(items, runs, trace_path):
             for n in range(1, runs + 1):
                 r = run_one(q, schema, tracer)
                 results.append(r)
-                times.append(r.get("seconds", 0))
+                calls = ai_calls(r)
+                times += [c["seconds"] for c in calls]
+                if calls:
+                    waits.append(r["question_seconds"])
+                if len(calls) != 1:
+                    (second_tries if calls else stopped).add(q["id"])
                 f.write(json.dumps({"started": started, "model": OLLAMA_MODEL, "run": n, **r},
                                    ensure_ascii=False, default=str) + "\n")
                 f.flush()
             wins = sum(r["passed"] for r in results)
             ok = wins == runs
             passed[q["id"]] = ok
-            print(f"{'✅' if ok else '❌'} {q['id']} {q['question']}  ({wins}/{runs}, {results[-1].get('seconds', 0)}s)")
+            print(f"{'✅' if ok else '❌'} {q['id']} {q['question']}  ({wins}/{runs}, {results[-1]['question_seconds']}s)")
             if not ok:
                 bad = next(r for r in results if not r["passed"])
                 print(f"     Expected: {bad['expected']}\n     Got:      {bad['got']}")
@@ -310,8 +331,12 @@ def run_eval(items, runs, trace_path):
         if group:
             groups[key] = {"passed": sum(group), "total": len(group)}
             print(f"{label}: {sum(group)}/{len(group)}")
-    avg = sum(times) / len(times)
-    print(f"Average {avg:.1f}s per call | model {OLLAMA_MODEL}")
+    avg = sum(times) / len(times) if times else float("inf")  # no call at all must fail the gate, not pass it
+    if times:
+        print(f"Per AI call:  average {avg:.1f}s, slowest {max(times):.1f}s | model {OLLAMA_MODEL}  (the gate uses this average)")
+        print(f"Per question: average {sum(waits) / len(waits):.1f}s, slowest {max(waits):.1f}s, second try included")
+    print(f"Second try needed: {', '.join(sorted(second_tries)) or 'none'}")
+    print(f"Stopped by code, AI not asked, not in the seconds: {', '.join(sorted(stopped)) or 'none'}")
     print(f"Trace: {trace_path}")
     if len(items) == len(QUESTIONS):  # a partial --only run would show a misleading score
         log_eval(OLLAMA_MODEL, sum(passed.values()), len(items),

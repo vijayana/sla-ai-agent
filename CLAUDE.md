@@ -118,6 +118,8 @@ python3 quality_eval.py --report
 A full run of 3+ writes its section of `eval_scores.json`. That file is committed.
 
 Simulated pilot: made-up users in a browser, on staging (port 8502) only. It does not replace the real pilot.
+`--set 1` = 30 known questions (default), `--set 2` = new ones, empty now: the user writes them, Claude never writes or suggests any.
+`--unreleased` = a local build before the tag (steps in `docs/MOP.md`). Order: pre-tag pilot first, then both evals.
 The user runs the full one; Claude runs only `--trial`. Never change its questions or expected answers after a run:
 
 ```bash
@@ -132,7 +134,7 @@ python3 pilot_sim.py
 `FINGERPRINT_FILES` in `check_eval_gate.py` is the source of truth. Today:
 
 - `prompts.py`, `config.py`
-- `ask_data.py`, `rag_answer.py`, `rag_common.py`, `rag_build.py`
+- `ask_data.py`, `ask_checks.py`, `rag_answer.py`, `rag_common.py`, `rag_build.py`
 - `executive_brief.py`, `answer_checks.py`, `insights.py`, `llm_cache.py`
 - `setup_db.py`, `sla_service_records_300.xlsx`
 - `llm_eval.py`, `redteam_eval.py`
@@ -170,6 +172,8 @@ All but the last two are in `.gitignore`; check `git status` before every commit
 ## Where things live
 
 - `ask_data.py`: `is_safe_sql` + read-only `run_query` (5 s, 100 rows). Limits stay in code.
+- `ask_checks.py` + `ask_data.checked_sql`: stop cost, forecast and follow-up questions; every compared value must exist;
+  one second try at most. Dashboard and both evals use `checked_sql`. Never put a stored agent or client name in a prompt.
 - `config.KNOWN_VALUES`: hand-written allow-list for status, priority, category, team, channel.
 - `answer_checks.py`: code checks for written answers. `check_answer` is used by `quality_eval.py`;
   `check_action` decides which Weekly Brief actions are shown (a failed one is replaced, marked Code-written).

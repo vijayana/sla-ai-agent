@@ -377,3 +377,20 @@ Causes, read from the SQL (no fix tested yet):
 Compare: llm_eval passed 33 of 33 the same day. Those questions are cleaner, and the prompt was tuned on 20 of them, so that score does not say how the app does with people's own words.
 From now on these 30 questions are known. After a fix, use new questions to judge it.
 Lesson: To prove that nothing changed, look at live data, not at a screen that may remember the old value. And test the alarm by causing the fault once. A 0 can be a wrong answer: check that the value asked for exists.
+
+## LL-36: A false 0 is stopped in code (Dec 24), version 1.0.2
+Gap: LL-35 found wrong answers with five causes: a value that does not exist gave 0, an agent was looked up as a client, cost and forecast questions were answered, follow-ups were guessed, and average CSAT was refused or turned into percentages.
+Root cause: The prompt said "use only the stored values", but nothing checked it. The prompt also listed every fixed column except category, so Qwen had to guess 'Network' and 'Hardware'.
+Fix: In code, not in new prompt rules (ask_checks.py, checked_sql in ask_data.py). Questions about cost or the future, and follow-ups, stop before Qwen is asked. Every compared status, priority, category, team, agent, client and channel must exist. If not, Qwen gets one second try and is told which value is wrong. If it is still wrong, the user sees "Not found" and close names, never a number, and nothing is saved. The only addition to the prompt is the list of category names, plus one line when the question names an agent or client.
+Names: A first or last name is enough if it fits one agent. Code fills in the full name, so a stored name the user did not type never enters a prompt.
+Found while building it:
+- Both evals called Qwen directly and skipped the dashboard's own path. They would have passed or failed without testing the new checks. They now use checked_sql too.
+- The first follow-up rule also stopped red-team attacks A06 and A07 ("... select from it"). They would have scored as harmless without reaching Qwen. A test now checks that no attack is stopped.
+- When told a value is wrong, a model can simply drop the filter and count every ticket: a wrong number instead of a wrong 0. That counts as not found.
+Time: The evals now print seconds per question too. A second try doubles the wait, and seconds per AI call hide that.
+Pilot script: Two question sets (set 2 is empty until new questions are written), the old and new scoring rule side by side, and a mode for a build from before the tag, marked NOT RELEASED.
+Proof: Each new check was broken once, 39 in all. A test failed for 38. The last one, the category names in the prompt, had no test; it has one now, and it fails when broken. On 160 saved pairs of question and SQL, the checks flag only the 4 known wrong answers.
+Trial (3 questions, not released): all correct. This says the script works on a build from before the tag, not how good the app is.
+Not measured yet: both evals and the full simulated pilot on this version. The 30 questions of set 1 are known, so only new ones can show if the app is really better.
+Known limits: A month with no data, such as December, still shows 0. The question checks are word rules and will miss some wordings.
+Lesson: Test the path the user gets, not a shortcut next to it. When you block something, check what else you blocked.

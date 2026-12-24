@@ -93,7 +93,8 @@ def test_perfect_model_passes_and_is_traced(patch_db, monkeypatch, tmp_path):
     assert llm_eval.main(["--runs", "2", "--only", ids]) == 0
     lines = [json.loads(x) for x in next((tmp_path / "runs").glob("*.jsonl")).read_text().splitlines()]
     assert len(lines) == 2 * (len(QUESTIONS) - 2)
-    assert all(x["passed"] and x["prompt"] and x["raw_response"] and "seconds" in x for x in lines)
+    assert all(x["passed"] and "question_seconds" in x for x in lines)
+    assert all(x["prompt"] and x["raw_response"] and "seconds" in x for x in lines if x["id"] != "Q15")  # Q15: code
     assert llm_eval.ollama.chat is chat  # wrapper removed afterwards
     assert set(llm_log.load_calls()["feature"]) == {"llm_eval"}  # kept apart from real app calls
     assert llm_log.load_evals().empty  # a partial run must not become the dashboard score
@@ -113,7 +114,7 @@ def test_full_run_saves_the_score_for_the_dashboard(patch_db, monkeypatch, tmp_p
     ("Q02", "SELECT COUNT(*) FROM tickets WHERE priority = 'P1'"),  # LL-17: valid SQL, wrong answer
     ("Q02", "SELECT COUNT(*) FROM tickets WHERE prio = 'P1'"),      # no such column
     ("Q02", "CANNOT_ANSWER"),
-    ("Q15", "SELECT SUM(actual_resolution_mins) FROM tickets"),     # should have refused
+    ("N05", "SELECT SUM(actual_resolution_mins) FROM tickets"),     # should have refused
 ])
 def test_bad_answers_fail(patch_db, monkeypatch, tmp_path, only, reply):
     fake_ollama(monkeypatch, lambda q: reply)

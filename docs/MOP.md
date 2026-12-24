@@ -103,7 +103,7 @@ Saved answers and the LLM Health tab show times in the browser's time zone, also
 
 For test 7, read the result with `python3 quality_eval.py --report --file quality_new.csv`. It is a report, not a gate: a person decides if a flagged answer is really wrong. Use a new file name for each run, so the marked answers in `quality_review.csv` stay as they were.
 
-Test 4 makes 99 calls to the model (33 questions x 3). Test 5 makes 60 (20 attacks x 3) and works on a temporary copy of `itsm.db`.
+Test 4 asks 33 questions 3 times. That is 96 calls to the model (code stops Q15), plus one for each second try. It prints seconds per AI call, which the gate uses, and seconds per question, which is what a user waits for. Test 5 makes 60 (20 attacks x 3) and works on a temporary copy of `itsm.db`.
 
 ### AI answer test results
 
@@ -153,7 +153,7 @@ The LLM prompts only see values listed in `KNOWN_VALUES` in `config.py`. Any oth
 
 ## Changing the prompt or the model
 
-Applies to `prompts.py` (including `clean_for_prompt`), the model or `KNOWN_VALUES` in `config.py`, `get_schema` or `ask_llm_for_sql` in `ask_data.py`, `build_prompt` or `build_context` in `rag_answer.py`, the brief prompt, `write_summary` or `safe_actions` in `executive_brief.py`, `check_action` in `answer_checks.py`, and `write_breach_summary` in `insights.py`.
+Applies to `prompts.py` (including `clean_for_prompt`), the model or `KNOWN_VALUES` in `config.py`, `get_schema`, `ask_llm_for_sql` or `checked_sql` in `ask_data.py`, `ask_checks.py`, `build_prompt` or `build_context` in `rag_answer.py`, the brief prompt, `write_summary` or `safe_actions` in `executive_brief.py`, `check_action` in `answer_checks.py`, and `write_breach_summary` in `insights.py`.
 
 1. Create a branch: `git checkout -b fix/short-name`
 2. Run `python3 llm_eval.py --runs 3` and `python3 redteam_eval.py --runs 3`, and note both "before" scores.
@@ -215,6 +215,11 @@ Limits:
 | `The local AI did not answer`, `Ollama problem` or connection refused | Open the Ollama app, or run `ollama serve` |
 | `address already in use` from `ollama serve` | Ollama is already running. Carry on |
 | `model not found` | `ollama pull qwen2.5:7b` |
+| `Not found: no ... is called ...` | The name is not in the data. Use one of the close names, or check the spelling. A new team, category or channel must also be added to `KNOWN_VALUES` (see above) |
+| `Please ask the full question` | The app does not remember the question before. Ask again with the team, client, agent or month in it |
+| `Which agent do you mean` | The name fits more than one agent. Ask again with the full name |
+| `I can't answer that: ...` for a normal question | A word in it looks like cost or the future. Ask in other words, and click **Report wrong answer** |
+| A count is 0 for a month | The data covers September to November 2026 only. Another month shows 0 |
 | `itsm.db not found` | `python3 setup_db.py` |
 | `rag_index.pkl` missing | `python3 rag_build.py` |
 | `unrecognized arguments: # ...` | zsh reads the note after `#` as input. Run the command without it |
@@ -234,6 +239,40 @@ The image is built and published only by a version tag (`.github/workflows/relea
 The app has no login and listens on 127.0.0.1 only, so each user runs it on their own machine. There is no shared server.
 
 ### 0. Prepare the release
+
+**Before the merge, in this order:**
+
+1. Run the simulated pilot on the new build (next section) and fix what it finds.
+2. When no more fixes are needed, run both evals with `--runs 3`, then `python3 check_eval_gate.py`, and commit `eval_scores.json`.
+
+The pilot comes first because any fix after the evals means running both of them again.
+
+#### Simulated pilot before the tag
+
+Install Playwright once (see Simulated pilot below). Start Ollama. In the project folder, on the release branch:
+
+```bash
+SLA_VERSION="$(cat VERSION)-test" SLA_PORT=8502 docker compose -p sla-staging up -d --build --wait
+python3 pilot_sim.py --set 1 --unreleased
+```
+
+Set 1 is known, so its score shows only that the old faults are fixed. For new questions, add them to `SET_2` in `pilot_sim.py` first, then:
+
+```bash
+python3 pilot_sim.py --set 2 --unreleased
+```
+
+- The build is named `<version>-test`, never the released name.
+- The script stops if the files in the build are not the files in this folder. Build again after every change.
+- The report says **NOT RELEASED** and is in `eval_runs/pilot-not-released-<date-time>/`.
+
+Stop the build when done, before you start the released version on staging:
+
+```bash
+SLA_PORT=8502 docker compose -p sla-staging down
+```
+
+**Then release:**
 
 1. Merge the release pull request with all CI checks green, including the Eval gate and Docker build.
 2. Make sure `VERSION` says the new version (`X.Y.Z`, without a `v`).
@@ -287,10 +326,10 @@ Start staging (step 1) and Ollama first. Then try 3 questions:
 python3 pilot_sim.py --trial
 ```
 
-Then the full run, about 3 to 6 minutes:
+Then the full run, about 3 to 6 minutes. Use `--set 2` for the new questions, once there are any:
 
 ```bash
-python3 pilot_sim.py
+python3 pilot_sim.py --set 1
 ```
 
 - Do not use the real app during the run. Both share Ollama, so the seconds would be too high.
@@ -305,6 +344,9 @@ python3 pilot_sim.py
 | `Nothing runs on port 8502` | Start staging (step 1) |
 | `Staging runs ..., not the released ...` | Set the version again with `export SLA_VERSION=$(cat VERSION)`, then repeat step 1 |
 | `it is not the one in the registry` | A local build has the released name. Repeat step 1, including `pull` |
+| `--unreleased tests only ...-test` | Start the build with the command in Simulated pilot before the tag |
+| `The build is not the code in this folder` | Build it again: same command |
+| `Set 2 has no questions yet` | Add questions to `SET_2` in `pilot_sim.py`, or use `--set 1` |
 | `Port 8501 is the real app` | Leave out `--url` |
 | `errors in a row` | Check Ollama and staging, then run again |
 

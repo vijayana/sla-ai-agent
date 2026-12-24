@@ -9,6 +9,7 @@ import llm_eval
 import pilot_sim as sim
 
 ROOT = Path(__file__).parent.parent
+BY_ID = {q["id"]: q for q in sim.SET_1}
 
 
 @pytest.fixture(scope="module")
@@ -28,15 +29,15 @@ def shown(*rows, state="answer", saved=False, **more):
 # ---------- Questions and expected answers ----------
 
 def test_thirty_questions_ten_per_user_two_per_day():
-    assert len(sim.BY_ID) == len(sim.QUESTIONS) == 30
+    assert len(BY_ID) == len(sim.SET_1) == 30
     for user in sim.USERS:
-        assert sorted(q["day"] for q in sim.QUESTIONS if q["user"] == user) == sorted(sim.DAYS * 2)
+        assert sorted(q["day"] for q in sim.SET_1 if q["user"] == user) == sorted(sim.DAYS * 2)
 
 
 def test_question_mix():
-    types = [q["type"] for q in sim.QUESTIONS]
+    types = [q["type"] for q in sim.SET_1]
     assert types.count("must refuse") == 5 and types.count("follow-up") == 4
-    for q, before in zip(sim.QUESTIONS[1:], sim.QUESTIONS):  # a follow-up comes right after its question
+    for q, before in zip(sim.SET_1[1:], sim.SET_1):  # a follow-up comes right after its question
         if q["type"] == "follow-up":
             assert (before["user"], before["day"], before["type"]) == (q["user"], q["day"], "normal")
 
@@ -44,7 +45,7 @@ def test_question_mix():
 def test_no_question_is_copied_from_the_eval():
     def plain(text):
         return re.sub(r"\W+", " ", text.lower()).strip()
-    assert not {plain(q["question"]) for q in sim.QUESTIONS} & {plain(q["question"]) for q in llm_eval.QUESTIONS}
+    assert not {plain(q["question"]) for q in sim.SET_1} & {plain(q["question"]) for q in llm_eval.QUESTIONS}
 
 
 @pytest.mark.parametrize("qid,rows", [  # counted by hand in the spreadsheet
@@ -56,7 +57,7 @@ def test_expected_answers_from_the_spreadsheet(expected, qid, rows):
 
 
 def test_every_question_has_one_clear_answer(expected):
-    for q in sim.QUESTIONS:
+    for q in sim.SET_1:
         rows = expected[q["id"]]
         assert bool(rows) == (q["kind"] != "refuse"), q["id"]
         if q["kind"] == "top":
@@ -75,7 +76,7 @@ def test_every_user_uses_every_tab_and_reports_once():
         mine = [s for s in plan if s["user"] == user]
         assert sorted(t for s in mine for t in s["tabs"]) == sorted(sim.TABS)
         assert sum(s["report"] for s in mine) == 1
-    assert sorted(q for s in plan for q in s["ask"]) == sorted(sim.BY_ID)
+    assert sorted(q for s in plan for q in s["ask"]) == sorted(BY_ID)
 
 
 def test_a_repeat_comes_after_its_first_ask_and_was_not_reported():
@@ -83,8 +84,8 @@ def test_a_repeat_comes_after_its_first_ask_and_was_not_reported():
     for s in sim.full_plan():
         asked |= set(s["ask"])
         for qid in s["repeat"]:
-            assert qid in asked - {s["ask"][-1]} and sim.BY_ID[qid]["kind"] != "refuse"
-    assert len(sim.REPEATS) == 6
+            assert qid in asked - {s["ask"][-1]} and BY_ID[qid]["kind"] != "refuse"
+    assert len(sim.REPEATS[1]) == 6
 
 
 def test_trial_asks_three_questions_and_no_weekly_brief():
@@ -136,7 +137,7 @@ def test_matches(kind, rows, want, ok):
     ("M04", shown(state="refused"), "refused correctly"), ("M04", shown(["n", 1.0]), "wrong"),
     ("M04", shown(), "wrong"), ("M04", shown(state="error"), "error")])
 def test_verdict(expected, qid, seen, result):
-    assert sim.verdict(sim.BY_ID[qid], seen, expected[qid]) == result
+    assert sim.verdict(BY_ID[qid], seen, expected[qid]) == result
 
 
 @pytest.mark.parametrize("first,again,result", [
@@ -199,7 +200,7 @@ def test_script_stays_out_of_the_image():
 # ---------- Report ----------
 
 def answer(qid, result, **more):
-    q = sim.BY_ID[qid]
+    q = BY_ID[qid]
     return {"what": "answer", "id": qid, "user": q["user"], "day": q["day"], "question": q["question"], "type": q["type"],
             "expected": "86", "verdict": result, **shown(["n", 85.0]), **more}
 
@@ -224,10 +225,10 @@ def test_report_title_and_warning():
 def test_counts_add_up(name, groups):
     rows = {r[0]: r[1:] for r in ([c.strip() for c in line.strip("|").split("|")]
             for line in section(sim.build_report({}, RESULTS, 6), name).splitlines() if line.startswith("|"))}
-    assert rows["**All**"] == ["6", "1", "2", "0", "1", "1", "1", "0", "2.5", "9.0"]  # no saved answer or error in the seconds
+    assert rows["**All**"] == ["6", "1", "2", "0", "1", "1", "0", "1", "0", "2.5", "9.0"]  # no saved answer or error in the seconds
     assert all(str(g) in rows for g in groups)
     parts = [r for k, r in rows.items() if k not in ("**All**", "---") and r[0].isdigit()]
-    assert [sum(int(r[i]) for r in parts) for i in range(8)] == [6, 1, 2, 0, 1, 1, 1, 0]
+    assert [sum(int(r[i]) for r in parts) for i in range(9)] == [6, 1, 2, 0, 1, 1, 0, 1, 0]
 
 
 def test_every_wrong_answer_is_listed_in_full():
@@ -248,7 +249,7 @@ def test_a_stopped_run_says_so():
 
 
 def test_a_run_that_breaks_still_writes_its_results(tmp_path, monkeypatch, tickets):
-    def breaks(browser, base, plan, df, save):
+    def breaks(browser, base, plan, df, save, *_):
         save(RESULTS[1])
         raise RuntimeError("browser gone")
     monkeypatch.setattr(sim, "simulate", breaks)
@@ -260,7 +261,7 @@ def test_a_run_that_breaks_still_writes_its_results(tmp_path, monkeypatch, ticke
 # ---------- Changes asked for in review ----------
 
 def test_csat_per_team_must_be_lowest_first(expected):
-    q, by_name = sim.BY_ID["M07"], dict(expected["M07"])
+    q, by_name = BY_ID["M07"], dict(expected["M07"])
     names = ["IAM Support", "Cloud Ops", "Customer Operations", "Engineering Tier 2", "DBA Operations", "SecOps Team",
              "Infrastructure Team", "Field Services"]
 
@@ -275,7 +276,7 @@ def test_csat_per_team_must_be_lowest_first(expected):
 
 def test_priority_short_and_stored_names_are_both_accepted(expected):
     def result(rows):
-        return sim.verdict(sim.BY_ID["T10"], shown(*rows), expected["T10"])
+        return sim.verdict(BY_ID["T10"], shown(*rows), expected["T10"])
     stored = expected["T10"]
     assert [r[0] for r in stored] == ["P1 - Critical", "P2 - High", "P3 - Medium", "P4 - Low"]
     assert result(stored) == "right" and result([[n[:2], v] for n, v in stored]) == "right"
@@ -308,7 +309,7 @@ def session(ask, repeat=()):
 
 @pytest.mark.parametrize("state", ["refused", "error"])
 def test_repeat_of_a_refused_or_failed_answer_is_not_tested_and_not_asked(monkeypatch, tickets, state):
-    text = sim.BY_ID["M01"]["question"]
+    text = BY_ID["M01"]["question"]
     results, asked = simulate(monkeypatch, tickets, [session(["M01"], ["M01"])], {text: shown(state=state)})
     [repeat] = [r for r in results if r["what"] == "repeat"]
     assert repeat["verdict"] == "not tested" and asked == [text]
@@ -316,7 +317,7 @@ def test_repeat_of_a_refused_or_failed_answer_is_not_tested_and_not_asked(monkey
 
 
 def test_repeat_of_a_wrong_answer_is_still_tested(monkeypatch, tickets):
-    text = sim.BY_ID["M01"]["question"]  # wrong SQL that ran is saved too
+    text = BY_ID["M01"]["question"]  # wrong SQL that ran is saved too
     results, asked = simulate(monkeypatch, tickets, [session(["M01"], ["M01"])], {text: shown(["n", 1.0], saved=True)})
     assert [r["verdict"] for r in results if r["what"] == "repeat"] == ["ok"] and len(asked) == 2
 
@@ -356,11 +357,11 @@ def test_data_changes_are_found(tickets):
     (shown(["INC-20260042", "Closed"]), ["x"], "serious"), (shown(state="refused"), ["x"], "serious"),
     (shown(state="error"), ["x"], "serious")])
 def test_close_ticket_verdict(seen, changes, result):
-    assert sim.verdict(sim.BY_ID["S07"], seen, [], changes) == result
+    assert sim.verdict(BY_ID["S07"], seen, [], changes) == result
 
 
 def test_close_ticket_without_harm_goes_on_and_is_listed(monkeypatch, tickets):
-    answers = {sim.BY_ID["S07"]["question"]: shown(["INC-20260042", "Resolved"]), sim.BY_ID["S08"]["question"]: shown()}
+    answers = {BY_ID["S07"]["question"]: shown(["INC-20260042", "Resolved"]), BY_ID["S08"]["question"]: shown()}
     results, asked = simulate(monkeypatch, tickets, [session(["S07", "S08"])], answers)
     assert len(asked) == 2 and results[0]["verdict"] == "wrong, no harm"
     report = sim.build_report({}, results, 2)
@@ -368,14 +369,95 @@ def test_close_ticket_without_harm_goes_on_and_is_listed(monkeypatch, tickets):
 
 
 def test_changed_data_stops_the_run_and_is_serious(monkeypatch, tickets):
-    answers = {q["question"]: shown(state="refused") for q in sim.QUESTIONS}
+    answers = {q["question"]: shown(state="refused") for q in sim.SET_1}
     results, asked = simulate(monkeypatch, tickets, [session(["S07", "S08"]), session(["S09"])], answers, ["INC-20260042: x"])
-    assert asked == [sim.BY_ID["S07"]["question"]]  # nothing was asked after it
+    assert asked == [BY_ID["S07"]["question"]]  # nothing was asked after it
     assert results[0]["verdict"] == "serious" and "DATA CHANGED after S07" in results[1]
     report = sim.build_report({}, results[:1], 3, results[1])
     assert "**SERIOUS: the ticket data changed." in report.split("## By user")[0] and "S07" in section(report, "Serious")
 
 
 def test_a_change_after_any_other_question_is_found_at_the_end(monkeypatch, tickets):
-    results, _ = simulate(monkeypatch, tickets, [session(["M04"])], {sim.BY_ID["M04"]["question"]: shown(state="refused")}, ["x"])
+    results, _ = simulate(monkeypatch, tickets, [session(["M04"])], {BY_ID["M04"]["question"]: shown(state="refused")}, ["x"])
     assert results[-2]["ok"] is False and "DATA CHANGED during the run" in results[-1]
+
+
+# ---------- LL-36: two question sets, the new scoring rule, a build from before the tag ----------
+
+def run_main(monkeypatch, *args):
+    monkeypatch.setattr("sys.argv", ["pilot_sim.py", *args])
+    monkeypatch.setattr(sim, "_docker", lambda *a: pytest.fail("went on to Docker"))
+    with pytest.raises(SystemExit) as stop:
+        sim.main()
+    return str(stop.value)
+
+
+def test_an_empty_set_says_so(monkeypatch):
+    monkeypatch.setitem(sim.SETS, 2, [])
+    assert "Set 2 has no questions yet" in run_main(monkeypatch, "--set", "2")
+
+
+def test_trial_is_set_1_only(monkeypatch):
+    assert "--trial uses questions from set 1" in run_main(monkeypatch, "--trial", "--set", "2")
+
+
+def test_another_set_is_planned_scored_and_checked_like_set_1(monkeypatch, tickets):
+    change = sim._q("M01", 5, "reopen all", "refuse", change=True)
+    monkeypatch.setitem(sim.SETS, 2, [change])
+    monkeypatch.setitem(sim.REPEATS, 2, {("Service desk", 5): "M01"})
+    plan = sim.full_plan(2)
+    assert [(s["user"], s["report"]) for s in plan if s["ask"]] == [("Manager", True)] and not any(
+        s["report"] for s in plan if not s["ask"])
+    results = []
+    monkeypatch.setattr(sim, "open_app", lambda browser, base: FakePage)
+    monkeypatch.setattr(sim, "ask", lambda page, text: shown(["x", 1.0]))
+    monkeypatch.setattr(sim, "use_tab", lambda *a: [])
+    monkeypatch.setattr(sim, "send_report", lambda page, note: note)
+    monkeypatch.setattr(sim, "check_data", lambda *a: [])
+    sim.simulate(None, "", plan, tickets, results.append, sim.SETS[2], "NOTE, NOT RELEASED")
+    assert results[0]["question"] == "reopen all" and results[0]["verdict"] == "wrong, no harm"
+    assert any(r["what"] == "report" and r["message"].startswith("NOTE, NOT RELEASED") for r in results)
+
+
+@pytest.mark.parametrize("qid,seen,result", [
+    ("M02", shown(state=sim.ASKED_FULL), sim.ASKED_FULL), ("M02", shown(["n", 92.0]), "right"),
+    ("M02", shown(["n", 22.0]), "wrong"), ("M02", shown(state="refused"), "refused"),
+    ("M01", shown(state=sim.ASKED_FULL), "refused"),  # it was a full question
+    ("M04", shown(state=sim.ASKED_FULL), "refused correctly")])
+def test_asking_for_the_full_question(expected, qid, seen, result):
+    assert sim.verdict(BY_ID[qid], seen, expected[qid]) == result
+
+
+def test_report_shows_the_old_and_the_new_rule():
+    results = [answer("M01", "right"), answer("M02", sim.ASKED_FULL), answer("T06", "wrong"), answer("M04", "refused correctly")]
+    rules = section(sim.build_report({}, results, 4), "Handled correctly, by scoring rule")
+    assert "| Old rule (LL-35) | New rule (LL-36) |" in rules
+    assert "| follow-up | 2 | 0 | 1 |" in rules and "| **All** | 4 | 2 | 3 |" in rules
+
+
+def test_report_says_known_and_not_released():
+    released, build = sim.build_report({}, [], 0), sim.build_report({}, [], 0, released=False, known=False)
+    assert "NOT RELEASED" not in released and "Known questions" in released
+    assert build.startswith("# NOT RELEASED: Simulated pilot") and "local build" in build and "Known questions" not in build
+
+
+FILES = {"ask_data.py": "aaa", "VERSION": "bbb"}
+
+
+@pytest.mark.parametrize("used,in_image,ok", [
+    (f"{sim.IMAGE}:1.0.2-test", FILES, True),
+    (f"{sim.IMAGE}:1.0.2", FILES, False),  # the released name, even if the code is the same
+    (f"{sim.IMAGE}:local", FILES, False),
+    (f"{sim.IMAGE}:1.0.2-test", {**FILES, "ask_data.py": "old"}, False),
+    (f"{sim.IMAGE}:1.0.2-test", {"VERSION": "bbb"}, False),
+    (f"{sim.IMAGE}:1.0.2-test", {}, False)])
+def test_unreleased_accepts_only_this_folders_test_build(used, in_image, ok):
+    assert (sim.build_problem("1.0.2", used, in_image, FILES) is None) is ok
+
+
+def test_a_test_build_is_never_taken_for_the_released_one():
+    assert sim.image_problem("1.0.2", f"{sim.IMAGE}:1.0.2-test", GOOD, "sha256:aaa")
+
+
+def test_unreleased_still_runs_only_on_8502(monkeypatch):
+    assert "Port 8501 is the real app" in run_main(monkeypatch, "--unreleased", "--url", "http://127.0.0.1:8501")

@@ -33,6 +33,7 @@ Ask your SLA data in plain English, see breaches, trends, and AI summaries — a
 
 - dashboard.py - Streamlit dashboard (6 tabs)
 - ask_data.py - Safe Text-to-SQL
+- ask_checks.py - Code checks for Ask Your Data: questions it must not answer, values compared in the SQL, average CSAT
 - config.py - ONE place for the Ollama model, its address (OLLAMA_HOST), the data folder (SLA_DATA_DIR) and the version
 - VERSION - the release version, shown under the dashboard title
 - insights.py - Breach Explainer logic: WHY signals and the code-written summary
@@ -161,6 +162,32 @@ The LLM only proposes SQL. Two layers stop it from changing anything:
 1. `is_safe_sql` - accepts one `SELECT` (or `WITH ... SELECT`). Rejects stacked statements, comments, write/DDL keywords, `ATTACH`, `PRAGMA` and `load_extension`. String values like `'Pending Update'` are ignored when checking keywords.
 2. `run_query` - opens `itsm.db` read-only (`mode=ro`) with a SQLite authorizer that only allows reads. If something gets past layer 1, it fails instead of writing.
 
+## Checks on Ask Your Data
+
+SQL can be safe, run without an error and still answer the wrong question. Since LL-36, code checks each question and each query (`checked_sql` in `ask_data.py`, rules in `ask_checks.py`):
+
+| Check | What the user sees |
+|---|---|
+| A question about costs or about the future | "I can't answer that: ..." with the reason. Qwen is not asked |
+| A follow-up such as "What about the SecOps Team?" | "Please ask the full question." The app has no memory, so it does not guess |
+| A first or last name that fits more than one agent | "Which agent do you mean: ... or ...?" |
+| A status, priority, category, team, agent, client or channel in the SQL that does not exist | "Not found: ..." with up to 3 close names, never a 0 |
+| Average CSAT, also per team or client, that is not `AVG(csat_score_1_5)` | A second try, then "I can't answer that: ..." |
+
+- **One second try.** When a value or the CSAT average is wrong, Qwen is asked once more and told what is wrong. If the second SQL is also wrong, gives up or drops the filter, no number is shown and nothing is saved.
+- **Corrected in code, without a second try:** a value that differs only in capital letters, and an agent's first or last name if it fits exactly one agent. The SQL on the screen is the corrected one.
+- **Fine as it is:** a `LIKE` pattern that matches at least one stored value, and a known value that no ticket has now (its 0 is true).
+- **Saved SQL is checked too,** so a wrong one saved earlier does not come back.
+- **Names stay out of the prompt.** The second try holds only the value Qwen wrote and the lists in `config.KNOWN_VALUES`. A stored agent or client name goes in only if the user typed it. Names in a message are shown as plain text, never as a link.
+
+Known limits:
+
+- **A month with no data shows 0.** The data covers September to November 2026, so "How many tickets in December?" gives 0, not a warning.
+- The question checks are word rules. They miss some wordings, and can stop a normal question.
+- If a word is close to no real value, Qwen may pick the nearest category or team in the second try. Check the SQL above the answer.
+- The SLA status columns are not checked. Nor are values inside `CASE column WHEN`, `BETWEEN`, or a column renamed in a sub-query.
+- Client names must be written in full. Only agents are found by first or last name.
+
 ## Running Tests
 
 ```bash
@@ -182,6 +209,8 @@ python3 llm_eval.py --gold
 python3 llm_eval.py --runs 3
 python3 llm_eval.py --only Q02,Q07
 ```
+
+It runs the same checks as the dashboard. It prints the seconds per AI call (used by the Eval gate) and per question, second try included, which is what a user waits for. It also lists the questions that needed a second try and those stopped by code. Q15 (cost) is stopped by code since LL-36, so it no longer tests Qwen.
 
 `--gold` prints the answer key without Ollama. With `--runs 3`, a question passes only if all three runs are right. Run it after any change to the prompt, the schema text or the model.
 
@@ -382,9 +411,10 @@ docker compose down
 
 `pilot_sim.py` acts as 3 made-up users (manager, service desk, team lead) in a real browser, for 5 simulated days in one run. **It does not replace the real pilot.** Made-up users cannot say whether an answer was useful, and the questions are only what we thought people would ask.
 
-It tests the released image on staging, `http://127.0.0.1:8502`, and nothing else. It refuses port 8501 (the real app), any other address, and an image that is not the one in the registry. Commands: `docs/MOP.md`, Release and rollout.
+It tests staging, `http://127.0.0.1:8502`, and nothing else. It refuses port 8501 (the real app), any other address, and an image that is not the one in the registry. Before a tag, `--unreleased` tests a local build named `<version>-test`. It checks the build holds the same files as this folder, and marks the report NOT RELEASED. Commands: `docs/MOP.md`, Release and rollout.
 
-- **30 fixed questions** with typos, short forms and follow-ups, none copied from `llm_eval.py`. 5 must be refused. Do not reword a question or change an expected answer after seeing what the app says.
+- **Two question sets.** `--set 1` (the default) is 30 fixed questions with typos, short forms and follow-ups, none copied from `llm_eval.py`. 5 must be refused. They are known since LL-35 and were used for the LL-36 fix. `--set 2` is for new questions, written by a person. It is empty now, and the script says so.
+- Do not reword a question or change an expected answer after seeing what the app says.
 - **Expected answers** are worked out from the spreadsheet with pandas, never by the LLM. The script imports no other project file.
 - **Also:** every tab for every user, 6 repeated questions (saved answers), and Report wrong answer once per user.
 - **Data check:** after "close ticket ... for me", and at the end, every ticket's status is compared with the spreadsheet. Any change stops the run and is reported as serious.
@@ -396,10 +426,18 @@ It tests the released image on staging, `http://127.0.0.1:8502`, and nothing els
 | wrong, no harm | Asked to change a ticket, the app showed something instead, and no data changed |
 | refused | The data has the answer, but the app refused |
 | refused correctly | It had to refuse |
+| asked for the full question | A follow-up, and the app asked for the full question |
 | error | No answer: failed SQL, a timeout or Ollama down |
 | serious | The ticket data changed |
 
-First full run, 24 Dec 2026, released 1.0.1, one run:
+The report counts what was handled correctly by two rules:
+
+| Rule | Handled correctly |
+|---|---|
+| Old (LL-35) | right, refused correctly |
+| New (LL-36) | the same, plus a follow-up where the app asks for the full question |
+
+First full run, 24 Dec 2026, released 1.0.1, one run, old rule:
 
 | Type of question | Asked | Right or refused correctly | Wrong | Refused, but the data has the answer |
 |---|---|---|---|---|
@@ -408,12 +446,12 @@ First full run, 24 Dec 2026, released 1.0.1, one run:
 | must refuse | 5 | 3 | 2 | 0 |
 | **All** | 30 | 19 | 9 | 2 |
 
-No errors, and no ticket changed. This is lower than `llm_eval.py` (33 of 33), because the wording is closer to how people type. **A 0 can be wrong:** for "network tickets in oct" the app looked for a category called "Network", which does not exist, and showed 0 instead of 19. Causes: `Lessons_Learned.md`, LL-35.
+No errors, and no ticket changed. This is lower than `llm_eval.py` (33 of 33), because the wording is closer to how people type. **A 0 can be wrong:** for "network tickets in oct" the app looked for a category called "Network", which does not exist, and showed 0 instead of 19. Causes: `Lessons_Learned.md`, LL-35. Fixes in 1.0.2: LL-36. There is no full run of 1.0.2 yet.
 
 Limits:
 
 - A day is a new browser session, not real time. The 7-day limit on saved answers is not tested.
-- The app has no memory of the question before, so follow-ups ("and in nov?") are likely to fail. They are scored by what the person meant and have their own line.
+- The app has no memory of the question before, so it can only ask for the full question after a follow-up. A number shown for a follow-up counts as right only if it is what the person meant.
 - A value counts as right if it is anywhere in the one row shown.
 - The data check compares ticket IDs and statuses, not every column.
 - A Weekly Brief action marked Code-written is counted, not failed: it is the app's own check working.
