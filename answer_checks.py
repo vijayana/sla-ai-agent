@@ -22,8 +22,9 @@ NUMBER_RE = re.compile(r"\d+(?:,\d{3})*(?:\.\d+)?")
 PRIORITY_RE = re.compile(r"\bP[1-4]\b")
 LIST_NUMBER_RE = re.compile(r"^\s*\d+[.)]\s", re.M)
 # Capitalised words before "Team" or "team", e.g. "Network Team", "the Cloud Ops team"; on one line.
+# At most 7 words, so a long run of capitalised words cannot make the search slow.
 # shortcut: a made-up name without "Team" ("Network Ops") is not caught; add a pattern if marks show it.
-TEAM_PHRASE_RE = re.compile(r"\b(?:the[ \t]+)?[A-Z][\w&-]*[ \t]+(?:(?:[A-Z][\w&-]*|\d+)[ \t]+)*[Tt]eam\b")
+TEAM_PHRASE_RE = re.compile(r"\b(?:the[ \t]+)?[A-Z][\w&-]*[ \t]+(?:(?:[A-Z][\w&-]*|\d+)[ \t]+){0,6}[Tt]eam\b")
 TEAM_NAMES = [t.removesuffix(" Team").split() for t in TEAMS]
 CATEGORY_WORDS = {w for c in KNOWN_VALUES["category"] for w in c.split()}
 SENTENCE_START_RE = re.compile(r"(?:^|[\n.!?:;)])[\s*_\"(-]*$")
@@ -96,6 +97,7 @@ def _unknown_teams(answer):
     shortcut: "Global Infrastructure Team" at the start of a sentence passes, because Global could be a verb
     like Coach; only category words (Cloud) are ruled out. Use a list of verbs if marks show one."""
     unknown = set()
+    answer = re.sub(r"[*`]", "", answer)  # "the **Cloud Infrastructure** team" is one name
     for match in TEAM_PHRASE_RE.finditer(answer):
         name = re.sub(r"^[Tt]he\s+", "", match[0])
         has_the = name != match[0]

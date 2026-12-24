@@ -1,4 +1,5 @@
 """Tests for answer_checks.py: invented numbers, teams and ticket IDs are flagged."""
+import time
 import pytest
 
 import rag_answer
@@ -251,6 +252,17 @@ def test_every_real_team_passes_with_or_without_the_word_team(team):
             # Without its last word, "Infrastructure" and "SecOps" are not on the list as they stand
             if team.lower() in text.lower():
                 assert check_action(text, ALL_TEAMS_PROMPT, TEAMS) == [], text
+
+
+def test_bold_does_not_hide_a_made_up_team():
+    assert _unknown_teams("Work with the **Cloud Infrastructure** team.") == ["Cloud Infrastructure team"]
+    assert _unknown_teams("Work with the **Cloud Ops** team.") == []
+
+
+def test_long_text_is_checked_quickly():
+    start = time.perf_counter()
+    _unknown_teams("Aa " * 20000)
+    assert time.perf_counter() - start < 2
 
 
 def test_team_names_on_two_lines_are_not_one_name():

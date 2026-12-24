@@ -76,6 +76,7 @@ jobs:
           curl -fsS http://127.0.0.1:8501/_stcore/health
           test "$(docker exec sla id -u)" != 0
           docker exec sla python -c "import config; assert config.APP_VERSION.startswith('ci-'), config.APP_VERSION"
+          docker exec sla python -c "from zoneinfo import ZoneInfo; ZoneInfo('Asia/Kuala_Lumpur')"
       - name: Logs on failure
         if: failure()
         run: docker logs sla || true
