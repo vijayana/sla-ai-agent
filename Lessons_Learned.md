@@ -344,5 +344,6 @@ Open to the network: The app has no login but listened on every network interfac
 Also: Enter submits a question, one message instead of empty charts, the top numbers say "all tickets", "Top 10" now says how many of how many are shown, one bar colour, no repeated chart titles, and tabs that wrap on a phone.
 Proof: Each tested fix was broken once. Two breaks were not caught at first. One test had to click once more to see the old answer come back. The other showed that a line of code did nothing, so it was removed. Every tab was then used in a real browser at 1440 and 390 px.
 Ollama stopped: Ask Your Data showed a raw Python error and the tabs after it did not load. It now says to check Ollama, and the other tabs work (added in review).
-Still open: On a phone the Priority filter is one line, so P4 is off its edge. The "Cloud Infrastructure team" action from LL-32 is not fixed. docs/SLA-Agent-Boss-OnePager.png promises breach warnings and hourly checks that the app does not have.
+Still open: On a phone the Priority filter is one line, so P4 is off its edge. The "Cloud Infrastructure team" action from LL-32 is not fixed.
+One-pager: docs/SLA-Agent-Boss-OnePager.png promised breach warnings, hourly checks and a daily report that the app does not have. It was redrawn after this PR to show only what works today.
 Lesson: When a break is not caught, either the test or the code is wrong. Find out which. And a document that says "local only" is a claim to test, not a fact.
