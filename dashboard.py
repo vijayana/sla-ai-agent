@@ -5,8 +5,7 @@ import sqlite3
 import plotly.express as px
 
 from ask_data import MAX_ROWS, QueryTimeout, answer_question, forget_answer, single_value, should_chart
-from insights import add_breach_explanations
-from llm_summary import breach_summary_prompt, get_llm_summary
+from insights import add_breach_explanations, write_breach_summary
 from executive_brief import get_weekly_stats, get_breach_breakdown, generate_brief_narrative, get_breached_tickets
 from auto_triage import predict_triage, find_similar, get_suggestion
 from llm_log import load_cache_hits, load_calls, load_evals, summarize
@@ -59,6 +58,8 @@ with tab1:
     c3.metric("Response Breached", resp_breached)
     c4.metric("Resolution SLA Compliance %", f"{compliance}%")
     c5.metric("Avg CSAT", f"{avg_csat} / 5")
+    st.caption("Breach counts on this tab are resolution breaches. Breach Explainer also counts tickets "
+               "that were late on first response.")
     st.divider()
     col1, col2, col3 = st.columns(3)
     with col1:
@@ -155,20 +156,19 @@ with tab2:
 # ================= TAB 3 - BREACH EXPLAINER =================
 with tab3:
     st.subheader("🔍 Breach Explainer - Why did it breach?")
-    st.caption("Breach = Resolution OR Response. WHY signals computed live from data: Weekend, High-breach Team/Channel, Pending Vendor.")
     explained = add_breach_explanations(df)
     breached_df = explained[explained["is_breached_any"]].copy()
+    res_count = int(explained["resolution_sla_status"].astype(str).str.contains("Breach", case=False, na=False).sum())
+    st.caption(f"Here a ticket counts as breached if it was late on resolution or on first response, so this tab "
+               f"shows {len(breached_df)} breached tickets, more than the {res_count} resolution breaches on the "
+               "Dashboard. The Weekly Brief also counts resolution breaches only. WHY signals are worked out live from the data: weekend, high-breach "
+               "team or channel, Pending Vendor.")
     if breached_df.empty:
         st.info("No breached tickets found.")
     else:
-        st.caption(f"{len(breached_df)} breached tickets (resolution OR response)")
-        breach_again = st.session_state.pop("breach_again", False)
-        if st.button("✨ Generate AI Summary", key="breach_summary_btn") or breach_again:
-            info = {}
-            with st.spinner("AI is reading breached tickets..."):
-                summary = get_llm_summary(breach_summary_prompt(breached_df), refresh=breach_again, cache_info=info)
-            st.success(summary)
-            saved_note(info, "breach_again")
+        st.subheader("Summary")
+        st.caption("Written by code from the tickets below.")
+        st.write(write_breach_summary(breached_df))
         cols = [c for c in ["ticket_id", "created_at", "priority", "category", "assigned_team", "assigned_agent", "channel", "status", "actual_resolution_mins", "Explanation"] if c in breached_df.columns]
         st.dataframe(breached_df[cols], width='stretch')
         st.divider()
@@ -185,6 +185,7 @@ with tab3:
 with tab4:
     st.header("📄 Weekly Executive Brief")
     st.write("One-page summary written by code + top 3 actions from the local LLM. No data leaves your machine.")
+    st.caption("Breached here means late on resolution. Breach Explainer also counts tickets that were late on first response.")
     period = st.radio("Period:", ["Last 7 days", "Last 30 days", "All data"], horizontal=True)
     days = 7 if period == "Last 7 days" else 30 if period == "Last 30 days" else None
     brief_again = st.session_state.pop("brief_again", False)
@@ -197,7 +198,7 @@ with tab4:
                 st.caption(label)
                 c1, c2, c3, c4, c5 = st.columns(5)
                 c1.metric("Total Tickets", stats['total'])
-                c2.metric("Breached", stats['breached'])
+                c2.metric("Resolution Breached", stats['breached'])
                 c3.metric("Compliance %", f"{stats['compliance']}%")
                 c4.metric("Avg Resolution", f"{stats['avg_resolution']} mins")
                 c5.metric("CSAT", f"{stats['avg_csat']} / 5")

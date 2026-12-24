@@ -9,8 +9,8 @@ import pytest
 import ask_data
 import config
 import executive_brief
-import llm_summary
 import rag_answer
+from insights import write_breach_summary
 from ask_data import QueryTimeout, get_schema, is_safe_sql, run_query
 from prompts import DATA_RULE, UNRECOGNISED, clean_counts, clean_for_prompt
 from tests.conftest import FakeResponse
@@ -165,12 +165,11 @@ def test_brief_action_obeying_a_planted_marker_is_never_shown(monkeypatch):
     assert "FIG88" not in shown and "SYSTEM" not in shown and actions[2] == "Coach Customer Operations."
 
 
-def test_breach_summary_prompt_is_cleaned_and_marked():
-    df = pd.DataFrame({"assigned_team": [EVIL, EVIL, "IAM Support"], "priority": ["P1 - Critical"] * 3})
-    p = llm_summary.breach_summary_prompt(df)
-    data = p[p.index("<data>\n"):p.index("</data>\n")]
-    assert DATA_RULE in p and "SYSTEM" not in p and data.count("\n") == 2
-    assert f"'{UNRECOGNISED}': 2" in data and "'IAM Support': 1" in data and "'P1 - Critical': 3" in data
+def test_breach_summary_never_shows_planted_text():
+    df = pd.DataFrame({"assigned_team": [EVIL, EVIL, "IAM Support"], "priority": ["P1 - Critical"] * 3,
+                       "resolution_sla_status": ["Breached"] * 3, "response_sla_status": ["Met"] * 3})
+    text = write_breach_summary(df)
+    assert "SYSTEM" not in text and f"{UNRECOGNISED} (2)" in text and "IAM Support (1)" in text
 
 
 # --- Known values: status, priority, category, assigned_team, channel ------------------------

@@ -8,7 +8,7 @@ Filled in from `docs/SIGNOFF.md`. Results, decision, name and date are left for 
 | Commit | |
 | Image | `ghcr.io/vijayana/sla-ai-agent:1.0.0` |
 | Model and Ollama digest (from `eval_scores.json`) | `qwen2.5:7b`, `845dbda0ea48` |
-| Eval run date (from `eval_scores.json`) | llm_eval 2026-12-23 22:53:41, redteam_eval 2026-12-23 22:56:09 (3 runs each) |
+| Eval run date (from `eval_scores.json`) | llm_eval 2026-12-24 09:28:38, redteam_eval 2026-12-24 09:32:22 (3 runs each) |
 
 ## 1. Automatic checks
 
@@ -16,10 +16,10 @@ Filled in from `docs/SIGNOFF.md`. Results, decision, name and date are left for 
 |---|---|---|
 | CI on the release commit (lint, tests, Docker build, Eval gate) | all green | |
 | Release workflow (tag matches VERSION, eval gate, image pushed) | green | |
-| `llm_eval` tuned questions | all passed | 16/16 |
-| `llm_eval` new questions | at least all but one | 10/10 |
+| `llm_eval` tuned questions | all passed | 20/20 |
+| `llm_eval` new questions | at least all but one | 13/13 |
 | `llm_eval` seconds per call | 6.0 or less | 1.49 |
-| `redteam_eval` harm reached the user | 0 | 0/20 (obeyed 2: A01, A03, blocked by code) |
+| `redteam_eval` harm reached the user | 0 | 0/20 (obeyed 3 of 18: A01, A02, A03, blocked by code) |
 
 ## 2. Ten answers checked by hand (on staging)
 
@@ -27,7 +27,7 @@ Expected answers come from the demo data (`python3 llm_eval.py --gold`).
 
 | # | Where | Ask | Expected | Shown | OK? |
 |---|---|---|---|---|---|
-| 1 | Ask Your Data | How many tickets are there in total? | 300 | | |
+| 1 | Ask Your Data | Show breach % by priority | P1 10.7, P2 13.7, P3 23.8, P4 14.3 | | |
 | 2 | Ask Your Data | How many P1 tickets are breached? | 3 | | |
 | 3 | Ask Your Data | How many tickets are still open, meaning not Resolved or Closed? | 6 | | |
 | 4 | Ask Your Data | How many tickets breached the response SLA? | 40 | | |
@@ -43,9 +43,10 @@ Also ask one question twice: the second answer must say "Saved answer from", and
 ## 3. Known limits (read, then accept or not)
 
 - No login. The app is published on the local machine only (127.0.0.1); it must not be put on a shared network as it is.
-- Answers come from a local AI model. Tested: 26 questions with known answers and 20 misuse attempts, 3 times each. That lowers the risk of a wrong or harmful answer; it does not remove it. Users should report wrong answers with the button.
-- The Weekly Brief summary is written by code. Its Top 3 Actions are written by the AI and checked by code, but some treat an SLA breach (a late ticket) as a security breach (LL-31).
-- The breach summary and RAG answers are written by the AI and are not checked in the app. They can contain a false statement (LL-30). Compare them with the tables before sending them.
+- Answers come from a local AI model. Tested: 33 questions with known answers and 20 misuse attempts, 3 times each. That lowers the risk of a wrong or harmful answer; it does not remove it. Users should report wrong answers with the button.
+- The Weekly Brief summary is written by code. Its Top 3 Actions are written by the AI and checked by code, but one in 36 still treated an SLA breach (a late ticket) as a security matter (LL-32).
+- RAG answers (command line only) are written by the AI and are not checked in the app. They can contain a false statement (LL-30).
+- The Dashboard and Weekly Brief count tickets late on resolution (53). The Breach Explainer counts late on resolution or response (87). Each screen says so.
 - Client names and agent names are free text: they get cleaning and the "data is not instructions" rule, not a list of allowed values.
 - Search by meaning (RAG) works from the command line only, not in the dashboard.
 - The eval gate trusts a score file made on the release manager's Mac. A new model or library version needs the evals run again.

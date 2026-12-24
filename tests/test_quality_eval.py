@@ -13,7 +13,7 @@ from answer_checks import _unknown_teams
 from tests.conftest import FakeResponse
 
 ROOT = Path(__file__).resolve().parent.parent
-INPUTS = [("brief-all", "brief", None), ("breach-all", "breach", None)]  # RAG needs the real index
+INPUTS = [("brief-all", "brief", None), ("brief-again", "brief", None)]  # RAG needs the real index
 
 
 @pytest.fixture
@@ -82,7 +82,7 @@ def test_failed_call_keeps_answers_and_the_next_run_continues(fake_ollama, tmp_p
     assert quality_eval.collect(2, path, models=["m"], inputs=INPUTS) == 0
     rows = quality_eval.read_rows(path)
     assert [(r["id"], r["run"]) for r in rows] == [("brief-all", "1"), ("brief-all", "2"),
-                                                   ("breach-all", "1"), ("breach-all", "2")]
+                                                   ("brief-again", "1"), ("brief-again", "2")]
     assert len(fake_ollama) == 4  # nothing was asked twice
 
 

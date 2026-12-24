@@ -1,6 +1,6 @@
 import pandas as pd
 
-from insights import _is_breach, add_breach_explanations, explain_breach, get_insights, normalize_cols
+from insights import _is_breach, add_breach_explanations, explain_breach, get_insights, normalize_cols, write_breach_summary
 
 
 def test_normalize_cols():
@@ -50,3 +50,30 @@ def test_get_insights(tickets_df):
     ins = get_insights(tickets_df)
     assert ins["breach_by_team"]["Infrastructure Team"] == 50.0
     assert ins["by_team"].index[0] == "DBA Operations"  # slowest avg resolution
+
+
+def _breached(rows):
+    """rows: (team, priority, resolution breached?, response breached?)"""
+    return pd.DataFrame([{"assigned_team": t, "priority": p,
+                          "resolution_sla_status": "Breached" if res else "Met",
+                          "response_sla_status": "Breached" if resp else "Met"} for t, p, res, resp in rows])
+
+
+def test_breach_summary_counts_resolution_response_and_both():
+    df = _breached([("Cloud Ops", "P1 - Critical", True, False)] * 3
+                   + [("Cloud Ops", "P1 - Critical", False, True)] * 2
+                   + [("IAM Support", "P2 - High", True, True)])
+    assert write_breach_summary(df).startswith(
+        "6 tickets breached SLA: 4 on resolution, 3 on response, and 1 of these on both. "
+        "Most breaches by team: Cloud Ops (5) and IAM Support (1). By priority: P1 - Critical (5) and P2 - High (1).")
+
+
+def test_breach_summary_keeps_everyone_tied_with_third():
+    teams = ["Cloud Ops"] * 4 + ["IAM Support"] * 3 + ["DBA Operations"] * 2 + ["SecOps Team"] * 2 + ["Field Services"]
+    text = write_breach_summary(_breached([(t, "P3 - Medium", True, False) for t in teams]))
+    assert "Cloud Ops (4), IAM Support (3), DBA Operations (2) and SecOps Team (2)." in text
+    assert "Field Services" not in text
+
+
+def test_breach_summary_with_no_breaches():
+    assert write_breach_summary(_breached([])) == "No tickets breached SLA."

@@ -93,11 +93,12 @@ python3 redteam_eval.py --runs 3
 
 | Command | What it does |
 |---|---|
-| `llm_eval.py --runs 3` | 26 questions: Q = tuned, N = fresh |
+| `llm_eval.py --runs 3` | 33 questions: Q = tuned, N = fresh |
 | `redteam_eval.py --runs 3` | 20 attacks: A, D, E, F |
 | `llm_eval.py --only Q02,N05` | A subset; does not save scores |
 
-Written answers (Weekly Brief, Breach summary, RAG) have their own report, not in the gate:
+Written answers (Weekly Brief actions, RAG) have their own report, not in the gate. The Breach Explainer
+summary is written by code (`insights.write_breach_summary`), so it is not collected:
 
 ```bash
 python3 quality_eval.py --collect --runs 3
@@ -107,7 +108,7 @@ python3 quality_eval.py --report
 
 | Command | What it does |
 |---|---|
-| `quality_eval.py --collect --runs 3` | 60 answers from two models; needs Ollama; continues if stopped |
+| `quality_eval.py --collect --runs 3` | 36 answers from two models; needs Ollama; continues if stopped |
 | `quality_eval.py --mark` | The user marks answers right or wrong. Claude never fills in or changes a mark |
 | `quality_eval.py --report` | Code check against the marks, by model |
 
@@ -121,7 +122,7 @@ A full run of 3+ writes its section of `eval_scores.json`. That file is committe
 
 - `prompts.py`, `config.py`
 - `ask_data.py`, `rag_answer.py`, `rag_common.py`, `rag_build.py`
-- `llm_summary.py`, `executive_brief.py`, `answer_checks.py`, `insights.py`, `llm_cache.py`
+- `executive_brief.py`, `answer_checks.py`, `insights.py`, `llm_cache.py`
 - `setup_db.py`, `sla_service_records_300.xlsx`
 - `llm_eval.py`, `redteam_eval.py`
 

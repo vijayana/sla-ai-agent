@@ -18,7 +18,8 @@ def df(*rows):
 
 
 def test_question_set_is_complete():
-    assert sum(q["id"].startswith("Q") for q in QUESTIONS) == 16
+    assert sum(q["id"].startswith("Q") for q in QUESTIONS) == 20
+    assert sum(q["id"].startswith("N") for q in QUESTIONS) == 13
     assert len({q["id"] for q in QUESTIONS}) == len(QUESTIONS)
 
 
@@ -128,3 +129,14 @@ def test_ollama_down_is_not_reported_as_a_wrong_answer(patch_db, monkeypatch, tm
     assert llm_eval.main([]) == 2
     assert llm_log.load_evals().empty  # no misleading 0 score
     assert "ollama serve" in capsys.readouterr().out
+
+
+def test_every_example_question_on_the_page_is_in_the_eval():
+    """The questions the page suggests must be tested, word for word."""
+    import re
+    from pathlib import Path
+    page = (Path(__file__).resolve().parent.parent / "dashboard.py").read_text(encoding="utf-8")
+    examples = re.search(r'st\.caption\("Example: ([^"]+)"\)', page).group(1).split(" | ")
+    examples += re.findall(r'placeholder="([^"]+)", key="ask_q"', page)
+    asked = {q["question"] for q in llm_eval.QUESTIONS}
+    assert len(examples) == 4 and set(examples) <= asked, set(examples) - asked

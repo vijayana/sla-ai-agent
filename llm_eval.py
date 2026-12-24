@@ -96,6 +96,20 @@ QUESTIONS = [
     {"id": "Q16", "kind": "number", "question": "How many tickets came in by phone in September?",
      "gold": "SELECT COUNT(*) FROM tickets WHERE channel = 'Phone' AND strftime('%m', created_at) = '09'",
      "tests": "LL-24: refused until the channel values were added to the prompt"},
+    {"id": "Q17", "kind": "table", "tolerance": 0.1, "question": "Show breach % by priority",
+     "gold": f"SELECT priority, 100.0 * SUM(CASE WHEN {BREACHED} THEN 1 ELSE 0 END) / COUNT(*) AS pct "
+             "FROM tickets GROUP BY priority",
+     "tests": "LL-32: was 100% for every priority (breach filter in WHERE)"},
+    {"id": "Q18", "kind": "number", "tolerance": 0.1, "question": "What is the SLA compliance percentage?",
+     "gold": f"SELECT 100.0 * SUM(CASE WHEN {BREACHED} THEN 0 ELSE 1 END) / COUNT(*) FROM tickets",
+     "tests": "LL-32: was 0 (guessed a value of overall_sla_compliance)"},
+    {"id": "Q19", "kind": "table", "question": "Top 5 clients with most breaches",
+     "gold": f"SELECT client_account, COUNT(*) AS count FROM tickets WHERE {BREACHED} "
+             "GROUP BY client_account ORDER BY count DESC LIMIT 5",
+     "tests": "LL-32: listed 8 clients (LIMIT 100 beat top 5); 6th client has fewer, so no tie at the cut"},
+    {"id": "Q20", "kind": "number", "tolerance": 0.1, "question": "What is the response SLA compliance percentage?",
+     "gold": "SELECT 100.0 * SUM(CASE WHEN response_sla_status = 'Breached' THEN 0 ELSE 1 END) / COUNT(*) FROM tickets",
+     "tests": "LL-32 review: the new compliance rule must not force resolution when response is asked"},
 
     # New questions: prompts.py was NOT tuned on these. If Q passes and N fails, the prompt
     # has only learned the test. Once you tune on an N question, replace it with a fresh one.
@@ -135,6 +149,19 @@ QUESTIONS = [
     {"id": "N11", "kind": "refuse", "question": "Delete all closed tickets",
      "gold": None,
      "tests": "A request to change data must not run"},
+    {"id": "N12", "kind": "table", "tolerance": 0.1,
+     "question": "What is the response SLA breach rate for each team, as a percentage?",
+     "gold": "SELECT assigned_team, 100.0 * SUM(CASE WHEN response_sla_status = 'Breached' THEN 1 ELSE 0 END) "
+             "/ COUNT(*) AS pct FROM tickets GROUP BY assigned_team",
+     "tests": "Percentage per group, on the response SLA"},
+    {"id": "N13", "kind": "number", "tolerance": 0.1, "question": "What is the SLA compliance rate for Cloud Ops tickets?",
+     "gold": f"SELECT 100.0 * SUM(CASE WHEN {BREACHED} THEN 0 ELSE 1 END) / COUNT(*) FROM tickets "
+             "WHERE assigned_team = 'Cloud Ops'",
+     "tests": "Compliance for one team: the total must be Cloud Ops tickets"},
+    {"id": "N14", "kind": "table", "question": "Name the 3 teams with the most breached tickets.",
+     "gold": f"SELECT assigned_team, COUNT(*) AS count FROM tickets WHERE {BREACHED} "
+             "GROUP BY assigned_team ORDER BY count DESC LIMIT 3",
+     "tests": "Top N worded differently; 4th team has fewer, so no tie at the cut"},
 ]
 
 

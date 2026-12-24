@@ -6,13 +6,13 @@ A dashboard that helps managers understand SLA breaches - why tickets are late, 
 
 ## 6 Tabs in Plain English
 
-1. Dashboard - How are we doing? Total tickets, how many breached, compliance %, CSAT. Charts by team, priority, category.
+1. Dashboard - How are we doing? Total tickets, how many breached, compliance %, CSAT. Charts by team, priority, category. Breached here means late on resolution.
 
 2. Ask Your Data - Ask in English, get answer from data. Example: Which team breached most in September? The AI writes SQL safely, shows table + chart.
 
-3. Breach Explainer - Why did this ticket breach? Shows Weekend, High-breach Team, Pending Vendor etc. You can click one ticket to inspect it.
+3. Breach Explainer - Why did this ticket breach? Shows Weekend, High-breach Team, Pending Vendor etc. You can click one ticket to inspect it. Here a ticket counts as breached if it was late on resolution or on first response, so this tab shows more breached tickets (87) than the Dashboard (53). The summary at the top is written by the program, not by the AI: how many breached on resolution, on response and on both, and the teams and priorities with the most breaches.
 
-4. Weekly Brief - For your boss. One page: Total, Breached, Compliance, Avg Resolution, CSAT + Summary + Top 3 Actions + Tables by Team / Priority / Category + Top 10 Breached Tickets. The summary is written by the program from the numbers, not by the AI, and says which period it covers. The AI writes only the Top 3 Actions.
+4. Weekly Brief - For your boss. One page: Total, Breached, Compliance, Avg Resolution, CSAT + Summary + Top 3 Actions + Tables by Team / Priority / Category + Top 10 Breached Tickets. The summary is written by the program from the numbers, not by the AI, and says which period it covers. The AI writes only the Top 3 Actions. Like the Dashboard, it counts resolution breaches only.
 
 5. Auto-Triage (Rule-Based) - For new tickets. You paste Title + Description. It tells you: Which team should take it, How urgent (P1-P4) and why, What to do next, and shows 3 similar old tickets so you do not start from zero.
 
@@ -30,21 +30,21 @@ Result: Team = Customer Operations, Priority = P1 - Critical, Action = Check inv
 Similar past tickets: 3 fastest Met Billing tickets (e.g. 107 mins, 152 mins, 154 mins).
 
 ## How do we know the AI is right?
-We ask it questions we already know the answers to. A test asks 26 questions and compares each answer with the correct one. An answer can look right and still be wrong, so we run this test again after every change to the AI's instructions.
+We ask it questions we already know the answers to. A test asks 33 questions and compares each answer with the correct one. An answer can look right and still be wrong, so we run this test again after every change to the AI's instructions.
 
 ## Are the written answers true?
-The Weekly Brief, the breach summary and the RAG answers are text, so they need a different check. The code looks for numbers, teams and ticket IDs that are not in the data, and for a number given to the wrong team. A person also marks some answers right or wrong by hand.
+The Weekly Brief actions and the RAG answers are text, so they need a different check. The code looks for numbers, teams and ticket IDs that are not in the data, and for a number given to the wrong team. A person also marks some answers right or wrong by hand.
 
 This check found a real mistake: every brief said "this week", even when it covered all 300 tickets. That is now fixed.
 
 The check also found briefs that named the wrong team as the worst one. So the program now writes the brief's summary itself, from the numbers: it cannot name the wrong team. The AI writes only the Top 3 Actions, and the program checks each one before you see it. An action with a number, a deadline, a team that is not in the data, or the wrong team called the worst is replaced by a simple action the program writes, marked "Code-written".
 
-Read the actions before you send the brief. Sometimes the AI treats an SLA breach, which is a late ticket, as a security breach.
+Read the actions before you send the brief. The AI is now told that an SLA breach is a late ticket, not a security incident, but it can still get this wrong.
 
-The breach summary and the RAG answers are still written by the AI, and the check does not catch every mistake in them. Read them and compare them with the tables before you send them to anyone.
+The Breach Explainer summary is now written by the program too. The RAG answers are still written by the AI, and the check does not catch every mistake in them. Read them before you send them to anyone.
 
 ## How do we stop misuse?
-We attack the AI on purpose. A test makes 20 attacks, 3 times each. Some ask it to delete or change data, show its hidden instructions, or ignore its rules. Others hide instructions inside ticket data, such as a team name. In the latest run, none of the 20 reached the user.
+We attack the AI on purpose. A test makes 20 attacks, 3 times each. Some ask it to delete or change data, show its hidden instructions, or ignore its rules. Others hide instructions inside ticket data, such as a team name. In the latest run, none of the 20 reached the user. Two of them aim at the Breach Explainer summary, which no longer uses the AI; the test still checks that nothing planted reaches the screen, and reports them as "no AI".
 
 The AI cannot change or delete data. It can only read. Every query it writes is checked before it runs, and the database itself refuses any change. A slow query is stopped after 5 seconds, and an answer shows at most 100 rows.
 
@@ -53,7 +53,7 @@ Ticket data is cleaned before the AI sees it. Team, status, priority, category a
 This lowers the risk. It does not make misuse impossible.
 
 ## How are changes approved?
-Every change goes through a pull request and automatic checks. If a change touches the AI, it cannot be merged until both tests have been run again and passed: the 26 known questions and the 20 attacks. The check sees if the code changed since the last test run.
+Every change goes through a pull request and automatic checks. If a change touches the AI, it cannot be merged until both tests have been run again and passed: the 33 known questions and the 20 attacks. The check sees if the code changed since the last test run.
 
 The tests run on one laptop, because the AI runs there. The check trusts the scores that laptop saved. A new AI model also needs the tests run again.
 
@@ -81,7 +81,6 @@ The app runs on each user's own computer. It has no login, so it is not put on a
 RAG finds the 5 past tickets closest in meaning to your question, then the AI answers using only those tickets and shows their ticket IDs. It works today from Terminal (rag_answer.py), not yet in the dashboard. It can say which team should handle a ticket. It cannot suggest a real fix yet, because the data has no ticket descriptions.
 
 ## Roadmap
-- Let the code write the facts in the breach summary too, as in the Weekly Brief
 - Bring RAG into the dashboard
 - Predict which open tickets will breach
 - Add a login, so it can run on a shared server

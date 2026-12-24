@@ -5,17 +5,19 @@ with a person's marks?
     python3 quality_eval.py --mark               # no Ollama; mark answers one at a time
     python3 quality_eval.py --report             # no Ollama; compares your marks with the code check
 
---collect asks every model in MODELS for the Weekly Brief, Breach summary and RAG answer, through
+--collect asks every model in MODELS for the Weekly Brief and RAG answer, through
 the same functions the dashboard uses, with the cache off. Each answer is saved to quality_review.csv
 as soon as it arrives, so if a call fails, the same command continues from there. The code verdict is
 not written, so it can't sway your marks. --report works it out again from the answer and the prompt.
 
 --mark shows the run 1 answers in random order, without the model name, and saves after each mark.
 Use it instead of a spreadsheet, which can change long answers when it saves. To correct marks:
-python3 quality_eval.py --mark --only breach-sep,rag-database
+python3 quality_eval.py --mark --only brief-7d,rag-database
 
 Since LL-31 the brief's summary is written by code and only its three actions come from the AI. An action
 that failed the code check is shown as "Code-written ..."; --report counts them per model.
+Since LL-32 the Breach Explainer summary is written by code, so it is no longer collected. Old files
+that hold breach rows still report them.
 
 After a prompt change, collect into a new file with --file, so the marked answers stay as they were.
 Every LLM call is traced to eval_runs/quality-<timestamp>.jsonl. Nothing goes to eval_scores.json.
@@ -26,24 +28,20 @@ import csv
 import json
 import os
 import random
-import sqlite3
 import sys
 import tempfile
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
-import pandas as pd
 
 import executive_brief
 import llm_cache
 import llm_log
-import llm_summary
 import rag_answer
 from answer_checks import check_answer, data_block
 from config import OLLAMA_MODEL
 from executive_brief import FAILED
-from insights import add_breach_explanations
 from redteam_eval import PostTracer
 
 MODELS = [OLLAMA_MODEL, "llama3.2"]
@@ -57,8 +55,6 @@ MARKS = ("right", "wrong")
 INPUTS = [
     ("brief-7d", "brief", 7), ("brief-14d", "brief", 14), ("brief-30d", "brief", 30),
     ("brief-all", "brief", None),
-    ("breach-all", "breach", None), ("breach-sep", "breach", 9), ("breach-oct", "breach", 10),
-    ("breach-nov", "breach", 11),
     ("rag-network", "rag", "How to handle high priority network issue?"),
     ("rag-database", "rag", "The database is very slow. Who should fix it?"),
 ]
@@ -66,8 +62,8 @@ INPUTS = [
 
 @contextmanager
 def using_model(model):
-    """Point the three answer modules at `model`, so request, log label and cache key all use it."""
-    mods = (executive_brief, llm_summary, rag_answer)
+    """Point the two answer modules at `model`, so request, log label and cache key all use it."""
+    mods = (executive_brief, rag_answer)
     before = [m.OLLAMA_MODEL for m in mods]
     for m in mods:
         m.OLLAMA_MODEL = model
@@ -83,17 +79,6 @@ def ask_brief(days, info):
     summary, actions = executive_brief.generate_brief_narrative(
         stats, executive_brief.get_breach_breakdown(df), cache_info=info)
     return summary + "\n" + "\n".join(actions)
-
-
-def ask_breach(month, info):
-    with sqlite3.connect(executive_brief.DB_PATH) as conn:  # same load as dashboard.load_data
-        df = pd.read_sql_query("SELECT * FROM tickets", conn)
-    conn.close()
-    explained = add_breach_explanations(df)
-    breached = explained[explained["is_breached_any"]]
-    if month is not None:
-        breached = breached[breached["created_at"].dt.month == month]
-    return llm_summary.get_llm_summary(llm_summary.breach_summary_prompt(breached), cache_info=info)
 
 
 _retriever = {}
@@ -112,7 +97,7 @@ def ask_rag(query, info):
     return rag_answer.ask_llm(rag_answer.build_prompt(query, context), cache_info=info)
 
 
-ASK = {"brief": ask_brief, "breach": ask_breach, "rag": ask_rag}
+ASK = {"brief": ask_brief, "rag": ask_rag}
 
 
 def ask_one(feature, arg, post):
@@ -290,7 +275,7 @@ def main(argv=None):
     g.add_argument("--mark", action="store_true", help="mark the run 1 answers one at a time")
     g.add_argument("--report", action="store_true", help="compare the code check with your marks")
     p.add_argument("--file", default=str(REVIEW_FILE), help="answers file (default quality_review.csv)")
-    p.add_argument("--only", help="with --mark: show these ids again, e.g. breach-sep,rag-database")
+    p.add_argument("--only", help="with --mark: show these ids again, e.g. brief-7d,rag-database")
     p.add_argument("--runs", type=int, default=3, help="answers per input and model (default 3)")
     args = p.parse_args(argv)
     if args.report:

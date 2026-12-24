@@ -151,7 +151,8 @@ def ask_llm_for_sql(question, schema, feature="text_to_sql", refresh=False, cach
     sql = res["message"]["content"].strip()
     # Clean markdown if LLM adds it
     sql = sql.replace("```sql", "").replace("```", "").strip()
-    return sql
+    # Sometimes it repeats the prompt's "SQL:" label; is_safe_sql would refuse the good query behind it
+    return re.sub(r"^SQL:\s*", "", sql, flags=re.I)
 
 
 def forget_answer(question, feature="text_to_sql"):

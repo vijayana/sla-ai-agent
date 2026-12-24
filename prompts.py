@@ -43,23 +43,25 @@ Rules:
 - {data_rule}
 - ONLY ONE SELECT statement
 - ONLY use tables/columns from schema above
-- Always add LIMIT 100
-- If column missing, return: CANNOT_ANSWER
+- If the question asks for the top N (e.g. 'top 5'), use LIMIT N. Otherwise add LIMIT 100
+- Return CANNOT_ANSWER only if no column in the schema holds what the question asks for. Several filters in one question are fine: join them with AND
 - Return ONLY the SQL, no explanation.
 - For breach: use LOWER(resolution_sla_status) LIKE '%breach%' - DO NOT use = 'breached', case matters
 - If the question says response SLA, use response_sla_status instead of resolution_sla_status
 - Resolution time is actual_resolution_mins. Response time is actual_response_mins. The *_target_mins columns are SLA targets, not actual times
 - For average: use AVG(column)
 - ONLY if the question asks for a percentage: use 100.0 * part / total, so decimals are kept
+- For a percentage per group (e.g. 'breach % by team'): SELECT the group column and 100.0 * SUM(CASE WHEN <condition> THEN 1 ELSE 0 END) / COUNT(*) AS pct FROM tickets GROUP BY the group column. Put the condition in CASE, not in WHERE, or every group shows 100
+- SLA compliance % is 100.0 * SUM(CASE WHEN LOWER(resolution_sla_status) NOT LIKE '%breach%' THEN 1 ELSE 0 END) / COUNT(*). If the question says response SLA, use response_sla_status in it. Never use overall_sla_compliance
 - Filter on created_at ONLY if the question names a month or date. Otherwise use ALL tickets, with no date filter
 - For month: use strftime('%m', created_at) = '09' for Sep, '10' for Oct, '11' for Nov - DO NOT guess year 2023
 - For year: if user says month without year, do NOT add a year filter, only month filter
 - Filter text columns ONLY with the exact stored values listed above. If the user gives a short form or abbreviation, map it to the matching stored value.
 - The table holds only 2026-09 to 2026-11, so all tickets needs no date filter.
-- IMPORTANT: If the question asks which, top, per, for each or by (e.g. 'which team breached most', 'tickets by channel'), you MUST SELECT the group column AND COUNT(*) AS count. Example: SELECT assigned_team, COUNT(*) AS count FROM tickets ... GROUP BY assigned_team ORDER BY count DESC
+- IMPORTANT: If the question asks which, top, per, for each or by (e.g. 'which team breached most', 'tickets by channel'), you MUST SELECT the group column AND COUNT(*) AS count, unless it asks for a percentage or average per group. Example: SELECT assigned_team, COUNT(*) AS count FROM tickets ... GROUP BY assigned_team ORDER BY count DESC
 - A plain 'how many' question without which, top, per, for each or by returns one number: SELECT COUNT(*) AS count FROM tickets WHERE ... with no GROUP BY
 """
 
 # TODO #2 - BREACH_EXPLAINER_SYSTEM - add later
 # TODO #3 - WEEKLY_BRIEF_SYSTEM - add later
-# TODO - Move old prompts from llm_summary.py / insights.py here later
+# TODO - Move old prompts from insights.py here later

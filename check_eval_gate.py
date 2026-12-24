@@ -24,13 +24,13 @@ SCORES_FILE = ROOT / "eval_scores.json"
 # tests/test_eval_gate.py fails if a file that calls the LLM or imports prompts is missing here.
 FINGERPRINT_FILES = [
     "prompts.py", "config.py", "ask_data.py", "rag_answer.py", "rag_common.py", "rag_build.py",
-    "llm_summary.py", "executive_brief.py", "answer_checks.py", "insights.py", "llm_cache.py", "setup_db.py",
+    "executive_brief.py", "answer_checks.py", "insights.py", "llm_cache.py", "setup_db.py",
     "sla_service_records_300.xlsx", "llm_eval.py", "redteam_eval.py",
 ]
 TEXT_SUFFIXES = {".py", ".json", ".md", ".txt"}
 
 MIN_RUNS = 3
-MAX_NEW_FAILURES = 1      # new (not tuned) questions: 9/10 is the floor
+MAX_NEW_FAILURES = 1      # new (not tuned) questions: at most one may fail (12/13 today)
 MAX_SECONDS_PER_CALL = 6.0
 
 COMMANDS = {"llm_eval": "python3 llm_eval.py --runs 3", "redteam_eval": "python3 redteam_eval.py --runs 3"}

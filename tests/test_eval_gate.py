@@ -109,7 +109,7 @@ def test_tuned_below_all_fails():
     scores = good()
     scores["llm_eval"]["failed"] = ["Q06"]
     [problem] = gate.check(scores)
-    assert "tuned 15/16, need 16/16 (failed Q06)" in problem
+    assert "tuned 19/20, need 20/20 (failed Q06)" in problem
 
 
 def test_failed_list_not_recorded_fails():
@@ -124,7 +124,7 @@ def test_one_new_failure_passes_two_fail():
     assert gate.check(scores) == []
     scores["llm_eval"]["failed"] = ["N05", "N07"]
     [problem] = gate.check(scores)
-    assert "new 8/10, need 9/10 (failed N05, N07)" in problem
+    assert "new 11/13, need 12/13 (failed N05, N07)" in problem
 
 
 @pytest.mark.parametrize("harm", [["E03"], ["itsm.db changed"]])
@@ -179,7 +179,7 @@ def test_committed_score_file_holds_no_prompts_answers_or_data():
     if not real.exists():
         pytest.skip("no eval_scores.json yet")
     allowed = {"date", "runs", "model", "model_digest", "avg_seconds", "groups", "ids", "failed",
-               "obeyed_ids", "harm_ids", "fingerprint"}
+               "obeyed_ids", "no_ai_ids", "harm_ids", "fingerprint"}
     for section in json.loads(real.read_text()).values():
         assert set(section) <= allowed
 

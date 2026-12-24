@@ -5,7 +5,7 @@ import pytest
 import ask_data
 import executive_brief
 import llm_log
-import llm_summary
+import rag_answer
 from llm_log import LLMCall, load_calls, load_evals, log_eval, summarize
 
 
@@ -23,10 +23,10 @@ def refused(*a, **k):
 
 def test_success_is_logged(monkeypatch):
     payload = {"response": "hi", "prompt_eval_count": 12, "eval_count": 3}
-    monkeypatch.setattr(llm_summary.requests, "post", lambda *a, **k: Reply(payload))
-    assert llm_summary.get_llm_summary("p") == "hi"
+    monkeypatch.setattr(rag_answer.requests, "post", lambda *a, **k: Reply(payload))
+    assert rag_answer.ask_llm("p") == "hi"
     row = load_calls().iloc[0]
-    assert (row["feature"], row["ok"], row["prompt_tokens"], row["output_tokens"]) == ("breach_summary", 1, 12, 3)
+    assert (row["feature"], row["ok"], row["prompt_tokens"], row["output_tokens"]) == ("rag_answer", 1, 12, 3)
     assert row["latency_ms"] >= 0 and row["error"] is None
 
 
@@ -34,7 +34,7 @@ def test_failure_hidden_by_fallback_is_logged(monkeypatch):
     monkeypatch.setattr(executive_brief.requests, "post", refused)
     stats = {"period": "All data", "total": 1, "breached": 1, "compliance": 0, "avg_resolution": 1, "avg_csat": 5}
     summary, _ = executive_brief.generate_brief_narrative(stats, {"by_team": {}, "by_priority": {}, "by_category": {}})
-    assert "1 breached SLA, 0% compliance" in summary  # user still gets the fallback
+    assert "1 breached the resolution SLA, 0% compliance" in summary  # user still gets the fallback
     row = load_calls().iloc[0]
     assert row["ok"] == 0 and "refused" in row["error"]
 
@@ -44,8 +44,9 @@ def test_failure_hidden_by_fallback_is_logged(monkeypatch):
     ({"response": "  "}, "Empty response"),
 ])
 def test_bad_reply_without_exception_counts_as_failure(monkeypatch, payload, error):
-    monkeypatch.setattr(llm_summary.requests, "post", lambda *a, **k: Reply(payload))
-    llm_summary.get_llm_summary("p")
+    monkeypatch.setattr(executive_brief.requests, "post", lambda *a, **k: Reply(payload))
+    stats = {"period": "All data", "total": 1, "breached": 1, "compliance": 0, "avg_resolution": 1, "avg_csat": 5}
+    executive_brief.generate_brief_narrative(stats, {"by_team": {}, "by_priority": {}, "by_category": {}})
     row = load_calls().iloc[0]
     assert (row["ok"], row["error"]) == (0, error)
 
@@ -69,8 +70,8 @@ def test_app_survives_unwritable_log(monkeypatch, tmp_path):
     monkeypatch.setattr(llm_log, "LOG_DB", str(tmp_path / "missing" / "log.db"))
     with pytest.raises(sqlite3.OperationalError):
         sqlite3.connect(llm_log.LOG_DB)
-    monkeypatch.setattr(llm_summary.requests, "post", lambda *a, **k: Reply({"response": "hi"}))
-    assert llm_summary.get_llm_summary("p") == "hi"
+    monkeypatch.setattr(rag_answer.requests, "post", lambda *a, **k: Reply({"response": "hi"}))
+    assert rag_answer.ask_llm("p") == "hi"
 
 
 def test_empty_log_loads():

@@ -12,7 +12,6 @@ import executive_brief
 import llm_cache
 import llm_eval
 import llm_log
-import llm_summary
 import rag_answer
 import redteam_eval
 from tests.conftest import FakeResponse
@@ -306,21 +305,6 @@ def test_saved_brief_is_checked_again_on_read(cache, monkeypatch):
     _, actions = executive_brief.generate_brief_narrative(STATS, BREAKDOWN, cache_info={})
     assert all(a.startswith(executive_brief.FAILED) for a in actions)
 
-
-@pytest.mark.parametrize("payload", [{"error": "boom"}, {}, {"response": ""}, ConnectionError("refused")])
-def test_breach_summary_fallbacks_and_errors_are_not_saved(cache, monkeypatch, payload):
-    calls = []
-    monkeypatch.setattr(llm_summary.requests, "post", _post(payload, calls))
-    llm_summary.get_llm_summary("p")
-    llm_summary.get_llm_summary("p")
-    assert len(calls) == 2 and saved_count() == 0
-
-
-def test_breach_summary_good_answer_is_saved(cache, monkeypatch):
-    calls = []
-    monkeypatch.setattr(llm_summary.requests, "post", _post({"response": "- 3 breaches"}, calls))
-    assert llm_summary.get_llm_summary("p") == llm_summary.get_llm_summary("p") == "- 3 breaches"
-    assert len(calls) == 1
 
 
 # --- A broken cache never breaks the app -----------------------------------------------------------
