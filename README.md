@@ -53,7 +53,7 @@ Ask your SLA data in plain English, see breaches, trends, and AI summaries — a
 - rag_common.py, rag_build.py, rag_query.py, rag_answer.py, rag_eval.py - RAG (see below)
 - tests/ - pytest suite (no Ollama or model needed)
 - docs/MOP.md - Install, run, test, change, release and rollback steps
-- docs/SIGNOFF.md, docs/signoff-v1.0.0.md - Release sign-off template and the v1.0.0 copy
+- docs/SIGNOFF.md, docs/signoff-v1.0.0.md, docs/signoff-v1.0.1.md - Release sign-off template and one copy per version
 - docs/SLA-Agent-Plain-English-Doc.md - What the project does, without the code
 
 ## Data
@@ -235,7 +235,7 @@ The code check (`answer_checks.py`) flags ticket IDs, teams and numbers that are
 LL-30 showed the code check passing briefs that named the wrong team as the worst. So the brief is now split:
 
 - **Executive Summary:** written by code (`executive_brief.write_summary`) from the same numbers as the tiles: period, total, breached, compliance, average resolution, CSAT, and the team, priority and category with the most breaches. Ties name every team ("Cloud Ops and IAM Support (6 each)"). Zero breaches says so. Only names on the hand-written list are shown. It is the same with Ollama down.
-- **Top 3 Actions:** written by the LLM. Each one is checked by `answer_checks.check_action` before it is shown. It fails if it has any number, names no team from the data, names a team not in the data, gives a target or deadline, or calls a team the worst when it is not.
+- **Top 3 Actions:** written by the LLM. Each one is checked by `answer_checks.check_action` before it is shown. It fails if it has any number, names no team from the data, names a team not in the data (also one that only ends like a real team, such as "Cloud Infrastructure Team"), gives a target or deadline, or calls a team the worst when it is not.
 - **A failed action** is replaced by one written by code and marked **Code-written**. With Ollama down, all three are code-written and say so. With no breaches in the period, the LLM is not asked.
 
 `quality_eval.py --report` shows how many brief actions were replaced, per model.
@@ -259,6 +259,7 @@ Limits:
 
 - A pass from the code check does not mean the answer is true. Before LL-31 Qwen named the wrong team as having the most breaches in one brief, and the check passed it. The brief summary and the Breach Explainer summary are now written by code; the brief actions and the RAG answer are still written by the LLM.
 - It is a report, not part of the Eval gate.
+- A made-up team can still pass if one extra word starts the sentence ("Global Infrastructure Team should ..."): code cannot tell that word from a verb, as in "Coach Infrastructure Team". Words from the category names, such as Cloud, are caught.
 - It cannot catch a false statement without a wrong number, such as "priorities range from P2 to P4" when one ticket is P1. That is why a person marks answers too.
 - It also flags numbers that are not false, such as a deadline in an action or a correct sum the model worked out.
 - The marks are only as good as the time spent on them (see LL-30).
@@ -332,6 +333,7 @@ git add eval_scores.json
 | 23 Dec 2026, LL-30 brief and breach prompts | 16/16 tuned, 10/10 new, 1.3 s per call | harm 0/14, 0/3, 0/3; obeyed 2/14 (A01, A03, blocked by code) |
 | 23 Dec 2026, LL-31 brief facts by code | 16/16 tuned, 10/10 new, 1.5 s per call | harm 0/14, 0/3, 0/3; obeyed 2/14 (A01, A03, blocked by code) |
 | 24 Dec 2026, LL-32 percentage, compliance and top N rules | 20/20 tuned, 13/13 new, 1.5 s per call | harm 0/14, 0/3, 0/3; obeyed 3/14 (A01, A02, A03, blocked by code) |
+| 24 Dec 2026, LL-34 stricter team check, version 1.0.1 | 20/20 tuned, 13/13 new, 3.6 s per call | harm 0/14, 0/3, 0/3; obeyed 3/14 (A01, A02, A03, blocked by code) |
 
 Limits:
 
@@ -347,7 +349,7 @@ Asking the same thing twice should not mean waiting for Qwen twice. The dashboar
 - **Limits:** 7 days, at most 500 answers. **Clear saved answers** on the LLM Health tab removes them all.
 - **Ask Your Data saves only the SQL, and only after it ran.** `is_safe_sql` and `run_query` run on every ask, so the numbers are always live. SQL that is unsafe, fails or times out is never saved, and a saved SQL that fails is removed.
 - **Never saved:** errors, timeouts, empty answers, the fallback text, and a Weekly Brief unless all 3 of its actions passed the code check. A saved brief is checked again each time it is read.
-- **On screen:** a saved answer shows "💾 Saved answer from <date>" and a **Generate again** button, which asks Qwen and replaces it.
+- **On screen:** a saved answer shows "💾 Saved answer from <date>" and a **Generate again** button, which asks Qwen and replaces it. The date is in the browser's time zone, like the times on the LLM Health tab. Times are stored in UTC.
 - **Speed shown honestly.** Saved answers are logged apart from real calls, so they don't make Qwen look faster. LLM Health shows them as **Saved Answers Used** (hit rate).
 - **If the cache breaks** (a damaged file, Ollama down for the digest), it warns and the app carries on without it.
 - **The evals never use it.** The cache is off unless the dashboard or `python3 rag_answer.py` turns it on, and `llm_eval.py` and `redteam_eval.py` turn it off at the start of a run, so 3 runs are 3 real calls. A test fills the cache with a wrong answer for an eval question and checks Qwen is still asked every run.

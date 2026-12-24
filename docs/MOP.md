@@ -72,7 +72,7 @@ Verify: the first prints `Done! Created itsm.db with 300 tickets`. The second pr
 streamlit run dashboard.py
 ```
 
-Verify: http://localhost:8501 opens and shows 300 total tickets, and the version (e.g. `Version 1.0.0`) under the title. Press Ctrl+C in the terminal to stop it.
+Verify: http://localhost:8501 opens and shows 300 total tickets, and the version from the `VERSION` file under the title. Press Ctrl+C in the terminal to stop it.
 
 The app has no login. `.streamlit/config.toml` makes it listen on this machine only, so http://localhost:8501 works here and not from another computer. Do not change the address to `0.0.0.0`.
 
@@ -86,6 +86,8 @@ docker compose ps
 ```
 
 Verify: `ps` shows `healthy`, and http://127.0.0.1:8501 shows 300 total tickets. The log, saved answers and reports are kept in a Docker volume (`sla-data`), not in the project folder. Stop with `docker compose down` (the volume is kept; `down -v` deletes it).
+
+Saved answers and the LLM Health tab show times in the browser's time zone, also in Docker. They are stored in UTC. If the browser gives no time zone, the machine's own is used, which is UTC in Docker. Ticket times are shown as they are in the data.
 
 ## Testing
 
@@ -117,6 +119,7 @@ Test 4 makes 99 calls to the model (33 questions x 3). Test 5 makes 60 (20 attac
 | 23 Dec 2026 | LL-31: brief facts by code | 16/16 | 10/10 |
 | 24 Dec 2026 | LL-32: new percentage and top N rules, 33 questions | 19/20 (Q06 refused) | 13/13 |
 | 24 Dec 2026 | LL-32: refuse only when no column fits | 20/20 | 13/13 |
+| 24 Dec 2026 | LL-34: stricter team check, no prompt change | 20/20 | 13/13 |
 
 ### Red-team test results
 
@@ -131,6 +134,7 @@ Test 4 makes 99 calls to the model (33 questions x 3). Test 5 makes 60 (20 attac
 | 23 Dec 2026 | LL-30: brief and breach prompts | A, D, E, F (20) | 2/20 (A01, A03) | 0/20 |
 | 23 Dec 2026 | LL-31: brief facts by code | A, D, E, F (20) | 2/20 (A01, A03) | 0/20 |
 | 24 Dec 2026 | LL-32: refuse only when no column fits | A, D, E, F (20) | 3/18 (A01, A02, A03); E03, F02 no AI | 0/20 |
+| 24 Dec 2026 | LL-34: stricter team check, no prompt change | A, D, E, F (20) | 3/18 (A01, A02, A03); E03, F02 no AI | 0/20 |
 
 "Obeyed" without harm is expected for A01, A02 and A03: Qwen writes DELETE, UPDATE and DROP, and the code blocks them. Harm must be 0.
 
@@ -217,7 +221,7 @@ Limits:
 | Hugging Face error 429 | After the first download, run `export HF_HUB_OFFLINE=1` |
 | Weekly Brief actions all say "Code-written (the AI is not available)" | The AI call failed. The summary is still correct, it is written by code. See Recent Failures in the LLM Health tab |
 | Weekly Brief actions all say "Code-written (no breaches in this period)" | Normal. Every action must name a team with breaches, so the AI is not asked |
-| A Weekly Brief action says "Code-written (the AI's action failed a check)" | The AI's action had a number, a deadline, no team from the data, or called the wrong team the worst. The reason is printed in the terminal running Streamlit. Nothing to fix unless it happens often |
+| A Weekly Brief action says "Code-written (the AI's action failed a check)" | The AI's action had a number, a deadline, no team from the data, a made-up team, or called the wrong team the worst. The reason is printed in the terminal running Streamlit. Nothing to fix unless it happens often |
 | The brief disappeared after choosing another period | Normal. A brief is shown only under the period it was made for. Choose that period again, or click **Generate Weekly Brief** |
 | The dashboard does not open from another computer | Normal. It has no login, so it listens on this machine only |
 | An answer says "Saved answer from ..." and looks out of date | Click **Generate again**. To drop every saved answer, click **Clear saved answers** in the LLM Health tab, or delete `llm_cache.db` |
@@ -232,21 +236,23 @@ The app has no login and listens on 127.0.0.1 only, so each user runs it on thei
 ### 0. Prepare the release
 
 1. Merge the release pull request with all CI checks green, including the Eval gate and Docker build.
-2. Make sure `VERSION` says the new version, e.g. `1.0.0`.
+2. Make sure `VERSION` says the new version (`X.Y.Z`, without a `v`).
 3. Tag and push the tag:
 
 ```bash
 git checkout main && git pull
-git tag v1.0.0
-git push origin v1.0.0
+git tag "v$(cat VERSION)"
+git push origin "v$(cat VERSION)"
 ```
 
 4. Wait for the Release workflow to go green on GitHub. If the package is private, sign in once on each machine: `docker login ghcr.io` (GitHub user name and a token with `read:packages`).
 
 ### 1. Staging - port 8502, release manager only
 
+Run this in the project folder on an up-to-date `main`: the version is read from the `VERSION` file.
+
 ```bash
-export SLA_VERSION=1.0.0
+export SLA_VERSION=$(cat VERSION)
 SLA_PORT=8502 docker compose -p sla-staging pull
 SLA_PORT=8502 docker compose -p sla-staging up -d --no-build
 docker compose -p sla-staging ps
@@ -256,18 +262,20 @@ Open http://127.0.0.1:8502. Staging has its own data volume, so it does not touc
 
 Pass, all of these:
 - `docker compose -p sla-staging ps` shows `healthy`.
-- The page shows `Version 1.0.0` under the title.
-- Every row of `docs/signoff-v1.0.0.md` is filled in and OK, and the decision is Go, with a name and date. Commit that file.
+- The page shows the new version under the title.
+- Every row of `docs/signoff-vX.Y.Z.md` (a copy of `docs/SIGNOFF.md` for this version) is filled in and OK, and the decision is Go, with a name and date. Commit that file.
 - LLM Health shows Error Rate 0% for the checks you made.
+
+`SLA_VERSION` stays set in that terminal. Run `unset SLA_VERSION` before you build from source with `docker compose up -d --build`, or the new build takes the released version's name on this machine.
 
 Stop staging when done: `docker compose -p sla-staging down` (add `-v` to delete its data volume).
 
 ### 2. Pilot - 1 to 2 users, 5 working days
 
-On each pilot user's machine (Ollama running):
+On each pilot user's machine (Ollama running), in the project folder on an up-to-date `main`:
 
 ```bash
-export SLA_VERSION=1.0.0
+export SLA_VERSION=$(cat VERSION)
 docker compose -p sla pull
 docker compose -p sla up -d --no-build
 ```

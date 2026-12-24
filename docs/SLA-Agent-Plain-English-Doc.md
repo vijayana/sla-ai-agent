@@ -16,7 +16,7 @@ A dashboard that helps managers understand SLA breaches - why tickets are late, 
 
 5. Auto-Triage (Rule-Based) - For new tickets. You paste Title + Description. Choosing a category is optional: if you choose one, it decides the team; if not, the words in the ticket do. It tells you: Which team should take it, How urgent (P1-P4) and why, What to do next, and shows 3 similar old tickets so you do not start from zero.
 
-6. LLM Health - Can we trust the AI? Shows how fast it answers, how often it fails, and how many test questions it got right.
+6. LLM Health - Can we trust the AI? Shows how fast it answers, how often it fails, and how many test questions it got right. Times are shown in your own time zone.
 
 **Note on Auto-Triage (v1):** This tab is rule-based, not AI. It uses keyword rules to predict Team + Priority, and matches similar tickets by category only. That is fine for v1, and it is labelled honestly as Rule-Based in the app.
 
@@ -37,7 +37,7 @@ The Weekly Brief actions and the RAG answers are text, so they need a different 
 
 This check found a real mistake: every brief said "this week", even when it covered all 300 tickets. That is now fixed.
 
-The check also found briefs that named the wrong team as the worst one. So the program now writes the brief's summary itself, from the numbers: it cannot name the wrong team. The AI writes only the Top 3 Actions, and the program checks each one before you see it. An action with a number, a deadline, a team that is not in the data, or the wrong team called the worst is replaced by a simple action the program writes, marked "Code-written".
+The check also found briefs that named the wrong team as the worst one. So the program now writes the brief's summary itself, from the numbers: it cannot name the wrong team. The AI writes only the Top 3 Actions, and the program checks each one before you see it. An action with a number, a deadline, a team that is not in the data, or the wrong team called the worst is replaced by a simple action the program writes, marked "Code-written". A made-up team that sounds real, such as "Cloud Infrastructure Team", is replaced too.
 
 Read the actions before you send the brief. The AI is now told that an SLA breach is a late ticket, not a security incident, but it can still get this wrong.
 
@@ -58,7 +58,7 @@ Every change goes through a pull request and automatic checks. If a change touch
 The tests run on one laptop, because the AI runs there. The check trusts the scores that laptop saved. A new AI model also needs the tests run again.
 
 ## Saved answers
-If you ask the same thing again, you get the answer at once. It says "Saved answer from" and the date. Click "Generate again" to ask the AI fresh.
+If you ask the same thing again, you get the answer at once. It says "Saved answer from" and the date and time, in your own time zone. Click "Generate again" to ask the AI fresh.
 
 In Ask Your Data, only the query is saved, never the result. The query runs again each time, so the numbers are always live. A different question, new data or a new AI model always gets a fresh answer. Saved answers are kept for 7 days. You can clear them on the LLM Health tab.
 

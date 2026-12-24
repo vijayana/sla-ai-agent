@@ -1,7 +1,14 @@
 """LL-33: the dashboard screens, driven through Streamlit's AppTest on the fixture DB (no Ollama)."""
+import os
+import sqlite3
+import time
+
 import pytest
 
+import ask_data
 import executive_brief
+import llm_cache
+import llm_log
 from auto_triage import SUGGESTIONS
 from conftest import FakeResponse
 from tests.test_dashboard_cache import app, ask, texts  # noqa: F401  (app is a fixture)
@@ -137,3 +144,51 @@ def test_no_team_selected_gives_one_message_and_no_charts(at):
     assert not at.exception and len(at.get("plotly_chart")) == 0
     assert len([i for i in at.info if "No tickets match the filters" in i.value]) == 1
     assert metric(at, "Total Tickets") == ["8"]
+
+
+# ---------- LL-34: times in the browser's time zone, filters on a phone ----------
+@pytest.fixture
+def machine_in_new_york():
+    """A machine zone that is neither UTC nor Kuala Lumpur, so the fallback can be told apart."""
+    before = os.environ.get("TZ")
+    os.environ["TZ"] = "America/New_York"
+    time.tzset()
+    yield
+    os.environ.pop("TZ") if before is None else os.environ.update(TZ=before)
+    time.tzset()
+
+
+@pytest.mark.parametrize("zone,shown", [
+    ("Asia/Kuala_Lumpur", "2026-12-24 04:30"),  # the next day there
+    (None, "2026-12-23 15:30"), ("", "2026-12-23 15:30"), ("Mars/Phobos", "2026-12-23 15:30"),
+    ("../etc/passwd", "2026-12-23 15:30")])
+def test_every_time_is_in_the_browsers_zone(app, monkeypatch, machine_in_new_york, zone, shown):  # noqa: F811
+    at, _ = app
+    utc = "2026-12-23T20:30:00+00:00"
+    llm_log._insert("llm_calls", {"ts": utc, "feature": "good", "latency_ms": 5, "ok": 1, "output_tokens": 1})
+    llm_log._insert("llm_calls", {"ts": utc, "feature": "bad", "latency_ms": 5, "ok": 0, "error": "refused"})
+    llm_log._insert("eval_runs", {"ts": utc, "model": "m", "passed": 1, "total": 1, "failed_questions": ""})
+    monkeypatch.setattr(ask_data, "answer_question", lambda q, refresh, cache_info: (
+        cache_info.update(saved_at=utc), ("SELECT 1", ask_data.run_query("SELECT 1"), None))[1])
+    at.context = {"timezone": zone}
+    ask(at)
+    assert f"Saved answer from {shown}" in texts(at.caption)
+    assert f"Last accuracy test: {shown}:00 with m" in texts(at.caption)
+    tables = [d.value for d in at.dataframe if "ts" in d.value.columns]
+    assert [t["ts"].tolist() for t in tables] == [[f"{shown}:00"], [f"{shown}:00"] * 2]  # failures, calls
+
+
+def test_times_are_stored_in_utc(app):  # noqa: F811
+    at, _ = app
+    at.context = {"timezone": "Asia/Kuala_Lumpur"}
+    ask(at)
+    for db, sql in ((llm_log.LOG_DB, "SELECT ts FROM llm_calls"), (llm_cache.CACHE_DB, "SELECT saved_at FROM answers")):
+        with sqlite3.connect(db) as conn:
+            [(stored,)] = conn.execute(sql).fetchall()
+        assert stored.endswith("+00:00")
+
+
+def test_every_filter_shows_all_its_values_on_a_phone(at):
+    # AppTest has no layout: this checks the two settings, a real browser checks the result
+    assert len(at.multiselect) == 3 and all(m.proto.wrap for m in at.multiselect)
+    assert any("stMultiSelect" in h.proto.body and "max-height: none" in h.proto.body for h in at.get("html"))

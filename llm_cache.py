@@ -129,6 +129,6 @@ def clear():
         return conn.execute("DELETE FROM answers").rowcount
 
 
-def saved_label(saved_at):
-    """'2026-12-23 09:41' in local time, for "Saved answer from ..."."""
-    return datetime.fromisoformat(saved_at).astimezone().strftime("%Y-%m-%d %H:%M")
+def saved_label(saved_at, tz=None):
+    """'2026-12-23 09:41' in tz, for "Saved answer from ...". None = this machine's time zone."""
+    return datetime.fromisoformat(saved_at).astimezone(tz).strftime("%Y-%m-%d %H:%M")

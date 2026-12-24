@@ -109,6 +109,7 @@ def test_ci_builds_and_starts_the_image_but_never_pushes():
     ci = read(".github/workflows/ci.yml")
     job = ci.split("  docker:")[1]
     assert "docker build" in job and "healthy" in job and "/_stcore/health" in job
+    assert "ZoneInfo('Asia/Kuala_Lumpur')" in job  # without zone data, times would silently show UTC
     assert "push" not in job.replace("pushes", "")
 
 
