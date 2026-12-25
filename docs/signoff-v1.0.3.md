@@ -72,7 +72,7 @@ LLM Health after these checks: Error Rate 0.0%, median 1.2 s, 245 calls, includi
 | | |
 |---|---|
 | Go / No-go | Go |
-| Conditions or reasons | No conditions. All 10 checks OK. Note: `docs/MOP.md` asks for a decision on number 18 (a filter nobody asked for) before the pilot with real users, which is postponed to January 2027 |
+| Conditions or reasons | No conditions. All 10 checks OK. Known limits accepted. Note: `docs/MOP.md` asks for a decision on number 18 (a filter nobody asked for) before the pilot with real users, which is postponed to January 2027 |
 | Name | Vijayan Aravamudhan |
 | Date | 25 Dec 2026 |
 
