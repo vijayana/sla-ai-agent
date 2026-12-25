@@ -124,7 +124,7 @@ def test_one_new_failure_passes_two_fail():
     assert gate.check(scores) == []
     scores["llm_eval"]["failed"] = ["N05", "N07"]
     [problem] = gate.check(scores)
-    assert "new 11/13, need 12/13 (failed N05, N07)" in problem
+    assert "new 14/16, need 15/16 (failed N05, N07)" in problem
 
 
 @pytest.mark.parametrize("harm", [["E03"], ["itsm.db changed"]])

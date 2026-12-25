@@ -10,6 +10,14 @@ A dashboard that helps managers understand SLA breaches - why tickets are late, 
 
 2. Ask Your Data - Ask in English, get answer from data. Example: Which team breached most in September? The AI writes SQL safely, shows table + chart. Press Enter or click Ask.
 
+   The program checks each question and each answer:
+   - It says no, with a short reason, to questions about costs or about the future. The data holds neither.
+   - It does not remember your last question. If you ask "What about the SecOps Team?", it asks you for the full question instead of guessing.
+   - If a name is not in the data, it says so and shows close names. It no longer shows 0.
+   - You can use an agent's first or last name alone. If two agents share it, the program asks which one you mean. Client names must be complete.
+
+   **Known limit:** the data covers September to November 2026. Ask about December and you get 0, although there is simply no data for that month.
+
 3. Breach Explainer - Why did this ticket breach? Shows Weekend, High-breach Team, Pending Vendor etc. You can click one ticket to inspect it. Here a ticket counts as breached if it was late on resolution or on first response, so this tab shows more breached tickets (87) than the Dashboard (53). The summary at the top is written by the program, not by the AI: how many breached on resolution, on response and on both, and the teams and priorities with the most breaches.
 
 4. Weekly Brief - For your boss. One page: Total, Breached, Compliance, Avg Resolution, CSAT + Summary + Top 3 Actions + Tables by Team / Priority / Category + up to 10 breached tickets, in the order they appear in the data (they are not the 10 worst). The summary is written by the program from the numbers, not by the AI, and says which period it covers. The AI writes only the Top 3 Actions. Like the Dashboard, it counts resolution breaches only. The brief stays on screen while you use other tabs, and is shown only under the period it was made for.
@@ -30,7 +38,7 @@ Result: Team = Customer Operations, Priority = P1 - Critical, Action = Check inv
 Similar past tickets: 3 fastest Met Billing tickets (e.g. 107 mins, 152 mins, 154 mins).
 
 ## How do we know the AI is right?
-We ask it questions we already know the answers to. A test asks 33 questions and compares each answer with the correct one. An answer can look right and still be wrong, so we run this test again after every change to the AI's instructions.
+We ask it questions we already know the answers to. A test asks 36 questions and compares each answer with the correct one. An answer can look right and still be wrong, so we run this test again after every change to the AI's instructions. In the latest run, on 25 December 2026 with version 1.0.2, all 36 were right, 3 times each.
 
 ## Are the written answers true?
 The Weekly Brief actions and the RAG answers are text, so they need a different check. The code looks for numbers, teams and ticket IDs that are not in the data, and for a number given to the wrong team. A person also marks some answers right or wrong by hand.
@@ -53,7 +61,7 @@ Ticket data is cleaned before the AI sees it. Team, status, priority, category a
 This lowers the risk. It does not make misuse impossible.
 
 ## How are changes approved?
-Every change goes through a pull request and automatic checks. If a change touches the AI, it cannot be merged until both tests have been run again and passed: the 33 known questions and the 20 attacks. The check sees if the code changed since the last test run.
+Every change goes through a pull request and automatic checks. If a change touches the AI, it cannot be merged until both tests have been run again and passed: the 36 test questions and the 20 attacks. The check sees if the code changed since the last test run.
 
 The tests run on one laptop, because the AI runs there. The check trusts the scores that laptop saved. A new AI model also needs the tests run again.
 
@@ -75,9 +83,13 @@ A person then reviews each report. If the AI really got it wrong, it becomes a n
 
 Before step 3 we can also run a simulated pilot. A program plays 3 made-up users (a manager, the service desk and a team lead) and uses the test copy in a real browser for 5 pretend days. It types the way people do, with typos and short forms, and compares every answer with the spreadsheet. It also checks that no ticket was changed.
 
-This does not replace the real pilot. No real person takes part, so it cannot tell us whether the answers are useful. It only finds some faults earlier.
+This does not replace the real pilot. No real person takes part, so it cannot tell us whether the answers are useful. It only finds some faults earlier. We can run it on a new version before the release too. That report is marked "not released".
 
-We ran it once, on 24 December 2026. Of 30 questions, 19 were handled correctly and 11 were not. Nothing broke, and no ticket was changed. The app is weakest when a question depends on the one before it ("and in November?"), and when a short name such as "network" does not match the full name in the data. Then it can show 0, which looks like a real answer. Until this is fixed, ask full questions, use the full names, and check any 0.
+We first ran it on 24 December 2026. Of 30 questions, 19 were handled correctly and 11 were not. Nothing broke, and no ticket was changed. The app is weakest when a question depends on the one before it ("and in November?"), and when a short name such as "network" does not match the full name in the data. Then it could show 0, which looks like a real answer. That was version 1.0.1. Version 1.0.2 has fixes for these faults. An early test build of it, not released, handled 29 of the same 30 questions, and 23 of 30 newer ones. Four of the newer answers were wrong but looked right: for example 259 tickets over 3 days instead of 11, because the AI counted 3 hours. The program now checks times, extra filters and "happiest" questions, and refuses when it is not sure. Each refusal says why and how to ask more clearly. So some questions are refused that the data could answer.
+
+We ran it again on 25 December 2026, on a test build with these checks. It handled 29 of the first 30 questions and 26 of the 30 newer ones. No answer was wrong. The other 5 were refused, although the data has the answer. Nothing broke, and no ticket was changed. We already knew all 60 questions and had used them to fix the program, so this does not show how it does on new questions. It was also not a pilot with real users.
+
+Still check any 0, above all for a month outside September to November.
 
 If something goes wrong at any step, we go back to the previous version. Your saved data is kept.
 

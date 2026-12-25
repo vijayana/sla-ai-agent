@@ -1,4 +1,5 @@
 # dashboard.py - SLA Dashboard + Ask Your Data + LL-11 v3 Breach Explainer + Weekly Brief + Auto-Triage
+import re
 import streamlit as st
 import pandas as pd
 import sqlite3
@@ -6,6 +7,7 @@ import plotly.express as px
 from zoneinfo import ZoneInfo
 
 from ask_data import MAX_ROWS, QueryTimeout, answer_question, forget_answer, single_value, should_chart
+from ask_checks import NotAnswered
 from insights import add_breach_explanations, write_breach_summary
 from executive_brief import get_weekly_stats, get_breach_breakdown, generate_brief_narrative, get_breached_tickets
 from auto_triage import CATEGORY_TO_TEAM, predict_triage, find_similar, get_suggestion
@@ -148,10 +150,15 @@ with tab2:
     if last:
         result_df, error = last["df"], last["error"]
         st.caption(f"Answer to: {last['question']}")
-        st.code(last["sql"], language="sql")
+        if last["sql"]:  # none when code stopped the question before the AI was asked
+            st.code(last["sql"], language="sql")
         saved_note(last["info"], "ask_again")
         if error == "unsafe":
-            st.warning("I can't answer that safely with the available columns. Try rephrasing.")
+            st.warning("I can't answer that safely with the available columns. The ticket data may not hold it, or you asked for a "
+                       "change, and I only read. Ask about ticket counts, times, SLA or CSAT, for example 'How many P1 tickets breached?'")
+        elif isinstance(error, NotAnswered):
+            # It can hold names from the data: every sign is escaped, so none becomes a link, picture or formatting
+            st.warning(re.sub(r"([!-/:-@\[-`{-~])", r"\\\1", str(error)))
         elif isinstance(error, QueryTimeout):
             st.warning(f"{error} Try a simpler question.")
         elif error is not None:

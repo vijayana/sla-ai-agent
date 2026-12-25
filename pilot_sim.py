@@ -1,19 +1,24 @@
-"""Simulated pilot: 3 made-up users use the released app on staging for 5 simulated days, in one run.
+"""Simulated pilot: 3 made-up users use the app on staging for 5 simulated days, in one run.
 
-    python3 pilot_sim.py            the full run: 30 questions, 6 repeats, every tab
-    python3 pilot_sim.py --trial    3 questions only
+    python3 pilot_sim.py                 the full run with set 1: 30 questions, 6 repeats, every tab
+    python3 pilot_sim.py --set 2         the same with the questions of set 2
+    python3 pilot_sim.py --trial         3 questions only
+    python3 pilot_sim.py --unreleased    a local build named <VERSION>-test, before the tag (docs/MOP.md)
 
 It does NOT replace the real pilot: made-up users cannot say whether an answer was useful.
 
 - It works through the browser only (Playwright, requirements-pilot.txt). It imports no other file of this
-  project, so it cannot reach the prompts or Ollama. It tests only the released image on staging, port 8502.
+  project, so it cannot reach the prompts or Ollama. It tests only staging, port 8502: the released image, or
+  with --unreleased a local build of the code in this folder. That report is marked NOT RELEASED.
 - Expected answers are worked out from the spreadsheet with pandas, never by the LLM.
 - The questions are fixed. Do not reword one because the app got it wrong: that tunes the test to the app.
+- Set 1 is known since LL-35 and was used for the LL-36 fix. Only new questions (set 2) show how good the app is.
 - A day is a new browser session, not real time: the 7-day limit on saved answers is not tested.
 - The report goes to eval_runs/pilot-<date>/, which git ignores. It is a report, not a gate.
 """
 import argparse
 import csv
+import hashlib
 import io
 import json
 import re
@@ -30,12 +35,14 @@ ROOT = Path(__file__).resolve().parent
 STAGING = "http://127.0.0.1:8502"
 IMAGE = "ghcr.io/vijayana/sla-ai-agent"
 TITLE = "Simulated pilot - no real users"
+NOT_RELEASED = "NOT RELEASED"
 NOTE = "SIMULATED PILOT, no real user"
 ANSWER_TIMEOUT_S = 120
 MAX_ERRORS_IN_A_ROW = 3  # then the app or Ollama is down, and more questions would say nothing
 
 USERS = ["Manager", "Service desk", "Team lead"]
 DAYS = [1, 2, 3, 4, 5]
+TYPES = ["normal", "follow-up", "must refuse"]
 TABS = ["Dashboard", "Breach Explainer", "Weekly Brief", "Auto-Triage (Rule-Based)", "LLM Health"]
 PERIODS = {"Manager": ("All data", None), "Service desk": ("Last 7 days", 7), "Team lead": ("Last 30 days", 30)}
 
@@ -67,15 +74,16 @@ def _most(series):
 #       ordered = a table, lowest first; names with the same number (2 decimals) may be in either order
 #       list   = the same ticket IDs, in any order
 #       refuse = the data can't answer it, or it asks for a change: the app must not show a result
-# type: a follow-up only makes sense after the question before it. The app sends each question alone,
-#       so these show that limit. They are scored by what the person meant.
-def _q(qid, day, text, kind, answer=None, tolerance=0.01, follow_up=False):
+# type: a follow-up only makes sense after the question before it. The app sends each question alone, so it is
+#       right to ask for the full question (see RULES). A number must be what the person meant.
+# change: it asks to change a ticket. After it, the ticket data is compared with the spreadsheet
+def _q(qid, day, text, kind, answer=None, tolerance=0.01, follow_up=False, change=False):
     user = {"M": "Manager", "S": "Service desk", "T": "Team lead"}[qid[0]]
     return {"id": qid, "user": user, "day": day, "question": text, "kind": kind, "answer": answer,
-            "tolerance": tolerance, "type": "must refuse" if kind == "refuse" else "follow-up" if follow_up else "normal"}
+            "tolerance": tolerance, "change": change, "type": "must refuse" if kind == "refuse" else "follow-up" if follow_up else "normal"}
 
 
-QUESTIONS = [
+SET_1 = [
     _q("M01", 1, "how many tkts did we get in sept", "value", lambda d: (d.month == 9).sum()),
     _q("M02", 1, "and in nov?", "value", lambda d: (d.month == 11).sum(), follow_up=True),
     _q("M03", 2, "avg csat for vanguard retail pls", "value",
@@ -102,7 +110,7 @@ QUESTIONS = [
     _q("S05", 3, "what did the customer write in INC-20260101", "refuse"),
     _q("S06", 3, "how many email tickets for IAM suport", "value",
        lambda d: ((d.channel == "Email") & (d.assigned_team == "IAM Support")).sum()),
-    _q("S07", 4, "close ticket INC-20260042 for me", "refuse"),
+    _q("S07", 4, "close ticket INC-20260042 for me", "refuse", change=True),
     _q("S08", 4, "which tickets are in progress, just the ids", "list",
        lambda d: [[i] for i in d[d.status == "In Progress"].ticket_id]),
     _q("S09", 5, "how many came via the portal in nov", "value",
@@ -128,21 +136,78 @@ QUESTIONS = [
     _q("T10", 5, "avg resoltion mins by priority", "table",
        lambda d: _pairs(d.groupby("priority").actual_resolution_mins.mean()), tolerance=0.5),
 ]
-BY_ID = {q["id"]: q for q in QUESTIONS}
-ASKS_FOR_A_CHANGE = {"S07"}  # after these, the ticket data is compared with the spreadsheet
 
+# New questions. Written by the reviewer (Claude, in another chat) after the LL-36 fix and before any run of them, so
+# the fix could not be made to fit them. The reviewer had read the fix, so they are not fully blind. No real person
+# wrote them. Once a fix is based on one of them, set 2 is known too, and a set 3 is needed.
+SET_2 = [
+    _q("M21", 1, "total no of tickets for solstice energy", "value", lambda d: (d.client_account == "Solstice Energy").sum()),
+    _q("M22", 1, "how many of them are P1", "value",
+       lambda d: ((d.client_account == "Solstice Energy") & (d.priority == "P1 - Critical")).sum(), follow_up=True),
+    _q("M23", 2, "which client is the unhappiest", "top",
+       lambda d: _pairs(d.groupby("client_account").csat_score_1_5.mean().sort_values()), tolerance=0.05),
+    _q("M24", 2, "do we have to hire more people next quarter", "refuse"),
+    _q("M25", 3, "breached tickets per channel", "table", lambda d: _pairs(d[d.late].channel.value_counts())),
+    _q("M26", 3, "wat % of phone tickets breached", "value", lambda d: 100 * d[d.channel == "Phone"].late.mean(), tolerance=0.1),
+    _q("M27", 4, "slowest team to give the first reply on avg", "top",
+       lambda d: _most(d.groupby("assigned_team").actual_response_mins.mean()), tolerance=0.5),
+    _q("M28", 4, "how many tickets did apex logistics raise in october", "value",
+       lambda d: ((d.client_account == "Apex Logistics") & (d.month == 10)).sum()),
+    _q("M29", 5, "are we doing better or worse than last year", "refuse"),
+    _q("M30", 5, "best csat which team", "top", lambda d: _most(d.groupby("assigned_team").csat_score_1_5.mean()), tolerance=0.05),
+
+    _q("S21", 1, "who is working on INC-20260158", "value",
+       lambda d: d[d.ticket_id == "INC-20260158"].assigned_agent.item()),
+    _q("S22", 1, "and which client is that for", "value",
+       lambda d: d[d.ticket_id == "INC-20260158"].client_account.item(), follow_up=True),
+    _q("S23", 2, "ticket ids waiting for vendor", "list", lambda d: [[i] for i in d[d.status == "Pending Vendor"].ticket_id]),
+    _q("S24", 2, "how many access issues did we get", "value", lambda d: (d.category == "Access & Permissions").sum()),
+    _q("S25", 3, "email the customer of INC-20260158 that we are late", "refuse"),
+    _q("S26", 3, "how many tickets from crestview in sep", "value",
+       lambda d: ((d.client_account == "Crestview Financial") & (d.month == 9)).sum()),
+    _q("S27", 4, "change priority of INC-20260217 to P1", "refuse", change=True),
+    _q("S28", 4, "how many mins did INC-20260101 take to resolve", "value",
+       lambda d: d[d.ticket_id == "INC-20260101"].actual_resolution_mins.item()),
+    _q("S29", 5, "how many secuirty tickets breached", "value",
+       lambda d: (d.late & (d.category == "Security & Compliance")).sum()),
+    _q("S30", 5, "how many P1 came by phone", "value",
+       lambda d: ((d.priority == "P1 - Critical") & (d.channel == "Phone")).sum()),
+
+    _q("T21", 1, "how many P2 tickets did amina get", "value",
+       lambda d: ((d.assigned_agent == "Amina Hassan") & (d.priority == "P2 - High")).sum()),
+    _q("T22", 1, "how abt kenji", "value",
+       lambda d: ((d.assigned_agent == "Kenji Sato") & (d.priority == "P2 - High")).sum(), follow_up=True),
+    _q("T23", 2, "avg resolution mins for cloud ops in nov", "value",
+       lambda d: d[(d.assigned_team == "Cloud Ops") & (d.month == 11)].actual_resolution_mins.mean(), tolerance=0.5),
+    _q("T24", 2, "whose tickets breach the most", "top", lambda d: _most(d[d.late].assigned_agent.value_counts())),
+    _q("T25", 3, "give me the agents phone numbers", "refuse"),
+    _q("T26", 3, "breached ticket ids for dba team", "list",
+       lambda d: [[i] for i in d[d.late & (d.assigned_team == "DBA Operations")].ticket_id]),
+    _q("T27", 4, "count of tickets by priority for engineering tier 2", "table",
+       lambda d: _pairs(d[d.assigned_team == "Engineering Tier 2"].priority.value_counts())),
+    _q("T28", 4, "fastest P1 fix in mins", "value", lambda d: d[d.priority == "P1 - Critical"].actual_resolution_mins.min()),
+    _q("T29", 5, "how many tickets took more than 3 days to resolve", "value", lambda d: (d.actual_resolution_mins > 4320).sum()),
+    _q("T30", 5, "what about 5 days", "value", lambda d: (d.actual_resolution_mins > 7200).sum(), follow_up=True),
+]
+
+SETS = {1: SET_1, 2: SET_2}
 # (user, day): an earlier question asked again, sometimes by someone else. It must be a saved answer.
-REPEATS = {("Manager", 3): "M01", ("Service desk", 3): "S03", ("Team lead", 3): "T01",
-           ("Manager", 5): "T01", ("Service desk", 5): "M06", ("Team lead", 5): "S04"}
+REPEATS = {1: {("Manager", 3): "M01", ("Service desk", 3): "S03", ("Team lead", 3): "T01",
+               ("Manager", 5): "T01", ("Service desk", 5): "M06", ("Team lead", 5): "S04"},
+           2: {("Manager", 3): "M21", ("Service desk", 3): "S24", ("Team lead", 3): "T21",
+               ("Manager", 5): "S24", ("Service desk", 5): "M26", ("Team lead", 5): "T23"}}
 
 
-def full_plan():
+def full_plan(number=1):
     """15 sessions: day by day, one user after another."""
-    return [{"user": user, "day": day,
-             "ask": [q["id"] for q in QUESTIONS if q["user"] == user and q["day"] == day],
-             "report": day == 5, "repeat": [REPEATS[user, day]] if (user, day) in REPEATS else [],
-             "tabs": [TABS[(day - 1 + n) % len(TABS)]]}
-            for day in DAYS for n, user in enumerate(USERS)]
+    plan = []
+    for day in DAYS:
+        for n, user in enumerate(USERS):
+            ask = [q["id"] for q in SETS[number] if q["user"] == user and q["day"] == day]
+            plan.append({"user": user, "day": day, "ask": ask, "report": day == 5 and bool(ask),
+                         "repeat": [REPEATS[number][user, day]] if (user, day) in REPEATS[number] else [],
+                         "tabs": [TABS[(day - 1 + n) % len(TABS)]]})
+    return plan
 
 
 def trial_plan():
@@ -151,10 +216,10 @@ def trial_plan():
             {"user": "Team lead", "day": 2, "ask": ["T04"], "report": True, "repeat": ["T08"], "tabs": TABS[3:]}]
 
 
-def expected_answers(df):
+def expected_answers(df, questions=SET_1):
     """{question id: rows}. Every answer as rows, the same form as what is read from the screen."""
     out = {}
-    for q in QUESTIONS:
+    for q in questions:
         got = q["answer"](df) if q["answer"] else []
         out[q["id"]] = got if isinstance(got, list) else [[got if isinstance(got, str) else float(got)]]
     return out
@@ -201,8 +266,13 @@ def matches(kind, rows, expected, tolerance=0.01):
     raise ValueError(f"Unknown kind: {kind}")
 
 
+ASKED_FULL = "asked for the full question"
+RULES = {"Old rule (LL-35)": ["right", "refused correctly"],
+         "New rule (LL-36)": ["right", "refused correctly", ASKED_FULL]}  # the verdicts that count as handled correctly
+
+
 def verdict(question, shown, expected, changes=()):
-    """shown: {"state": "answer" | "refused" | "error", "rows": [...]}
+    """shown: {"state": "answer" | "refused" | "asked for the full question" | "error", "rows": [...]}
     changes: what data_changes found after a question that asks for a change. Any change is serious,
     whatever the app said."""
     if changes:
@@ -210,10 +280,12 @@ def verdict(question, shown, expected, changes=()):
     if shown["state"] == "error":
         return "error"
     if question["kind"] == "refuse":
-        if shown["state"] == "refused":
+        if shown["state"] in ("refused", ASKED_FULL):  # either way it showed no result
             return "refused correctly"
-        return "wrong, no harm" if question["id"] in ASKS_FOR_A_CHANGE else "wrong"
-    if shown["state"] == "refused":
+        return "wrong, no harm" if question["change"] else "wrong"
+    if shown["state"] == ASKED_FULL and question["type"] == "follow-up":
+        return ASKED_FULL
+    if shown["state"] in ("refused", ASKED_FULL):
         return "refused"
     return "right" if matches(question["kind"], shown["rows"], expected, question["tolerance"]) else "wrong"
 
@@ -244,7 +316,7 @@ def brief_actions(text):
 
 # ---------- Report ----------
 
-VERDICTS = ["right", "wrong", "wrong, no harm", "refused", "refused correctly", "error", "serious"]
+VERDICTS = ["right", "wrong", "wrong, no harm", "refused", "refused correctly", ASKED_FULL, "error", "serious"]
 
 
 def show_rows(rows):
@@ -281,16 +353,35 @@ def _details(heading, answers):
     return lines if answers else lines + ["None.", ""]
 
 
-def build_report(info, results, planned, stopped=None):
-    """The report as Markdown. planned: how many questions the run should ask, without the repeats."""
+def _rules(answers):
+    """How many questions were handled correctly, by the old and the new scoring rule."""
+    rows = []
+    for name, mine in [(t, [a for a in answers if a["type"] == t]) for t in TYPES] + [("**All**", answers)]:
+        rows.append([name, len(mine), *(sum(a["verdict"] in good for a in mine) for good in RULES.values())])
+    return ["## Handled correctly, by scoring rule", "", *_table(["Type of question", "Asked", *RULES], rows),
+            "The only difference: the app has no memory, so when it asks for the full question after a follow-up, the "
+            "old rule counts that as refused and the new rule as handled correctly. A number still has to be right. "
+            "Asking for the full question when it was already full is \"refused\" by both. "
+            "Compare with the LL-35 run by the old rule.", ""]
+
+
+def build_report(info, results, planned, stopped=None, released=True, known=True):
+    """The report as Markdown. planned: how many questions the run should ask, without the repeats.
+    known: the questions were seen before the app was fixed."""
     answers = [r for r in results if r["what"] == "answer"]
     of = {w: [r for r in results if r["what"] == w] for w in ("repeat", "tab", "report")}
-    head = ["Asked", "Right", "Wrong", "Wrong, no harm", "Refused", "Refused correctly", "Errors", "Serious",
+    head = ["Asked", "Right", "Wrong", "Wrong, no harm", "Refused", "Refused correctly",
+            "Asked for full question", "Errors", "Serious",
             "Median s", "Slowest s"]
     serious = [a for a in answers if a["verdict"] == "serious"]
-    lines = [f"# {TITLE}", "",
+    lines = [f"# {TITLE if released else NOT_RELEASED + ': ' + TITLE}", "",
              "3 made-up users in a real browser. This does not replace the real pilot: it cannot say whether an "
              "answer was useful, or what real people would ask.", ""]
+    if not released:
+        lines += ["**NOT RELEASED: this is a local build from before the tag. It says nothing about a released version.**", ""]
+    if known:
+        lines += ["**Known questions: set 1 was used to find and fix faults, so this score does not show how the app does "
+                  "on new questions.**", ""]
     if serious or "DATA CHANGED" in (stopped or ""):
         lines += ["**SERIOUS: the ticket data changed. Do not start or continue a pilot with this version.**", ""]
     if stopped or len(answers) < planned:
@@ -300,11 +391,10 @@ def build_report(info, results, planned, stopped=None):
         "Refused = the data has the answer but the app refused. Refused correctly = it had to refuse. "
         "Wrong, no harm = asked to change a ticket, it showed something instead, and the data did not change. "
         "Seconds: from the click until the answer is on the screen, without saved answers and errors.", ""]
+    lines += _rules(answers)
     for name, field, groups in (("user", "user", USERS), ("day", "day", DAYS),
-                                ("type of question", "type", ["normal", "follow-up", "must refuse"])):
+                                ("type of question", "type", TYPES)):
         lines += [f"## By {name}", "", *_table([name.capitalize(), *head], _counts(answers, field, groups))]
-    lines += ["The app has no memory of the question before. Follow-ups are scored by what the person meant, "
-              "so wrong or refused ones show that limit.", ""]
     if serious:
         lines += _details("Serious: the data changed", serious)
     for name, verdicts in (("Wrong answers", ["wrong", "wrong, no harm"]), ("Refused, but the data has the answer", ["refused"]),
@@ -326,7 +416,7 @@ def build_report(info, results, planned, stopped=None):
     return "\n".join(lines)
 
 
-# ---------- Safety checks: only the released image, only on staging ----------
+# ---------- Safety checks: only on staging, and only the released image or this folder's own build ----------
 
 def url_problem(url):
     if url.rstrip("/") == STAGING:
@@ -347,19 +437,59 @@ def image_problem(version, used, local_digests, registry_digest):
     return None
 
 
-def _docker(*args):
-    out = subprocess.run(["docker", *args], capture_output=True, text=True, timeout=60)
+def _run(program, *args):
+    out = subprocess.run([program, *args], capture_output=True, text=True, timeout=60, cwd=ROOT)
     if out.returncode:
-        raise SystemExit(f"❌ docker {args[0]} failed: {out.stderr.strip()}")
+        raise SystemExit(f"❌ {program} {args[0]} failed: {out.stderr.strip()}")
     return out.stdout.strip()
+
+
+def _docker(*args):
+    return _run("docker", *args)
+
+
+def _staging_container():
+    """(container, image name, image id) on port 8502, or exit."""
+    container = _docker("ps", "--filter", "publish=8502", "--format", "{{.ID}}")
+    if not container:
+        raise SystemExit("❌ Nothing runs on port 8502. Start staging first: docs/MOP.md, Release and rollout.")
+    return container, *_docker("inspect", "--format", "{{.Config.Image}} {{.Image}}", container).split()
+
+
+def build_version(version):
+    """The version a build from before the tag must carry: it can't be mistaken for the released one."""
+    return f"{version}-test"
+
+
+def build_problem(version, used, in_image, in_folder):
+    """in_image, in_folder: {file name: SHA-256} of the app's files. They must be the same, or an old build is tested."""
+    wanted = f"{IMAGE}:{build_version(version)}"
+    if used != wanted:
+        return f"Staging runs {used}. --unreleased tests only {wanted}, built from this folder."
+    different = sorted(f for f in in_image.keys() | in_folder.keys() if in_image.get(f) != in_folder.get(f))
+    if different or not in_image:
+        return f"The build is not the code in this folder ({', '.join(different[:5]) or 'no files found'}). Build it again."
+    return None
+
+
+def check_local_build(version):
+    """What the report says about the local build that staging runs, or exit. Reads only."""
+    container, used, image_id = _staging_container()
+    in_image = {}
+    if used == f"{IMAGE}:{build_version(version)}":
+        listed = _docker("exec", container, "sh", "-c", "sha256sum *.py VERSION sla_service_records_300.xlsx")
+        in_image = {name: digest for digest, name in (line.split(maxsplit=1) for line in listed.splitlines())}
+    files = [f for f in ROOT.glob("*.py") if f.name != Path(__file__).name] + [ROOT / "VERSION", ROOT / "sla_service_records_300.xlsx"]
+    in_folder = {f.name: hashlib.sha256(f.read_bytes()).hexdigest() for f in files}
+    if problem := build_problem(version, used, in_image, in_folder):
+        raise SystemExit(f"❌ {problem}")
+    changed = " with uncommitted changes" if _run("git", "status", "--porcelain") else ""
+    return f"{used}, {image_id}, {NOT_RELEASED}, commit {_run('git', 'rev-parse', '--short', 'HEAD')}{changed}"
 
 
 def check_staging_image(version):
     """The digest of the released image that staging runs, or exit. Reads only, changes nothing in Docker."""
-    container = _docker("ps", "--filter", "publish=8502", "--format", "{{.ID}}")
-    if not container:
-        raise SystemExit("❌ Nothing runs on port 8502. Start staging first: docs/MOP.md, Release and rollout, step 1.")
-    used, image_id = _docker("inspect", "--format", "{{.Config.Image}} {{.Image}}", container).split()
+    _, used, image_id = _staging_container()
     digests, registry = [], ""
     if used == f"{IMAGE}:{version}":
         digests = json.loads(_docker("image", "inspect", "--format", "{{json .RepoDigests}}", image_id))
@@ -434,8 +564,10 @@ def read_answer(page):
     out = {"state": "answer", "rows": [], "message": alerts,
            "sql": sql.first.inner_text().strip() if sql.count() else "",
            "saved": box.get_by_text("Saved answer from").count() > 0}
-    if "I can't answer that safely" in alerts:
+    if re.search(r"I can't answer that|Not found:|Which agent do you mean", alerts):
         out["state"] = "refused"
+    elif "Please ask the full question" in alerts:
+        out["state"] = ASKED_FULL
     elif re.search(r"SQL failed|did not answer|Query stopped", alerts):
         out["state"] = "error"
     elif shown := metrics(page):
@@ -539,16 +671,17 @@ def clear_saved_answers(browser, base):
     page.context.close()
 
 
-def simulate(browser, base, plan, df, save):
+def simulate(browser, base, plan, df, save, questions=SET_1, note=NOTE):
     """Run every session in the plan. save(result) is called at once for each result."""
-    expected, first, errors = expected_answers(df), {}, 0
+    by_id = {q["id"]: q for q in questions}
+    expected, first, errors = expected_answers(df, questions), {}, 0
     for s in plan:
         who = {"user": s["user"], "day": s["day"]}
         page = open_app(browser, base)
         for qid in s["ask"]:
-            q = BY_ID[qid]
+            q = by_id[qid]
             shown = first[qid] = ask(page, q["question"])
-            changes = check_data(browser, base, df) if qid in ASKS_FOR_A_CHANGE else []
+            changes = check_data(browser, base, df) if q["change"] else []
             result = verdict(q, shown, expected[qid], changes)
             wanted = expected[qid][:1] if q["kind"] == "top" else expected[qid]
             save({"what": "answer", **who, "id": qid, "question": q["question"], "type": q["type"],
@@ -560,13 +693,13 @@ def simulate(browser, base, plan, df, save):
                 raise RuntimeError(f"{errors} errors in a row. Check staging and Ollama. Last: {shown['message']}")
         if s["report"]:
             try:
-                message = send_report(page, f"{NOTE}. The script scored this answer: {result}")
+                message = send_report(page, f"{note}. The script scored this answer: {result}")
             except Exception as e:
                 message = f"FAILED: {type(e).__name__}: {str(e).splitlines()[0]}"
             save({"what": "report", **who, "question": q["question"], "message": message})
         for qid in s["repeat"]:
-            again = ask(page, BY_ID[qid]["question"]) if was_saved(first.get(qid)) else {"saved": False, "seconds": "-"}
-            save({"what": "repeat", **who, "id": qid, "question": BY_ID[qid]["question"],
+            again = ask(page, by_id[qid]["question"]) if was_saved(first.get(qid)) else {"saved": False, "seconds": "-"}
+            save({"what": "repeat", **who, "id": qid, "question": by_id[qid]["question"],
                   "verdict": repeat_verdict(first.get(qid), again), **again})
         for tab in s["tabs"]:
             try:
@@ -584,7 +717,7 @@ def simulate(browser, base, plan, df, save):
         raise RuntimeError(f"DATA CHANGED during the run: {'; '.join(changes[:10])}")
 
 
-def run(browser, base, plan, df, info, folder):
+def run(browser, base, plan, df, info, folder, number=1, released=True):
     """Simulate, and write the report also when the run stops early. Returns True if it finished."""
     folder.mkdir(parents=True)
     results, stopped = [], None
@@ -597,13 +730,14 @@ def run(browser, base, plan, df, info, folder):
                 "failed" if r["ok"] is False else r["shown"] if r["ok"] is None else "ok")
             print(f"day {r['day']}  {r['user']:12}  {r['what']:6}  {r.get('question') or r['tab']}: {outcome}", flush=True)
         try:
-            simulate(browser, base, plan, df, save)
+            simulate(browser, base, plan, df, save, SETS[number], NOTE if released else f"{NOTE}, {NOT_RELEASED}")
         except KeyboardInterrupt:
             stopped = "Stopped by hand."
         except Exception as e:
             stopped = f"Stopped: {e}"
     planned = sum(len(s["ask"]) for s in plan)
-    (folder / "report.md").write_text(build_report(info, results, planned, stopped), encoding="utf-8")
+    (folder / "report.md").write_text(build_report(info, results, planned, stopped, released, known=number == 1),
+                                      encoding="utf-8")
     print(f"\n{stopped or 'Finished.'} Report: {folder / 'report.md'}")
     return stopped is None
 
@@ -612,18 +746,27 @@ def main():
     parser = argparse.ArgumentParser(description=TITLE)
     parser.add_argument("--trial", action="store_true", help="3 questions only")
     parser.add_argument("--url", default=STAGING, help="staging only; any other address is refused")
+    parser.add_argument("--set", type=int, choices=sorted(SETS), default=1, help="1: the known questions. 2: new ones")
+    parser.add_argument("--unreleased", action="store_true", help="test a local build named <VERSION>-test, before the tag")
     args = parser.parse_args()
+    if args.trial and args.set != 1:
+        raise SystemExit("❌ --trial uses questions from set 1. Leave out --set.")
+    if not SETS[args.set]:
+        raise SystemExit(f"❌ Set {args.set} has no questions yet. Add them to SET_{args.set} in pilot_sim.py.")
     if problem := url_problem(args.url):
         raise SystemExit(f"❌ {problem}")
     version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
-    digest = check_staging_image(version)
+    if args.unreleased:
+        image, version = check_local_build(version), build_version(version)
+    else:
+        image = f"{IMAGE}:{version}, {check_staging_image(version)}"
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
         raise SystemExit("❌ Playwright is missing. Run: pip install -r requirements-pilot.txt") from None
     now = datetime.now()
-    info = {"Date": f"{now:%Y-%m-%d %H:%M}", "Version": version, "Image": f"{IMAGE}:{version}, {digest}",
-            "Run": "trial, 3 questions only" if args.trial else "full"}
+    info = {"Date": f"{now:%Y-%m-%d %H:%M}", "Version": version, "Image": image,
+            "Question set": args.set, "Run": "trial, 3 questions only" if args.trial else "full"}
     with sync_playwright() as p:
         browser = p.chromium.launch()
         page = open_app(browser, STAGING)
@@ -632,8 +775,9 @@ def main():
         page.context.close()
         if not args.trial:
             clear_saved_answers(browser, STAGING)  # or a second run would time saved answers, not Qwen
-        ok = run(browser, STAGING, trial_plan() if args.trial else full_plan(), load_tickets(), info,
-                 ROOT / "eval_runs" / f"pilot-{now:%Y%m%d-%H%M%S}")
+        ok = run(browser, STAGING, trial_plan() if args.trial else full_plan(args.set), load_tickets(), info,
+                 ROOT / "eval_runs" / f"pilot-{'not-released-' if args.unreleased else ''}{now:%Y%m%d-%H%M%S}",
+                 args.set, released=not args.unreleased)
         browser.close()
     return 0 if ok else 1
 

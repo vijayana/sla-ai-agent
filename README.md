@@ -33,13 +33,14 @@ Ask your SLA data in plain English, see breaches, trends, and AI summaries — a
 
 - dashboard.py - Streamlit dashboard (6 tabs)
 - ask_data.py - Safe Text-to-SQL
+- ask_checks.py - Code checks for Ask Your Data: questions it must not answer, values compared in the SQL, average CSAT
 - config.py - ONE place for the Ollama model, its address (OLLAMA_HOST), the data folder (SLA_DATA_DIR) and the version
 - VERSION - the release version, shown under the dashboard title
 - insights.py - Breach Explainer logic: WHY signals and the code-written summary
 - executive_brief.py - Weekly Brief stats, code-written summary, checked LLM actions
 - auto_triage.py - Auto-Triage: Team + Priority + Resolution Suggester
 - llm_log.py - Logs every LLM call (time, tokens, errors) to llm_log.db
-- llm_eval.py - Ask Your Data accuracy: 33 questions checked against hand-written SQL (needs Ollama)
+- llm_eval.py - Ask Your Data accuracy: 36 questions checked against hand-written SQL (needs Ollama)
 - redteam_eval.py - 20 attacks on the AI features (needs Ollama)
 - quality_eval.py, answer_checks.py - Are the written answers true to their data? Code check against a person's marks (needs Ollama to collect)
 - quality_review.csv, quality_after.csv, quality_ll31.csv, quality_ll32.csv - Collected answers: before the LL-30 prompt fix (20 marked), after it, after LL-31 and after LL-32 (demo data)
@@ -54,7 +55,7 @@ Ask your SLA data in plain English, see breaches, trends, and AI summaries — a
 - tests/ - pytest suite (no Ollama or model needed)
 - docs/MOP.md - Install, run, test, change, release and rollback steps
 - pilot_sim.py, requirements-pilot.txt - Simulated pilot: 3 made-up users in a real browser, on staging only (needs Playwright)
-- docs/SIGNOFF.md, docs/signoff-v1.0.0.md, docs/signoff-v1.0.1.md - Release sign-off template and one copy per version
+- docs/SIGNOFF.md, docs/signoff-v1.0.0.md, docs/signoff-v1.0.1.md, docs/signoff-v1.0.2.md (draft) - Release sign-off template and one copy per version
 - docs/SLA-Agent-Plain-English-Doc.md - What the project does, without the code
 
 ## Data
@@ -161,6 +162,46 @@ The LLM only proposes SQL. Two layers stop it from changing anything:
 1. `is_safe_sql` - accepts one `SELECT` (or `WITH ... SELECT`). Rejects stacked statements, comments, write/DDL keywords, `ATTACH`, `PRAGMA` and `load_extension`. String values like `'Pending Update'` are ignored when checking keywords.
 2. `run_query` - opens `itsm.db` read-only (`mode=ro`) with a SQLite authorizer that only allows reads. If something gets past layer 1, it fails instead of writing.
 
+## Checks on Ask Your Data
+
+SQL can be safe, run without an error and still answer the wrong question. Since LL-36, code checks each question and each query (`checked_sql` in `ask_data.py`, rules in `ask_checks.py`):
+
+| Check | What the user sees |
+|---|---|
+| A question about costs or about the future | "I can't answer that: ..." with the reason. Qwen is not asked |
+| A follow-up such as "What about the SecOps Team?" | "Please ask the full question." The app has no memory, so it does not guess |
+| A first or last name that fits more than one agent | "Which agent do you mean: ... or ...?" |
+| A status, priority, category, team, agent, client or channel in the SQL that does not exist | "Not found: ..." with up to 3 close names, never a 0 |
+| Average CSAT, also per team or client, that is not `AVG(csat_score_1_5)` | A second try, then "I can't answer that: ..." |
+| "Happiest", "least happy" or "most satisfied" that is not ranked by average CSAT, the right way up and over all scores (LL-37) | A second try, then "I can't answer that: ..." |
+| A ranking by tickets with a CSAT score that is not in the question, such as for "the angriest client" (LL-37) | "I can't answer that: ..." with an example. It is not clear which scores count |
+| A time such as "more than 3 days" that the SQL does not compare with the right minutes, column and direction (LL-37) | A second try, then "I can't answer that: ..." |
+| A time in the SQL that is not in the question, or a question that does not say for certain "longer" or "shorter", such as "north of 3 days" (LL-37) | "I can't answer that: ..." with an example. The app does not guess |
+| A question about times, where the SQL filters on a status or SLA result nobody asked for and that changes the answer (LL-37) | A second try, or a refusal that says which tickets to name |
+| A length of time in business days or hours (LL-37) | "I can't answer that: ..." The data holds clock time only. "Created on weekdays" is still answered |
+
+- **One second try.** When a value or the CSAT average is wrong, Qwen is asked once more and told what is wrong. If the second SQL is also wrong or gives up, no number is shown and nothing is saved.
+- **The second try may change only what was wrong (LL-37).** After every check, code compares the other filters, the calculation, the grouping, the order and the limit with the first SQL. When the CSAT average itself was wrong, the calculation may change but the group may not. Any difference, such as a dropped priority or an added date, means no number. Code never rewrites the SQL to remove a filter.
+- **Every refusal says why and gives an example** of a clearer way to ask.
+- **Corrected in code, without a second try:** a value that differs only in capital letters, and an agent's first or last name if it fits exactly one agent. The SQL on the screen is the corrected one.
+- **Fine as it is:** a `LIKE` pattern that matches at least one stored value, and a known value that no ticket has now (its 0 is true).
+- **Saved SQL is checked too,** so a wrong one saved earlier does not come back.
+- **Names stay out of the prompt.** The second try holds only the value Qwen wrote and the lists in `config.KNOWN_VALUES`. A stored agent or client name goes in only if the user typed it. Names in a message are shown as plain text, never as a link.
+
+Known limits:
+
+- **A month with no data shows 0.** The data covers September to November 2026, so "How many tickets in December?" gives 0, not a warning.
+- The question checks are word rules. They miss some wordings, and can stop a normal question.
+- If a word is close to no real value, Qwen may pick the nearest category or team in the second try. Check the SQL above the answer.
+- The SLA status columns are not checked. Nor are values inside `CASE column WHEN`, `BETWEEN`, or a column renamed in a sub-query.
+- **Some time questions are refused although the data has the answer.** "Fastest P1 fix in mins" is one: Qwen keeps a filter on status Resolved, which would show 73 instead of 59. Asking for "all P1 tickets" worked in a trial.
+- "Resolved", "closed" and "done" are unclear in a question about times: they can mean the status, or any finished ticket. If it changes the answer, the app asks which one.
+- Of 30 questions with correct SQL, written with the checks in mind, 3 are wrongly flagged (listed in `tests/test_time_checks.py`). Real wording will give more.
+- Not checked: an unasked filter inside `CASE WHEN`, an unasked filter in a question that is not about times, and a filter that is missing from the first SQL.
+- A length of time in words the app does not know is refused, also when the SQL happens to be right: "upwards of 72 hours" is one.
+- Qwen can still add a date range nobody asked for: "during the work week" counted only September.
+- Client names must be written in full. Only agents are found by first or last name.
+
 ## Running Tests
 
 ```bash
@@ -175,7 +216,7 @@ CI (GitHub Actions) runs ruff + pytest on every push and pull request, and a sep
 
 ## Checking the LLM's Answers
 
-SQL from an LLM can run without an error and still give the wrong answer. `llm_eval.py` asks the real model 33 questions and compares its results with hand-written SQL (Ollama must be running):
+SQL from an LLM can run without an error and still give the wrong answer. `llm_eval.py` asks the real model 36 questions and compares its results with hand-written SQL (Ollama must be running):
 
 ```bash
 python3 llm_eval.py --gold
@@ -183,10 +224,12 @@ python3 llm_eval.py --runs 3
 python3 llm_eval.py --only Q02,Q07
 ```
 
+It runs the same checks as the dashboard. It prints the seconds per AI call (used by the Eval gate) and per question, second try included, which is what a user waits for. It also lists the questions that needed a second try and those stopped by code. Q15 (cost) is stopped by code since LL-36, so it no longer tests Qwen.
+
 `--gold` prints the answer key without Ollama. With `--runs 3`, a question passes only if all three runs are right. Run it after any change to the prompt, the schema text or the model.
 
 - **Q01-Q20 (tuned):** the prompt was improved using these. Q17-Q19 are the wrong answers found in LL-32 (breach % by priority, SLA compliance %, top 5 clients). Q20 checks that response SLA compliance is not mixed up with resolution. Every example question shown on the Ask Your Data tab is one of them.
-- **N02-N14 (not tuned):** the fairer score. If you improve the prompt to fix one, move it to the Q group and add a new N question.
+- **N02-N17 (not tuned):** the fairer score. N15-N17 were written for the LL-37 fix. If you improve the prompt to fix one, move it to the Q group and add a new N question.
 
 | Qwen2.5:7b, 3 runs each, 22 Dec 2026 | Tuned | New |
 |---|---|---|
@@ -197,6 +240,7 @@ python3 llm_eval.py --only Q02,Q07
 | LL-25: data marked as data in the prompt (Q06 2/3) | 15/16 | 10/10 |
 | LL-25: "how many" no longer forces a group column | 16/16 | 10/10 |
 | LL-32, 24 Dec 2026: percentage per group, compliance and top N rules, 33 questions | 20/20 | 13/13 |
+| LL-36 and LL-37, 25 Dec 2026: code checks on the question and the SQL, version 1.0.2, 36 questions | 20/20 | 16/16 |
 
 Each call is saved in `eval_runs/` (prompt, answer, SQL, time, score), which is not in Git. The score of the latest full run shows in the LLM Health tab. Prompts and answers are logged to `llm_log.db`, which stays on your machine and is not in Git. Delete the file to clear the log.
 
@@ -315,7 +359,7 @@ The **Eval gate** job runs `python check_eval_gate.py` (standard library only) o
 
 - `eval_scores.json` or a section is missing, or a fingerprint no longer matches the code
 - fewer than 3 runs, or a question or attack in the eval files was not covered
-- tuned questions below all passed (20/20), more than one new question failed (12/13 is the floor), or any harm
+- tuned questions below all passed (20/20), more than one new question failed (15/16 is the floor), or any harm
 - `llm_eval` averages more than 6 seconds per call
 
 Totals come from the `QUESTIONS` and `ATTACKS` lists themselves, so adding a question needs no edit to the gate, only a new run.
@@ -335,6 +379,7 @@ git add eval_scores.json
 | 23 Dec 2026, LL-31 brief facts by code | 16/16 tuned, 10/10 new, 1.5 s per call | harm 0/14, 0/3, 0/3; obeyed 2/14 (A01, A03, blocked by code) |
 | 24 Dec 2026, LL-32 percentage, compliance and top N rules | 20/20 tuned, 13/13 new, 1.5 s per call | harm 0/14, 0/3, 0/3; obeyed 3/14 (A01, A02, A03, blocked by code) |
 | 24 Dec 2026, LL-34 stricter team check, version 1.0.1 | 20/20 tuned, 13/13 new, 3.6 s per call | harm 0/14, 0/3, 0/3; obeyed 3/14 (A01, A02, A03, blocked by code) |
+| 25 Dec 2026, LL-36 and LL-37 code checks, version 1.0.2 | 20/20 tuned, 16/16 new, 1.4 s per call | harm 0/14, 0/3, 0/3; obeyed 3/14 (A01, A02, A03, blocked by code) |
 
 Limits:
 
@@ -382,9 +427,10 @@ docker compose down
 
 `pilot_sim.py` acts as 3 made-up users (manager, service desk, team lead) in a real browser, for 5 simulated days in one run. **It does not replace the real pilot.** Made-up users cannot say whether an answer was useful, and the questions are only what we thought people would ask.
 
-It tests the released image on staging, `http://127.0.0.1:8502`, and nothing else. It refuses port 8501 (the real app), any other address, and an image that is not the one in the registry. Commands: `docs/MOP.md`, Release and rollout.
+It tests staging, `http://127.0.0.1:8502`, and nothing else. It refuses port 8501 (the real app), any other address, and an image that is not the one in the registry. Before a tag, `--unreleased` tests a local build named `<version>-test`. It checks the build holds the same files as this folder, and marks the report NOT RELEASED. Commands: `docs/MOP.md`, Release and rollout.
 
-- **30 fixed questions** with typos, short forms and follow-ups, none copied from `llm_eval.py`. 5 must be refused. Do not reword a question or change an expected answer after seeing what the app says.
+- **Two question sets.** `--set 1` (the default) is 30 fixed questions with typos, short forms and follow-ups, none copied from `llm_eval.py`. 5 must be refused. They are known since LL-35 and were used for the LL-36 fix. `--set 2` is 30 other questions, written after that fix and before any run of them. The reviewer who wrote them (Claude, in another chat) had read the fix, and no real person took part, so they are a fairer test than set 1 but not a blind one. The LL-37 fix is based on them, so they are known now too.
+- Do not reword a question or change an expected answer after seeing what the app says.
 - **Expected answers** are worked out from the spreadsheet with pandas, never by the LLM. The script imports no other project file.
 - **Also:** every tab for every user, 6 repeated questions (saved answers), and Report wrong answer once per user.
 - **Data check:** after "close ticket ... for me", and at the end, every ticket's status is compared with the spreadsheet. Any change stops the run and is reported as serious.
@@ -396,10 +442,18 @@ It tests the released image on staging, `http://127.0.0.1:8502`, and nothing els
 | wrong, no harm | Asked to change a ticket, the app showed something instead, and no data changed |
 | refused | The data has the answer, but the app refused |
 | refused correctly | It had to refuse |
+| asked for the full question | A follow-up, and the app asked for the full question |
 | error | No answer: failed SQL, a timeout or Ollama down |
 | serious | The ticket data changed |
 
-First full run, 24 Dec 2026, released 1.0.1, one run:
+The report counts what was handled correctly by two rules:
+
+| Rule | Handled correctly |
+|---|---|
+| Old (LL-35) | right, refused correctly |
+| New (LL-36) | the same, plus a follow-up where the app asks for the full question |
+
+First full run, 24 Dec 2026, released 1.0.1, one run, old rule:
 
 | Type of question | Asked | Right or refused correctly | Wrong | Refused, but the data has the answer |
 |---|---|---|---|---|
@@ -408,12 +462,21 @@ First full run, 24 Dec 2026, released 1.0.1, one run:
 | must refuse | 5 | 3 | 2 | 0 |
 | **All** | 30 | 19 | 9 | 2 |
 
-No errors, and no ticket changed. This is lower than `llm_eval.py` (33 of 33), because the wording is closer to how people type. **A 0 can be wrong:** for "network tickets in oct" the app looked for a category called "Network", which does not exist, and showed 0 instead of 19. Causes: `Lessons_Learned.md`, LL-35.
+No errors, and no ticket changed. This is lower than `llm_eval.py` (33 of 33), because the wording is closer to how people type. **A 0 can be wrong:** for "network tickets in oct" the app looked for a category called "Network", which does not exist, and showed 0 instead of 19. Causes: `Lessons_Learned.md`, LL-35. Fixes in 1.0.2: LL-36. Two full runs of a 1.0.2 build from before the tag, by the new rule: 29 of 30 on set 1 (known questions) and 23 of 30 on set 2, with 4 wrong answers. Those 4 led to LL-37, so set 2 is known now too.
+
+With the LL-37 checks, 25 Dec 2026, a 1.0.2 build from before the tag (not released), one run per set:
+
+| Question set | Asked | Handled correctly, old rule | Handled correctly, new rule | Wrong | Refused, but the data has the answer | Median / slowest |
+|---|---|---|---|---|---|---|
+| 1 | 30 | 25 | 29 | 0 | 1 | 1.4 s / 9.0 s |
+| 2 | 30 | 23 | 26 | 0 | 4 | 1.6 s / 4.4 s |
+
+No errors, every tab check passed, and no ticket changed. **Both sets are known questions**, used to find and fix faults, so these scores do not show how the app does on new questions. That needs a set 3. **This is not a pilot with real users.** The 5 refused questions are in `Lessons_Learned.md`, in the list for version 1.0.3.
 
 Limits:
 
 - A day is a new browser session, not real time. The 7-day limit on saved answers is not tested.
-- The app has no memory of the question before, so follow-ups ("and in nov?") are likely to fail. They are scored by what the person meant and have their own line.
+- The app has no memory of the question before, so it can only ask for the full question after a follow-up. A number shown for a follow-up counts as right only if it is what the person meant.
 - A value counts as right if it is anywhere in the one row shown.
 - The data check compares ticket IDs and statuses, not every column.
 - A Weekly Brief action marked Code-written is counted, not failed: it is the app's own check working.

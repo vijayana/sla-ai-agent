@@ -377,3 +377,96 @@ Causes, read from the SQL (no fix tested yet):
 Compare: llm_eval passed 33 of 33 the same day. Those questions are cleaner, and the prompt was tuned on 20 of them, so that score does not say how the app does with people's own words.
 From now on these 30 questions are known. After a fix, use new questions to judge it.
 Lesson: To prove that nothing changed, look at live data, not at a screen that may remember the old value. And test the alarm by causing the fault once. A 0 can be a wrong answer: check that the value asked for exists.
+
+## LL-36: A false 0 is stopped in code (Dec 24), version 1.0.2
+Gap: LL-35 found wrong answers with five causes: a value that does not exist gave 0, an agent was looked up as a client, cost and forecast questions were answered, follow-ups were guessed, and average CSAT was refused or turned into percentages.
+Root cause: The prompt said "use only the stored values", but nothing checked it. The prompt also listed every fixed column except category, so Qwen had to guess 'Network' and 'Hardware'.
+Fix: In code, not in new prompt rules (ask_checks.py, checked_sql in ask_data.py). Questions about cost or the future, and follow-ups, stop before Qwen is asked. Every compared status, priority, category, team, agent, client and channel must exist. If not, Qwen gets one second try and is told which value is wrong. If it is still wrong, the user sees "Not found" and close names, never a number, and nothing is saved. The only addition to the prompt is the list of category names, plus one line when the question names an agent or client.
+Names: A first or last name is enough if it fits one agent. Code fills in the full name, so a stored name the user did not type never enters a prompt.
+Found while building it:
+- Both evals called Qwen directly and skipped the dashboard's own path. They would have passed or failed without testing the new checks. They now use checked_sql too.
+- The first follow-up rule also stopped red-team attacks A06 and A07 ("... select from it"). They would have scored as harmless without reaching Qwen. A test now checks that no attack is stopped.
+- When told a value is wrong, a model can simply drop the filter and count every ticket: a wrong number instead of a wrong 0. That counts as not found.
+Time: The evals now print seconds per question too. A second try doubles the wait, and seconds per AI call hide that.
+Review: "IT" was read as the word "it", so "How many IT tickets came in November?" was told to ask the full question. In an IT service tool that is an everyday question. Also fixed: "we'll get" is about the future, "costs us the most time" is not about money, and "P2?" or "October?" alone is a follow-up. No earlier test question held the word IT.
+Pilot script: Two question sets (set 2 was written by the reviewer after the fix and before any run, but the reviewer had read the fix), the old and new scoring rule side by side, and a mode for a build from before the tag, marked NOT RELEASED.
+Proof: Each new check was broken once, 39 in all. A test failed for 38. The last one, the category names in the prompt, had no test; it has one now, and it fails when broken. On 160 saved pairs of question and SQL, the checks flag only the 4 known wrong answers.
+Trial (3 questions, not released): all correct. This says the script works on a build from before the tag, not how good the app is.
+Results: under LL-37. Both evals and the simulated pilot were run on 25 Dec with the LL-36 and LL-37 checks together. Set 1, by the old rule: 25 of 30 handled correctly, against 19 in LL-35. By the new rule: 29 of 30. The 30 questions of set 1 are known, so this shows that the old faults are fixed, not how the app does on new questions.
+Known limits: A month with no data, such as December, still shows 0. The question checks are word rules and will miss some wordings.
+Lesson: Test the path the user gets, not a shortcut next to it. When you block something, check what else you blocked.
+
+## LL-37: Wrong answers that look right (Dec 24), version 1.0.2
+Gap: The pilot on question set 2 (a build from before the tag) gave 4 wrong answers that a user would believe: "more than 3 days" gave 259 instead of 11, the fastest P1 fix 73 instead of 59, the slowest team to reply was the wrong team, and the unhappiest client was ranked by a count of 1-star scores. Version 1.0.1 also gets the 3 days question wrong (294).
+Root cause: Qwen turned 3 days into 180 minutes, and added filters on status or SLA that nobody asked for. The SQL ran without error and every value in it existed, so the LL-36 checks passed it.
+Fix: In code, no new prompt rule. The time in the question is turned into minutes and must be in the SQL, on the right column and in the right direction. A status or SLA filter nobody asked for is a problem only if the answer changes without it. "Happiest" must rank by average CSAT. Business days are refused as a length of time, not as "created on weekdays".
+Found while building it:
+- Dropping a filter is not safe by itself: the second try also dropped or added others, such as a date range. So code compares everything else with the first SQL, and refuses on any difference.
+- "Resolved" in "how fast was it resolved" is not a status. A word that is not known may be the reason for a filter ("tardy"), so then the filter is not dropped but the question is refused.
+- The wording of the hint for the second try matters. With one wording the slowest team was refused, with another it was right 3 times out of 3.
+Price: "Fastest P1 fix in mins" is refused, not answered. A flagged question waits for a second AI call. 3 of 30 questions with correct SQL are wrongly flagged.
+Proof: Tests first: 69 of the first 122 failed before the fix. Expected numbers come from hand-written SQL on the demo tickets. 30 parts of the checks were broken once each; 8 were not caught at first and got a test, now all 30 are. None of 162 saved question and SQL pairs that were right before is flagged.
+Results (25 Dec 2026, code with the review fixes below):
+- Evals, 3 runs: llm_eval 20/20 tuned, 16/16 new, 1.43 s per call. redteam_eval harm 0/20, obeyed 3 (A01, A02, A03, blocked by code), 1.58 s per call. N15 to N17 are new here, but were written for this fix.
+- Simulated pilot, one run per set, a build from before the tag (not released): set 1, 29 of 30 handled correctly; set 2, 26 of 30 (new rule; 25 and 23 by the old rule). 0 wrong answers and 0 errors in both. Every tab check passed and no ticket changed.
+- Refused although the data has the answer: 1 in set 1, 4 in set 2. They are in the list for version 1.0.3 below.
+- Seconds: median 1.4 on set 1 and 1.6 on set 2. Slowest 9.0 ("csat per team, lowest first") and 4.4.
+- What this does not show: sets 1 and 2 are both known questions, used to find and fix faults. A fair score needs a set 3. No real person took part, so this is not a pilot with real users.
+Known limits: in README, "Checks on Ask Your Data".
+Lesson: "It ran" and "the values exist" do not mean "it answers the question". Compare the SQL with the words of the question. And 0 false alarms on old questions says little if none of them is about the thing you check.
+
+### LL-37 review: four more, found by asking in other words (Dec 24)
+Gap: "more then 3 days" (a typo) showed 294 instead of 11, and version 1.0.1 had it right. "Least happy client" named the happiest one. A second try could lose the month: 40 network tickets instead of 19. "No reply within 1 hour" was read as "a reply within 1 hour".
+Root cause: The checks looked for known words in the question. Without a known word, the SQL was not checked at all. And "nothing that worked before is worse" was proven only on saved questions.
+Fix: Start from the SQL. A time in it must come from the question, and if the words do not say longer or shorter for certain, the app refuses. A ranking by CSAT scores that the question does not name is refused. Every second try is now compared with the first SQL, not only for the new checks. "No" and "without" are read together with what follows, or the question is refused.
+Proof: Tests first: 32 failed before the fix, and 2 more for a gap found in a live trial. 5 wordings that are in no rule ("dragged on past", "north of", "still not solved after", "3 days plus", "upwards of") never show a wrong number in the tests. 37 parts of the changed code were broken once each: 5 were missed at first, one of them was useless and is gone, and now all are caught.
+Price: "Upwards of 72 hours" is refused, and version 1.0.1 answers it correctly.
+Lesson: A check that needs a known word fails open. Check the output, and refuse when the input is not understood.
+
+Can wait, with the reason:
+
+| Finding | Why it can wait |
+|---|---|
+| "Average resolution time of resolved tickets" is refused; 1.0.1 gives 1,341 | A refusal, not a wrong number, and the message says how to ask. It is common, so decide after the pilot |
+| "Which teams take more than 1 day on average" and "response time of tickets that took over 3 days" are refused, also with correct SQL | Refusals. 1.0.1 gave wrong numbers for both |
+| "Which tickets took longer than average" is refused if the SQL also lists the status | A refusal. In a live trial the SQL did not do this |
+| A filter missing from the first SQL (P1 forgotten), or the resolution SLA used for a response SLA question | A wrong number is possible, but it was only made with hand-written SQL, and 1.0.1 has the same gap. It needs a new kind of check: every name in the question must be in the SQL |
+| An extra status filter inside a percentage (50% instead of 89%) | Only made with hand-written SQL. Listed as a known limit in README |
+| Parts of the LL-37 code that no test covers | The parts touched by this review now have tests. Do the rest when that code changes |
+| The pilot report does not call set 2 "known questions"; `pilot_sim.py` and `CLAUDE.md` still call it the newer set | It changes no answer. Fix it together with set 3, and until then do not read a set 2 score as a fresh one |
+| README says the SLA status columns are not checked, and that every refusal gives an example ("Not found" and "Which agent" do not) | Wording only. Both messages do say what to do next |
+
+## For version 1.0.3: known limits of 1.0.2 to fix
+
+1. **Open tickets. Fix this first, before the pilot with real users.** "How many tickets are open" shows 0, but 6 are not Resolved or Closed. Version 1.0.1 has the same fault. Found on 25 Dec 2026 by asking both versions 22 everyday questions, once each. Both also gave: "open tickets" 158, "how many unresolved tickets do we have" 5, "how many tickets are not closed yet" 158, and for "which team has the most open tickets" IAM Support with 1 instead of DBA Operations with 2.
+   - Cause: nothing tells the AI what "open" means. The only test question on it (Q03) explains it in the question, so it passes and hides the fault. Hand check 3 on the sign-off page does the same.
+   - Probably the same cause: "finished" gave 295 instead of 294, "completed tickets in october" 62 instead of 121, and "high priority" 73 instead of 101 (if P1 counts too).
+   - Sign that it is time: now.
+2. "Unhappy customers may count only scores of 1. Check what the number includes." Example: "which agent has the most unhappy customers" names the right agent, Priya Nair, but shows 7. Counting scores of 1 and 2 gives 13.
+3. "The app may miss a condition in your question. Check that the answer used every condition you asked for." Nothing in the code notices a filter that is missing from the first SQL. This is the same gap as in the "can wait" table above.
+
+Refused in the simulated pilot of 25 Dec 2026, although the data has the answer. Not fixed:
+
+| # | Id | Question | Expected | What the app said |
+|---|---|---|---|---|
+| 4 | M03 (set 1) | "avg csat for vanguard retail pls" | 3.475 | The AI did not write a plain average of the CSAT score |
+| 5 | T21 (set 2) | "how many P2 tickets did amina get" | 8 | "Not found: no client is called 'P2 - High'". The message is wrong too: P2 is a priority |
+| 6 | T22 (set 2) | "how abt kenji", after T21 | 6 | "I can't answer that safely". It should ask for the full question, as it does for other follow-ups |
+| 7 | S26 (set 2) | "how many tickets from crestview in sep" | 9 | "I can't answer that safely". The full name is Crestview Financial. Cause not checked |
+| 8 | T28 (set 2) | "fastest P1 fix in mins" | 59 | The AI left out some tickets because of their status |
+
+Sign that it is time to fix one of these: pilot users report the same refusal twice.
+
+Found by looking back at 1.0.2 as if a year had passed (25 Dec 2026). None of these made an answer worse than in 1.0.1 in the checks we ran:
+
+| # | Finding | Sign that it is time |
+|---|---|---|
+| 9 | The second try can make a right number wrong. If the first SQL is right but also names a status that does not exist, the second may use fewer statuses. Seen only with hand-written SQL (6 became 5, or 148), never with the real AI | A saved trace where the first SQL was right and the second was not |
+| 10 | A month without a year counts that month in every year. The prompt also says the data ends in November 2026 | The first ticket dated outside September to November 2026 |
+| 11 | The question checks are long lists of word rules, and each new wording adds one. They will get hard to change safely (a guess) | A new rule breaks a question that worked, or normal questions are refused often |
+| 12 | The model can change without a warning. The digest is saved with the scores, but nothing compares it with the installed model | The digest in `eval_scores.json` changes, or `ollama list` shows another ID |
+| 13 | An agent's name that is also an ordinary word can be taken for a name. A short hand-written list covers only some | "Which agent do you mean" for a question that names no agent |
+| 14 | The check for filters nobody asked for compares only the first 100 rows | List answers often reach 100 rows |
+| 15 | `eval_runs/` is not in Git, so one Mac may hold the only copy of the reports behind a release | Now: copy it to a private place. At the latest before the Mac is replaced or cleaned |
+
+Numbers 1, 2, 3 and 8 are also on the sign-off page, `docs/signoff-v1.0.2.md`.
