@@ -238,6 +238,18 @@ Limits:
 
 ## Release and rollout
 
+Planned versions (25 Dec 2026, no dates yet). A fix raises the last number, a new feature the middle one, and a change that replaces how the app works the first one:
+
+| Version | Plan |
+|---|---|
+| 1.1.0 | Load your own ticket file, and fix number 18 (a filter nobody asked for) |
+| 1.2.0 | Breach prediction, with simple rules first |
+| 1.3.0 | Notifications |
+| Later | Search by meaning (RAG) in the dashboard, when tickets have descriptions |
+| 2.0.0 | Login and Azure, so several people can use one app |
+
+The pilot with real users comes after 1.1.0 or 1.2.0.
+
 The image is built and published only by a version tag (`.github/workflows/release.yml`). It checks the tag matches `VERSION` and that the Eval gate passes, then pushes `ghcr.io/vijayana/sla-ai-agent:<version>` for Intel and Apple-silicon machines. Ollama is not in the image: each machine runs Ollama with `qwen2.5:7b`.
 
 The app has no login and listens on 127.0.0.1 only, so each user runs it on their own machine. There is no shared server.
@@ -365,11 +377,11 @@ python3 pilot_sim.py --set 1
 
 ### 2. Pilot - 1 to 2 users, 5 working days
 
-**Status, 25 Dec 2026:** the pilot is postponed to January 2027. Version 1.0.3 is released and signed off as Go (`docs/signoff-v1.0.3.md`).
+**Status, 25 Dec 2026:** the pilot is on hold, with no date yet. Version 1.0.3 is released and signed off as Go (`docs/signoff-v1.0.3.md`).
 
 **Before you start:** use version 1.0.3 or later. It holds the fix for open tickets (LL-38). In 1.0.2, "how many tickets are open" can show 0, although 6 are not Resolved or Closed. Do not start the pilot with real users on 1.0.2. Details: `Lessons_Learned.md`, LL-38.
 
-**Also decide first:** "active hardware tickets" and "network backlog" show 0 instead of 1. This is accepted as a known limit for 1.0.3, and it is first on the list for 1.0.4. Decide whether to fix it before real users start. Details: `Lessons_Learned.md`, number 18.
+**Also needed first:** 1.1.0 is released. In 1.0.3, "active hardware tickets" and "network backlog" show 0 instead of 1. This is accepted as a known limit for 1.0.3, and the fix is planned for 1.1.0. Details: `Lessons_Learned.md`, number 18.
 
 On each pilot user's machine (Ollama running), in the project folder on an up-to-date `main`:
 

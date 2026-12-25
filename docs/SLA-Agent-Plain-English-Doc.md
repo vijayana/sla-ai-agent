@@ -34,7 +34,7 @@ A dashboard that helps managers understand SLA breaches - why tickets are late, 
 
    If you also name a category, team, priority, channel, client or agent ("active network tickets"), the program checks that the AI used it. If not, the AI gets a second try, and then the program says no.
 
-   **Known limit:** the AI can add a condition you did not ask for. "Active hardware tickets" shows 0 instead of 1. "Open hardware tickets" was right. Check the query above the answer. We accept this for version 1.0.3, because version 1.0.1 does the same. It is first on the list for version 1.0.4, and we decide on it before the pilot with real users.
+   **Known limit:** the AI can add a condition you did not ask for. "Active hardware tickets" shows 0 instead of 1. "Open hardware tickets" was right. Check the query above the answer. We accept this for version 1.0.3, because version 1.0.1 does the same. We plan to fix it in version 1.1.0, before the pilot with real users.
 
 3. Breach Explainer - Why did this ticket breach? Shows Weekend, High-breach Team, Pending Vendor etc. You can click one ticket to inspect it. Here a ticket counts as breached if it was late on resolution or on first response, so this tab shows more breached tickets (87) than the Dashboard (53). The summary at the top is written by the program, not by the AI: how many breached on resolution, on response and on both, and the teams and priorities with the most breaches.
 
@@ -99,7 +99,7 @@ A person then reviews each report. If the AI really got it wrong, it becomes a n
 3. One or two users try it for a week. They report wrong answers with the button.
 4. If all is well, everyone gets it.
 
-Version 1.0.3 has passed steps 1 and 2: it was released and signed off as "go" on 25 December 2026. Step 3 is postponed to January 2027.
+Version 1.0.3 has passed steps 1 and 2: it was released and signed off as "go" on 25 December 2026. Step 3 is on hold, with no date yet.
 
 Before step 3 we can also run a simulated pilot. A program plays 3 made-up users (a manager, the service desk and a team lead) and uses the test copy in a real browser for 5 pretend days. It types the way people do, with typos and short forms, and compares every answer with the spreadsheet. It also checks that no ticket was changed.
 
@@ -121,10 +121,13 @@ The app runs on each user's own computer. It has no login, so it is not put on a
 RAG finds the 5 past tickets closest in meaning to your question, then the AI answers using only those tickets and shows their ticket IDs. It works today from Terminal (rag_answer.py), not yet in the dashboard. It can say which team should handle a ticket. It cannot suggest a real fix yet, because the data has no ticket descriptions.
 
 ## Roadmap
-- Bring RAG into the dashboard
-- Predict which open tickets will breach
-- Add a login, so it can run on a shared server
-- Known-value lists for client and agent names too
+No dates are set yet.
+- Version 1.1.0: load your own ticket file, and stop the AI adding conditions you did not ask for
+- Version 1.2.0: predict which open tickets will breach, with simple rules first
+- Version 1.3.0: send notifications
+- Later: bring RAG into the dashboard, when tickets have descriptions
+- Version 2.0.0: add a login, so it can run on a shared server (Azure)
+- Also planned: known-value lists for client and agent names too
 
 ## Privacy
 No data leaves your machine. The AI runs locally via Ollama + Qwen, also when the app runs in a container.
