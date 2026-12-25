@@ -4,7 +4,7 @@
 import sqlite3
 import pandas as pd
 from datetime import date, timedelta
-from config import OLLAMA_MODEL, OLLAMA_URL
+from config import OLLAMA_MODEL, OLLAMA_URL, TICKETS_DB
 from llm_log import LLMCall
 from prompts import DATA_RULE, clean_counts
 from answer_checks import check_action
@@ -13,7 +13,7 @@ import requests
 import sys
 import llm_cache
 
-DB_PATH = "itsm.db"
+DB_PATH = TICKETS_DB
 
 def get_weekly_stats(days=7):
     """Get KPI numbers for the last N calendar days of data, or all data if days=None.

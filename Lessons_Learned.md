@@ -469,11 +469,26 @@ Lesson: A test question that explains the word does not test the word. And a hin
 - Seconds: median 1.4 on set 1 and 1.6 on set 2. Slowest 8.5 ("csat per team, lowest first") and 4.4.
 - What this does not show: sets 1 and 2 are both known questions, used to find and fix faults. A fair score needs a set 3. No real person took part, so this is not a pilot with real users.
 
+## LL-39: Your own ticket file, and number 18 (Dec 25, for 1.1.0)
+
+Gap 1: The app knew only the demo tickets. Four files held the path `itsm.db`, and the prompt held the demo months.
+Fix: `load_tickets.py` checks a file and loads it into the private folder `my_data/`. One setting, `SLA_OWN_DATA=1`, moves every reader. Team names come from a list typed by hand, outside Git.
+Found while building it, not in the plan:
+- `quality_eval.py --collect` writes answers into a CSV that is committed. With own tickets, real names could have gone to GitHub. It now runs on the demo only, as do both evals and RAG.
+- The simulated pilot looks for exactly "Version x.y.z" on the page. A longer caption would have stopped it, and no test noticed. Now one does.
+- `tests/test_llm_cache.py` imports every script, also `setup_db.py`, which rebuilds the real `itsm.db`. Several full test runs at the same time collide on it. Not fixed.
+
+Gap 2, number 18: Qwen adds a filter nobody asked for.
+Fix: The LL-37 check now runs for every question and also looks at team, category, priority, channel, client and agent. It acts only if the app knows every word of the question and the answer changes without the filter.
+Proof: Tests first: 15 failed before the fix. On 212 saved question and SQL pairs 5 are flagged: 4 with a filter nobody asked for, and a follow-up that is stopped anyway. No right answer is flagged. 31 parts were broken once each: 30 were caught, and the last one did nothing and is gone.
+Not proven yet: the SQL that Qwen wrote for "active hardware tickets" and "network backlog" was not saved, so the tests use SQL written from its description. Q38 and Q39 ask the real AI in the next eval run.
+Lesson: Save the SQL of a fault when you write the fault down.
+
 ## List for version 1.1.0
 
 There is no 1.0.4: number 18 goes into 1.1.0 together with loading your own ticket file, so both evals and the sign-off are done once. Roadmap: `docs/MOP.md`, Release and rollout.
 
-1. **Number 18 below: a filter nobody asked for.** Fix it before the pilot with real users. "Active hardware tickets" and "network backlog" show 0 instead of 1. Accepted as a known limit for 1.0.3, because 1.0.1 shows 0 too.
+1. **Number 18 below: a filter nobody asked for.** Built (LL-39), waiting for the evals. "Active hardware tickets" and "network backlog" showed 0 instead of 1.
 
 The other open numbers below come after it, each when its sign appears.
 
@@ -503,7 +518,7 @@ Found by looking back at 1.0.2 as if a year had passed (25 Dec 2026). None of th
 | # | Finding | Sign that it is time |
 |---|---|---|
 | 9 | The second try can make a right number wrong. If the first SQL is right but also names a status that does not exist, the second may use fewer statuses. Seen only with hand-written SQL (6 became 5, or 148), never with the real AI | A saved trace where the first SQL was right and the second was not |
-| 10 | A month without a year counts that month in every year. The prompt also says the data ends in November 2026 | The first ticket dated outside September to November 2026 |
+| 10 | **Fixed in 1.1.0 (LL-39).** A month without a year counted that month in every year, and the prompt said the data ends in November 2026 | - |
 | 11 | The question checks are long lists of word rules, and each new wording adds one. They will get hard to change safely (a guess) | A new rule breaks a question that worked, or normal questions are refused often |
 | 12 | The model can change without a warning. The digest is saved with the scores, but nothing compares it with the installed model | The digest in `eval_scores.json` changes, or `ollama list` shows another ID |
 | 13 | An agent's name that is also an ordinary word can be taken for a name. A short hand-written list covers only some | "Which agent do you mean" for a question that names no agent |
@@ -516,6 +531,6 @@ Found while reviewing LL-38 (25 Dec 2026), for later:
 |---|---|---|
 | 16 | **Fixed in 1.0.3 (LL-38).** The hint about a status word can make Qwen drop another condition: "active network tickets" showed 6 instead of 1. The part of number 3 without a status word is still open | - |
 | 17 | A tie for first place can show one name only | A user acts on a "most" answer that was a tie |
-| 18 | Qwen can add a filter nobody asked for, also when the question is not about times. "Active hardware tickets" and "network backlog" show 0 instead of 1: the SQL also filters on teams, channels or SLA results. 1.0.1 shows 0 for both too. The check for unasked filters (LL-37) looks only at time questions. **Accepted as a known limit for 1.0.3** | Fix in 1.1.0, before the pilot with real users |
+| 18 | Qwen can add a filter nobody asked for, also when the question is not about times. "Active hardware tickets" and "network backlog" show 0 instead of 1: the SQL also filters on teams, channels or SLA results. 1.0.1 shows 0 for both too. The check for unasked filters (LL-37) looks only at time questions. **Accepted as a known limit for 1.0.3. Fix built for 1.1.0 (LL-39)** | Q38 or Q39 fails |
 
 Numbers 1, 2, 3 and 8 are also on the sign-off page `docs/signoff-v1.0.2.md`, and numbers 2, 3, 8, 17 and 18 on `docs/signoff-v1.0.3.md`.

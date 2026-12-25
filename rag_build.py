@@ -1,6 +1,8 @@
 import pickle
 import sqlite3
+import sys
 
+from config import DEMO_ONLY, OWN_DATA
 from rag_common import INDEX_PATH, MODEL_NAME, ticket_text
 
 
@@ -25,4 +27,7 @@ def main(db="itsm.db", out=INDEX_PATH):
 
 
 if __name__ == "__main__":
+    if OWN_DATA:  # the search index holds the demo tickets
+        print(DEMO_ONLY)
+        sys.exit(2)
     main()

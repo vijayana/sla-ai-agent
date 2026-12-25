@@ -10,6 +10,7 @@ import executive_brief
 import llm_cache
 import llm_log
 from auto_triage import SUGGESTIONS
+from config import APP_VERSION
 from conftest import FakeResponse
 from tests.test_dashboard_cache import app, ask, texts  # noqa: F401  (app is a fixture)
 
@@ -192,3 +193,9 @@ def test_every_filter_shows_all_its_values_on_a_phone(at):
     # AppTest has no layout: this checks the two settings, a real browser checks the result
     assert len(at.multiselect) == 3 and all(m.proto.wrap for m in at.multiselect)
     assert any("stMultiSelect" in h.proto.body and "max-height: none" in h.proto.body for h in at.get("html"))
+
+
+def test_the_version_stands_alone_and_the_data_is_named(at):
+    """The simulated pilot looks for exactly "Version x.y.z" before it starts."""
+    captions = [c.value for c in at.caption]
+    assert f"Version {APP_VERSION}" in captions and "Data: demo tickets" in captions

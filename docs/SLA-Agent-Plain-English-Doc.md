@@ -26,7 +26,7 @@ A dashboard that helps managers understand SLA breaches - why tickets are late, 
 
    Ask about one kind at a time. "Open vs closed tickets" is not answered.
 
-   **Known limit:** the data covers September to November 2026. Ask about December and you get 0, although there is simply no data for that month.
+   **Known limit:** the demo data covers September to November 2026. Ask about December and you get 0, although there is simply no data for that month.
 
    **Known limit:** "high priority" means P2 only. P1 (critical) is not counted. For both, ask for "P1 and P2 tickets".
 
@@ -34,7 +34,9 @@ A dashboard that helps managers understand SLA breaches - why tickets are late, 
 
    If you also name a category, team, priority, channel, client or agent ("active network tickets"), the program checks that the AI used it. If not, the AI gets a second try, and then the program says no.
 
-   **Known limit:** the AI can add a condition you did not ask for. "Active hardware tickets" shows 0 instead of 1. "Open hardware tickets" was right. Check the query above the answer. We accept this for version 1.0.3, because version 1.0.1 does the same. We plan to fix it in version 1.1.0, before the pilot with real users.
+   The AI can also add a condition you did not ask for. In version 1.0.3 "active hardware tickets" showed 0 instead of 1 because of this. From version 1.1.0 the program looks for such a condition, gives the AI a second try, and then says no.
+
+   **Known limit:** it can only do this if it knows every word in your question. With "laptop tickets" it cannot tell if the extra condition is right, so it shows the answer. Check the query above the answer.
 
 3. Breach Explainer - Why did this ticket breach? Shows Weekend, High-breach Team, Pending Vendor etc. You can click one ticket to inspect it. Here a ticket counts as breached if it was late on resolution or on first response, so this tab shows more breached tickets (87) than the Dashboard (53). The summary at the top is written by the program, not by the AI: how many breached on resolution, on response and on both, and the teams and priorities with the most breaches.
 
@@ -55,8 +57,19 @@ New ticket: Payment failed, money deducted but invoice unpaid
 Result: Team = Customer Operations, Priority = P1 - Critical, Action = Check invoice, check payment gateway logs, refund if needed.
 Similar past tickets: 3 fastest Met Billing tickets (e.g. 107 mins, 152 mins, 154 mins).
 
+## Using your own tickets
+From version 1.1.0 you can load your own ticket file (Excel). You type your team names into a small list, and run one command. The program checks the file first: the headings, the team names, the dates and the numbers. If something is wrong, it tells you the row and changes nothing.
+
+Your tickets stay in one private folder on your computer. They are not put on GitHub. The folder also holds the program's log and saved answers, which can contain real names.
+
+Good to know:
+- Only the team names may differ from the demo. Other categories, statuses, priorities or channels are refused.
+- Auto-Triage and search by meaning work only with the demo tickets.
+- Our test scores are for the demo tickets. Check about ten answers by hand on your own.
+- If your tickets cover the same month in two years, say the year in your question.
+
 ## How do we know the AI is right?
-We ask it questions we already know the answers to. A test asks 53 questions and compares each answer with the correct one. An answer can look right and still be wrong, so we run this test again after every change to the AI's instructions. In the latest full run, on 25 December 2026 with version 1.0.3, all 53 questions were right, 3 times each. 17 of them are new questions about open, finished and closed tickets. We built the fix on those 17, so they show that the fault is gone, not how the program does on new questions.
+We ask it questions we already know the answers to. A test asks 55 questions and compares each answer with the correct one. An answer can look right and still be wrong, so we run this test again after every change to the AI's instructions. In the latest full run, on 25 December 2026 with version 1.0.3, all 53 questions were right, 3 times each. 17 of them are new questions about open, finished and closed tickets. We built the fix on those 17, so they show that the fault is gone, not how the program does on new questions.
 
 ## Are the written answers true?
 The Weekly Brief actions and the RAG answers are text, so they need a different check. The code looks for numbers, teams and ticket IDs that are not in the data, and for a number given to the wrong team. A person also marks some answers right or wrong by hand.
@@ -79,7 +92,7 @@ Ticket data is cleaned before the AI sees it. Team, status, priority, category a
 This lowers the risk. It does not make misuse impossible.
 
 ## How are changes approved?
-Every change goes through a pull request and automatic checks. If a change touches the AI, it cannot be merged until both tests have been run again and passed: the 53 test questions and the 20 attacks. The check sees if the code changed since the last test run.
+Every change goes through a pull request and automatic checks. If a change touches the AI, it cannot be merged until both tests have been run again and passed: the 55 test questions and the 20 attacks. The check sees if the code changed since the last test run.
 
 The tests run on one laptop, because the AI runs there. The check trusts the scores that laptop saved. A new AI model also needs the tests run again.
 
@@ -122,7 +135,7 @@ RAG finds the 5 past tickets closest in meaning to your question, then the AI an
 
 ## Roadmap
 No dates are set yet.
-- Version 1.1.0: load your own ticket file, and stop the AI adding conditions you did not ask for
+- Version 1.1.0 (built, not released yet): load your own ticket file, and stop the AI adding conditions you did not ask for
 - Version 1.2.0: predict which open tickets will breach, with simple rules first
 - Version 1.3.0: send notifications
 - Later: bring RAG into the dashboard, when tickets have descriptions

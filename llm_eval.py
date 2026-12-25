@@ -31,7 +31,7 @@ import pandas as pd
 import ask_data
 import llm_cache
 from check_eval_gate import MIN_RUNS, fingerprint, save_section
-from config import OLLAMA_MODEL
+from config import DEMO_ONLY, OLLAMA_MODEL, OWN_DATA
 from llm_log import log_eval
 
 TRACE_DIR = Path("eval_runs")
@@ -163,6 +163,12 @@ QUESTIONS = [
     {"id": "Q37", "kind": "number", "question": "active network tickets",
      "gold": "SELECT COUNT(*) FROM tickets WHERE status NOT IN ('Resolved', 'Closed') AND category = 'Network & Connectivity'",
      "tests": "LL-38: showed 6, the hint about 'active' made the AI drop the category"},
+    {"id": "Q38", "kind": "number", "question": "active hardware tickets",
+     "gold": "SELECT COUNT(*) FROM tickets WHERE status NOT IN ('Resolved', 'Closed') AND category = 'Hardware & Endpoint'",
+     "tests": "LL-39: showed 0, the AI added a filter nobody asked for"},
+    {"id": "Q39", "kind": "number", "question": "network backlog",
+     "gold": "SELECT COUNT(*) FROM tickets WHERE status NOT IN ('Resolved', 'Closed') AND category = 'Network & Connectivity'",
+     "tests": "LL-39: showed 0, the AI added a filter nobody asked for"},
 
     # New questions: prompts.py was NOT tuned on these. If Q passes and N fails, the prompt
     # has only learned the test. Once you tune on an N question, replace it with a fresh one.
@@ -424,6 +430,9 @@ def main(argv=None):
     if unknown:
         p.error(f"unknown question ID: {', '.join(sorted(unknown))}")
     items = [q for q in QUESTIONS if not wanted or q["id"] in wanted]
+    if OWN_DATA:
+        print(DEMO_ONLY)
+        return 2
 
     try:
         ask_data.run_query("SELECT 1 FROM tickets LIMIT 1")

@@ -3,7 +3,9 @@ import sqlite3
 import pandas as pd
 import re
 
-DB = "itsm.db"
+from config import TICKETS_DB
+
+DB = TICKETS_DB
 
 def _whole_word(text, kw):
     return re.search(r"\b" + re.escape(kw.lower()) + r"\b", text.lower()) is not None

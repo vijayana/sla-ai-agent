@@ -10,16 +10,16 @@ import numpy as np
 import pandas as pd
 import ollama
 import llm_cache
-from ask_checks import (CHECKED_COLUMNS, DROPPED, FILTER_COLUMNS, NO_CSAT_AVERAGE, UNASKED_FILTER, UNCLEAR_LENGTH, UNCLEAR_STATUS,
+from ask_checks import (CHECKED_COLUMNS, DROPPED, NO_YEAR, FILTER_COLUMNS, NO_CSAT_AVERAGE, UNASKED_FILTER, UNCLEAR_LENGTH, UNCLEAR_STATUS,
                         UNCLEAR_TIME, WRONG_HAPPIEST, WRONG_STATUS, WRONG_TIME, NotAnswered, all_conditions, calculation, columns_in, compared_values, happiest_order,
-                        has_plain_csat, may_mean_a_count, name_words, named_filters, named_values, needs_plain_csat, only_plain_words,
+                        has_plain_csat, may_mean_a_count, months_without_year, name_words, named_filters, named_values, needs_plain_csat, only_plain_words,
                         question_problem, ranks_by_csat, ranks_by_made_up_score, sql_times, status_filters,
-                        status_meaning, take_apart, time_column, uses_time, wanted_times)
+                        status_meaning, take_apart, time_column, understood, uses_time, wanted_times)
 from prompts import DATA_RULE, TEXT_TO_SQL_SYSTEM, clean_for_prompt
-from config import KNOWN_VALUES, OLLAMA_MODEL
+from config import KNOWN_VALUES, OLLAMA_MODEL, TICKETS_DB
 from llm_log import LLMCall
 
-DB = "itsm.db"
+DB = TICKETS_DB
 
 # Columns whose exact stored values the LLM must see, so 'P1' becomes 'P1 - Critical'
 VALUE_COLUMNS = ["priority", "status", "category", "resolution_sla_status", "assigned_team", "channel"]
@@ -137,8 +137,23 @@ def is_safe_sql(sql: str) -> bool:
 SQL_OPTIONS = {"temperature": 0}
 
 
+def data_period():
+    """First and last month of the tickets, "2026-09 to 2026-11". Worked out by SQLite, so it holds only digits."""
+    first, last = run_query("SELECT MIN(strftime('%Y-%m', created_at)), MAX(strftime('%Y-%m', created_at)) FROM tickets").iloc[0]
+    return f"{first} to {last}"
+
+
+def _month_without_year(question):
+    """A month that the tickets hold in more than one year: the SQL would add them up (LL-39)."""
+    for name, number in months_without_year(question):
+        if run_query("SELECT COUNT(DISTINCT strftime('%Y', created_at)) FROM tickets WHERE strftime('%m', created_at) = ?",
+                     params=(number,)).iat[0, 0] > 1:
+            return NotAnswered(NO_YEAR.format(name))
+    return None
+
+
 def _sql_prompt(question, schema, note=""):
-    return TEXT_TO_SQL_SYSTEM.format(schema=schema, data_rule=DATA_RULE) + f"\nQuestion: {question}\n{note}SQL:"
+    return TEXT_TO_SQL_SYSTEM.format(schema=schema, data_rule=DATA_RULE, period=data_period()) + f"\nQuestion: {question}\n{note}SQL:"
 
 
 def ask_llm_for_sql(question, schema, feature="text_to_sql", refresh=False, cache_info=None, note=""):
@@ -310,7 +325,7 @@ def _why_wrong(column, value):
     return f"{line}\n"
 
 
-# --- LL-37: times, filters nobody asked for, and happiest or unhappiest ---
+# --- LL-37, LL-39: times, filters nobody asked for, and happiest or unhappiest ---
 
 def _number(amount):
     """A sum such as "3 * 60 * 24" worked out by SQLite, as in the query itself. None if it is not a sum."""
@@ -378,7 +393,7 @@ def _dropped(question, sql):
     team, channel, client or agent that the SQL does not use, else None. The hint about the status word can cause this."""
     if not status_meaning(question):
         return None
-    named = named_values(question, {c: _showable(c) for c in CHECKED_COLUMNS if c != "status"}, _ORDINARY_WORDS)
+    named = _named(question)
     query = take_apart(sql)
     if not named or query is None:  # None: _wrong_status has refused it
         return None
@@ -418,23 +433,38 @@ def _dropped(question, sql):
     return lines, NotAnswered(DROPPED.format(", ".join(f"'{word}'" for word, _ in missing))), {c for _, ways in missing for c, _, _ in ways}
 
 
+def _named(question):
+    """What the question names, besides a status (see named_values)."""
+    return named_values(question, {c: _showable(c) for c in CHECKED_COLUMNS if c != "status"}, _ORDINARY_WORDS)
+
+
+def _all_name_words():
+    return {w for column in CHECKED_COLUMNS if column != "status" for v in _showable(column) for w in name_words(v)}
+
+
 def _rows(sql):
     return run_query(sql).astype(object).where(lambda d: d.notna(), None).values.tolist()
 
 
 def _unasked_filters(question, sql):
-    """The status and SLA columns this time query filters on although the question does not ask for it.
-    None: the SQL can't be taken apart. A filter that does not change the answer is no problem."""
-    if not uses_time(sql):
-        return set()
-    unasked = FILTER_COLUMNS - named_filters(question)
+    """The columns this query filters on although the question does not ask for it. In a time query status and SLA always
+    count; any other filter only if code understands every word of the question (LL-39, number 18).
+    None: the SQL can't be taken apart. A filter that does not change the answer is no problem.
+    shortcut: a filter inside CASE WHEN (a percentage) is not seen; look there too when users report it."""
+    unasked = FILTER_COLUMNS - named_filters(question) if uses_time(sql) else set()
     query = take_apart(sql)
     if query is None:
         return None if unasked & columns_in(sql) else set()
+    others = set()
+    if query.parts and understood(question, _all_name_words()):
+        named = {column for _, ways in _named(question) for column, _, _ in ways}
+        others = (set(CHECKED_COLUMNS) | FILTER_COLUMNS) - named_filters(question) - named - unasked
+    time_only, unasked = unasked, unasked | others
     found, keep = set(), []
     for part in query.parts:
         columns = columns_in(part)
-        if not columns & unasked:
+        # "Compliance tickets": too general for named_values, but it is a word of the value
+        if not columns & unasked or not columns & time_only and _replaces(question, set(), part):
             keep.append(part)
         elif re.search(r"\bor\b", part, re.I) and any(not columns_in(p) & unasked for p in re.split(r"\bor\b", part, flags=re.I)):
             return None  # one side is a filter that was asked for
@@ -487,7 +517,7 @@ def _same_question(question, first, second):
     a, b = take_apart(first), take_apart(second)
     if a is None or b is None:
         return False
-    fixed = (FILTER_COLUMNS - named_filters(question)) if _unasked_filters(question, first) else set()
+    fixed = _unasked_filters(question, first) or set()
     if _wrong_status(question, first):
         fixed |= {"status"}
     if dropped := _dropped(question, first):  # the new filter itself is checked by _dropped in the second SQL
@@ -536,9 +566,8 @@ def _check_meaning(question, sql):
         lines, problem = lines + dropped[0], problem or dropped[1]
     filters = _unasked_filters(question, sql)
     if filters is None or filters:
-        names = {w for column in CHECKED_COLUMNS if column != "status" for v in _showable(column) for w in name_words(v)}
-        # An unknown word may be the reason for the filter ("tardy"): dropping it would give a wrong number
-        if filters is None or not only_plain_words(question, names):
+        # In a time query an unknown word may be the reason for the filter ("tardy"): dropping it would give a wrong number
+        if filters is None or uses_time(sql) and filters & FILTER_COLUMNS and not only_plain_words(question, _all_name_words()):
             return "", NotAnswered(UNASKED_FILTER)
         lines += (f"It is wrong only because it filters on {' or '.join(sorted(filters))}. Write the same SQL without that filter. "
                   "Change and add nothing else\n")
@@ -600,6 +629,8 @@ def checked_sql(question, schema, feature="text_to_sql", refresh=False, cache_in
     if reason := question_problem(question):
         return "", NotAnswered(reason)
     try:
+        if problem := _month_without_year(question):
+            return "", problem
         note, problem = _question_note(question)
         if problem:
             return "", problem

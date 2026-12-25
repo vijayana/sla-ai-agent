@@ -1,5 +1,6 @@
 import sys
 
+from config import DEMO_ONLY, OWN_DATA
 from rag_common import MODEL_NAME, load_index, top_k
 
 
@@ -16,4 +17,7 @@ def main(query):
 
 
 if __name__ == "__main__":
+    if OWN_DATA:  # the search index holds the demo tickets
+        print(DEMO_ONLY)
+        sys.exit(2)
     main(sys.argv[1] if len(sys.argv) > 1 else "high priority network issue")

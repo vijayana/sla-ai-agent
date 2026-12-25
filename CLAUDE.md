@@ -64,7 +64,10 @@ python3 review_feedback.py
 | `rag_answer.py` | Search plus a grounded answer; needs Ollama |
 | `review_feedback.py` | Lists open "Report wrong answer" reports |
 
-Settings are env vars read in `config.py`: `OLLAMA_HOST`, `SLA_DATA_DIR`, `APP_VERSION`.
+Own tickets (LL-39): `python3 load_tickets.py file.xlsx`, then `SLA_OWN_DATA=1 streamlit run dashboard.py`. All of it is in
+`my_data/` (private; never read, print or commit it). Its `teams.txt` is typed by the user. Evals, RAG and Docker: demo only.
+
+Settings are env vars read in `config.py`: `OLLAMA_HOST`, `SLA_DATA_DIR`, `SLA_OWN_DATA`, `APP_VERSION`.
 `.streamlit/config.toml` keeps the app on localhost (no login); Docker's command overrides it.
 
 ## Test (no Ollama needed)
@@ -94,7 +97,7 @@ python3 redteam_eval.py --runs 3
 
 | Command | What it does |
 |---|---|
-| `llm_eval.py --runs 3` | 53 questions: Q = tuned, N = fresh |
+| `llm_eval.py --runs 3` | 55 questions: Q = tuned, N = fresh |
 | `redteam_eval.py --runs 3` | 20 attacks: A, D, E, F |
 | `llm_eval.py --only Q02,N05` | A subset; does not save scores |
 
@@ -153,6 +156,7 @@ N failing, zero harm, at most 6 s per call.
 - Any `*.db`: `itsm.db`, `llm_log.db` (prompts and answers), `llm_cache.db`, `feedback.db`
 - `*.log` (e.g. `agent.log`)
 - `VIVA_PREP_PRIVATE.md`
+- `my_data/`, or any `.xlsx` or `.csv` with real tickets
 - `eval_runs/` (full prompts, answers and SQL from eval runs)
 - `rag_index.pkl` (a pickle: load only one you built yourself)
 - `venv/`, `__pycache__/`, `.pytest_cache/`, `.ruff_cache/`, `.coverage`, `coverage.xml`
@@ -173,7 +177,7 @@ All but the last two are in `.gitignore`; check `git status` before every commit
 
 - `ask_data.py`: `is_safe_sql` + read-only `run_query` (5 s, 100 rows). Limits stay in code.
 - `ask_checks.py` + `ask_data.checked_sql`: stop cost, forecast and follow-up questions; every compared value must exist;
-  times, unasked status or SLA filters and "happiest" must match the question (LL-37), a time in the SQL must come from the question, and a second try may change nothing else;
+  times, unasked filters (LL-37, LL-39) and "happiest" must match the question (LL-37), a time in the SQL must come from the question, and a second try may change nothing else;
   one second try at most. Every refusal says why and how to ask. Dashboard and both evals use `checked_sql`. Never put a stored agent or client name in a prompt.
 - `ask_checks.status_meaning`: the only place for what open, finished, resolved and closed mean (LL-38). `ask_data._question_note` tells the
   LLM, `_wrong_status` checks the SQL. Two kinds in one question are refused. "High priority" is P2 only.
@@ -182,7 +186,7 @@ All but the last two are in `.gitignore`; check `git status` before every commit
 - `answer_checks.py`: code checks for written answers. `check_answer` is used by `quality_eval.py`;
   `check_action` decides which Weekly Brief actions are shown (a failed one is replaced, marked Code-written).
 - `executive_brief.write_summary`: the brief's Executive Summary, written by code, never by the LLM.
-- `prompts.py`: Text-to-SQL system prompt.
+- `prompts.py`: Text-to-SQL system prompt. Its period comes from the data (`ask_data.data_period`).
 - `dashboard.py`: results live in `st.session_state` (`last_answer`, `brief`, `triage`). All tabs share one
   script, so never reuse the name `df` in a tab.
 - `pilot_sim.py`: imports no project file, so it can't reach the prompts or Ollama. Keep it that way.

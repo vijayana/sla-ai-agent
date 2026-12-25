@@ -232,7 +232,7 @@ def test_saved_sql_still_gives_live_numbers(cache, patch_db, monkeypatch):
     monkeypatch.setattr(ask_data.ollama, "chat", chat)
     assert ask_data.answer_question("How many tickets?")[1]["count"].item() == 8
     with sqlite3.connect(patch_db) as conn:
-        conn.execute("DELETE FROM tickets WHERE ticket_id = 'INC-8'")
+        conn.execute("DELETE FROM tickets WHERE ticket_id = 'INC-2'")
     info = {}
     sql, df, _ = ask_data.answer_question("How many tickets?", cache_info=info)
     assert info and chat.calls == 1      # the SQL came from the cache ...
