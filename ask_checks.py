@@ -1,4 +1,4 @@
-# ask_checks.py - Code checks for Ask Your Data (LL-36, LL-37). Text only: no database, no LLM.
+# ask_checks.py - Code checks for Ask Your Data (LL-36, LL-37, LL-38). Text only: no database, no LLM.
 # ask_data.py uses them before the LLM is asked and before its SQL runs.
 import re
 from typing import NamedTuple
@@ -36,6 +36,10 @@ WRONG_TIME = ("I can't answer that: the AI did not compare the tickets with the 
               "Ask for one time in minutes, for example 'took more than 4320 minutes to resolve'")
 WRONG_HAPPIEST = ("I can't answer that: the AI did not rank by the average CSAT score. "
                   "Ask for the ranking, for example 'average CSAT score per client, lowest first'")
+UNCLEAR_STATUS = ("I can't answer that: it is not clear which status you mean. "
+                  "Ask for one kind of ticket at a time, for example 'how many tickets are open' or 'how many tickets are closed'")
+WRONG_STATUS = ("I can't answer that: the AI did not pick the tickets with the right status. "
+                "Say which tickets you mean, for example 'tickets that are not Resolved or Closed' or 'tickets with status Closed'")
 
 _COST = re.compile(r"\b(costs?|costing|penalt(y|ies)|dollars?|euros?|money|revenue|budgets?|prices?|pricing)\b|[$€£]")
 _FORECAST = re.compile(
@@ -296,6 +300,69 @@ def calculation(sql, times=False):
     return sums, group and group[1], " desc" in code, limit[1] if limit and limit[1] != "100" else None
 
 
+# ---------- What everyday status words mean (LL-38) ----------
+
+# The only place for these meanings: the hint for the LLM and the check of its SQL both use them
+OPEN = "status NOT IN ('Resolved', 'Closed')"
+FINISHED = "status IN ('Resolved', 'Closed')"
+_EXACT = {"resolve": "status = 'Resolved'", "close": "status = 'Closed'"}
+
+_NOT = r"(?:\b(?:not|never|neither|yet to|no longer|(?:are|is|was|were|have|has|had|did|do|does)nt)|n['\u2019]t)"
+_END = r"(?:resolved?|closed?|completed?|finish(?:ed)?|done)\b"
+_NOT_OPEN = re.compile(rf"{_NOT}(?:\s+still)?\s+open\b")
+_NOT_FINISHED = re.compile(rf"{_NOT}(?:\s+(?:yet|been|be|being|get|got|have))*\s+({_END}(?:(?:\s*,\s*|\s+(?:or|nor|and)\s+)+{_END})*)(?:\s+yet\b)?")
+_OPEN_VERB = re.compile(r"\bdid(?:\s+(?!(?:have|get|leave|keep)\b)\w+){1,3}\s+open\b|\b(?:please|need to|want to)\s+open\b|\bopen\s+an?\b"
+                        r"|\bhow long\b.*\bopen\b|\bstay(?:s|ed)?\s+open\b")
+_OPEN_WORDS = re.compile(r"\bopen\b|\bunresolved\b|\boutstanding\b|\bstill\s+(?:being\s+)?work(?:ed|ing)\s+on\b|\bbeing\s+worked\s+on\b")
+_FINISHED_WORDS = re.compile(r"\b(?:completed|finished|done)\b|\bdid(?:\s+\w+){1,6}?\s+(?:complete|finish)\b")
+_EXACT_WORDS = re.compile(r"\b(resolve|close)d\b|\bdid(?:\s+\w+){1,6}?\s+(resolve|close)\b")
+_NARROWER = re.compile(r"\b(in[ -]progress|pending|vendor|waiting|on hold)\b")
+_LEFT_OUT = re.compile(rf"(?:{_NOT}|\b(?:no|without|except|excluding|exclude|besides|other than))(?:\W+\w+){{0,3}}\W*$")
+_ASKS_TIME = re.compile(r"\b(times?|long\w*|fast\w*|quick\w*|slow\w*|short\w*|speed|duration|took|takes?|taken|taking|mins?|minutes?|within|late|when)\b")
+_IN_TIME = re.compile(r"\s*(within|on time|in time|late|before|after)\b")
+
+
+def _about_resolution_time(q):
+    return bool(_ASKS_TIME.search(q) or wanted_times(q)) and not (_REPLY.search(q) and "resolution" not in q)
+
+
+def status_meaning(question):
+    """(the user's word, the tickets it means as SQL), or None without such a word. SQL "" means: not clear, do not guess.
+    shortcut: only the words above. "Active", "backlog" or "solved" give None; add a word when users report it."""
+    q = " ".join(question.lower().split())
+    if re.search(r"\binc-?\d", q):  # one ticket: its status is the answer, not the filter
+        return None
+    found, unclear, time = {}, False, _about_resolution_time(q)  # found: {SQL: word}
+
+    def take(pattern, sql):
+        nonlocal q, unclear
+        for m in pattern.finditer(q):
+            unclear |= bool(_LEFT_OUT.search(re.split(r"\b(?:and|but|that|which|who)\b", q[:m.start()])[-1]))
+            found.setdefault(sql or _EXACT[m[1] or m[2]], m[0])
+        q = pattern.sub("#", q)
+
+    if m := _NOT_OPEN.search(q):
+        found[FINISHED], q = m[0], _NOT_OPEN.sub("#", q)
+    for m in _NOT_FINISHED.finditer(q):
+        if wanted_times(q) and time or _IN_TIME.match(q[m.end():]):  # "not closed within 3 days" is about time
+            return None
+        unclear |= bool(re.search(r"\bstatus( is| was)?\s*$", q[:m.start()])) and " " not in m[1]  # "status is not Closed"
+        found.setdefault(OPEN, m[0])
+    q = _OPEN_VERB.sub("#", _NOT_FINISHED.sub("#", q))
+    if not (time and re.search(r"\bunresolved\b", q) and wanted_times(q)):
+        take(_OPEN_WORDS, OPEN)
+    if not time:
+        take(_FINISHED_WORDS, FINISHED)
+        take(_EXACT_WORDS, None)
+        if set(_EXACT.values()) <= set(found):  # "closed or resolved"
+            words = " and ".join(found.pop(sql) for sql in _EXACT.values())
+            found.setdefault(FINISHED, words)
+    if not found:
+        return None
+    word, sql = next((w, s) for s, w in found.items())
+    return word, "" if unclear or len(found) > 1 or _NARROWER.search(q) else sql
+
+
 # ---------- A status or SLA filter nobody asked for ----------
 
 _SLA_WORDS = re.compile(r"\b(slas?|breach\w*|violat\w*|fail\w*|late|delay\w*|overdue|miss(ed|es|ing)?|met|risk|on[ -]time|in time|complian\w*)\b")
@@ -317,13 +384,37 @@ _MONTH = re.compile(r"(jan|feb|mar|apr|may|june?|july?|aug|sept?|oct|nov|dec)(ua
 def named_filters(question):
     """The status and SLA columns that the question itself asks to filter on."""
     q = question.lower()
-    return (_SLA_COLUMNS if _SLA_WORDS.search(q) else set()) | ({"status"} if _STATUS_WORDS.search(q) else set())
+    return (_SLA_COLUMNS if _SLA_WORDS.search(q) else set()) | ({"status"} if _STATUS_WORDS.search(q) or status_meaning(q) else set())
 
 
 def only_plain_words(question, names):
     """names: words of stored teams, agents and so on, lower case."""
     return all(w in _PLAIN_WORDS or w in names or _MONTH.fullmatch(w) or re.fullmatch(r"p[1-4]|\d+[a-z]{0,2}", w)
                for w in re.findall(r"[a-z0-9]+", question.lower()))
+
+
+_CASE = re.compile(r"\bcase when (.+?) then 1(?:\.0)?(?: else (?:0(?:\.0)?|null))? end\b", re.I)
+_ALL_TICKETS = re.compile(r"\(\s*select\s+count\(\s*\*\s*\)\s+from\s+tickets\s*\)", re.I)
+
+
+def status_filters(sql):
+    """The conditions on status, as a list, or None if code can't tell which tickets the SQL counts.
+    In WHERE, or for a percentage in CASE WHEN. In both, a percentage is always 100."""
+    query = take_apart(_ALL_TICKETS.sub("1", sql))
+    if query is None:
+        return None
+    where = [p for p in query.parts if "status" in columns_in(p)]
+    if _ALL_TICKETS.search(sql):  # a share of all tickets: right only if status is the one filter and there are no groups
+        return where if where == query.parts and "group by" not in query.after and not _CASE.search(query.before) else None
+    cases = [c for c in _CASE.findall(query.before + " " + query.after) if "status" in columns_in(c)]
+    rest = _CASE.sub("", query.before + " " + query.after)
+    if any(c.column == "status" for c in compared_values(rest)):  # another way to count, such as SUM(status = 'Closed')
+        return None
+    if cases:
+        return None if where else cases
+    if re.search(r"\b100\b", query.before) and not _CASE.search(query.before):  # a share needs a total that is not filtered
+        return None
+    return where
 
 
 # ---------- Average CSAT ----------

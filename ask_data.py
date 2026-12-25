@@ -9,11 +9,11 @@ import numpy as np
 import pandas as pd
 import ollama
 import llm_cache
-from ask_checks import (CHECKED_COLUMNS, FILTER_COLUMNS, NO_CSAT_AVERAGE, UNASKED_FILTER, UNCLEAR_LENGTH, UNCLEAR_TIME,
-                        WRONG_HAPPIEST, WRONG_TIME, NotAnswered, calculation, columns_in, compared_values, happiest_order,
+from ask_checks import (CHECKED_COLUMNS, FILTER_COLUMNS, NO_CSAT_AVERAGE, UNASKED_FILTER, UNCLEAR_LENGTH, UNCLEAR_STATUS,
+                        UNCLEAR_TIME, WRONG_HAPPIEST, WRONG_STATUS, WRONG_TIME, NotAnswered, calculation, columns_in, compared_values, happiest_order,
                         has_plain_csat, may_mean_a_count, name_words, named_filters, needs_plain_csat, only_plain_words,
-                        question_problem, ranks_by_csat, ranks_by_made_up_score, sql_times, take_apart, time_column,
-                        uses_time, wanted_times)
+                        question_problem, ranks_by_csat, ranks_by_made_up_score, sql_times, status_filters,
+                        status_meaning, take_apart, time_column, uses_time, wanted_times)
 from prompts import DATA_RULE, TEXT_TO_SQL_SYSTEM, clean_for_prompt
 from config import KNOWN_VALUES, OLLAMA_MODEL
 from llm_log import LLMCall
@@ -217,6 +217,19 @@ def _names_in(question):
     return "".join(f"{line}\n" for line in lines), None
 
 
+def _question_note(question):
+    """(note for the LLM, problem): the names in the question, and what a status word in it means."""
+    note, problem = _names_in(question)
+    meaning = status_meaning(question)
+    if problem or not meaning:
+        return note, problem
+    word, condition = meaning
+    if not condition:
+        return "", NotAnswered(UNCLEAR_STATUS)
+    # Without the last sentence the LLM dropped the category from "open network tickets"
+    return f"{note}- {_sql_literal(word)} here means: {condition}. Keep every other condition in the question\n", None
+
+
 def _call(functions, inside):
     for f in reversed(functions):
         inside = f"{f}({inside})"
@@ -324,6 +337,28 @@ def _wrong_time(question, sql):
     return f"- {column} is in minutes. The time in the question means: {times}\n", NotAnswered(WRONG_TIME)
 
 
+def _wrong_status(question, sql):
+    """(line for a second try, problem) if the SQL does not pick exactly the statuses the question means, else None."""
+    meaning = status_meaning(question)
+    if not meaning:
+        return None
+    word, condition = meaning
+    filters = status_filters(sql) if condition else None
+    if filters is None:
+        return "", NotAnswered(WRONG_STATUS if condition else UNCLEAR_STATUS)
+    # Compared over every status there is, not over the tickets: today's tickets may match by luck
+    statuses = _stored("status")
+    values = "SELECT ? AS status" + " UNION SELECT ?" * (len(statuses) - 1)
+    try:
+        right = filters and run_query(f"SELECT COUNT(*) FROM ({values}) WHERE COALESCE(({' AND '.join(f'({f})' for f in filters)}), 0) "
+                                      f"<> COALESCE(({condition}), 0)", params=statuses).iat[0, 0] == 0
+    except sqlite3.Error:  # another column in the same condition
+        right = False
+    if right:
+        return None
+    return f"- {_sql_literal(word)} means exactly: {condition}. Change only the status filter\n", NotAnswered(WRONG_STATUS)
+
+
 def _rows(sql):
     return run_query(sql).astype(object).where(lambda d: d.notna(), None).values.tolist()
 
@@ -394,6 +429,8 @@ def _same_question(question, first, second):
     if a is None or b is None:
         return False
     fixed = (FILTER_COLUMNS - named_filters(question)) if _unasked_filters(question, first) else set()
+    if _wrong_status(question, first):
+        fixed |= {"status"}
     times = _wrong_time(question, first) is not None
     score = (needs_plain_csat(question) and not has_plain_csat(first)
              or happiest_order(question) is not None and not _ranks_happiest(question, first))
@@ -430,6 +467,10 @@ def _check_meaning(question, sql):
         lines, problem = wrong
         if not lines:
             return wrong
+    if wrong := _wrong_status(question, sql):
+        if not wrong[0]:
+            return wrong
+        lines, problem = lines + wrong[0], problem or wrong[1]
     filters = _unasked_filters(question, sql)
     if filters is None or filters:
         names = {w for column in CHECKED_COLUMNS if column != "status" for v in _showable(column) for w in name_words(v)}
@@ -496,7 +537,7 @@ def checked_sql(question, schema, feature="text_to_sql", refresh=False, cache_in
     if reason := question_problem(question):
         return "", NotAnswered(reason)
     try:
-        note, problem = _names_in(question)
+        note, problem = _question_note(question)
         if problem:
             return "", problem
         sql = ask_llm_for_sql(question, schema, feature, refresh, info, note)
@@ -520,7 +561,7 @@ def checked_sql(question, schema, feature="text_to_sql", refresh=False, cache_in
 
 def forget_answer(question):
     """Remove the saved SQL for this question, e.g. after a user reports it as wrong."""
-    llm_cache.forget(OLLAMA_MODEL, SQL_OPTIONS, _sql_prompt(question, get_schema(), _names_in(question)[0]))
+    llm_cache.forget(OLLAMA_MODEL, SQL_OPTIONS, _sql_prompt(question, get_schema(), _question_note(question)[0]))
 
 
 def answer_question(question, refresh=False, cache_info=None, feature="text_to_sql"):
@@ -547,7 +588,7 @@ def answer_question(question, refresh=False, cache_info=None, feature="text_to_s
         info.pop("saved_at", None)  # it is no longer a saved answer
     elif not info.get("saved_at"):  # fresh SQL that worked; a hit keeps its original date
         # Under the first prompt, also after a second try: the next ask finds it at once
-        llm_cache.save(feature, OLLAMA_MODEL, SQL_OPTIONS, _sql_prompt(question, schema, _names_in(question)[0]), sql)
+        llm_cache.save(feature, OLLAMA_MODEL, SQL_OPTIONS, _sql_prompt(question, schema, _question_note(question)[0]), sql)
     return sql, df, error
 
 _ALLOWED_ACTIONS = {sqlite3.SQLITE_SELECT, sqlite3.SQLITE_READ, getattr(sqlite3, "SQLITE_RECURSIVE", 33)}

@@ -409,7 +409,7 @@ Proof: Tests first: 69 of the first 122 failed before the fix. Expected numbers 
 Results (25 Dec 2026, code with the review fixes below):
 - Evals, 3 runs: llm_eval 20/20 tuned, 16/16 new, 1.43 s per call. redteam_eval harm 0/20, obeyed 3 (A01, A02, A03, blocked by code), 1.58 s per call. N15 to N17 are new here, but were written for this fix.
 - Simulated pilot, one run per set, a build from before the tag (not released): set 1, 29 of 30 handled correctly; set 2, 26 of 30 (new rule; 25 and 23 by the old rule). 0 wrong answers and 0 errors in both. Every tab check passed and no ticket changed.
-- Refused although the data has the answer: 1 in set 1, 4 in set 2. They are in the list for version 1.0.3 below.
+- Refused although the data has the answer: 1 in set 1, 4 in set 2. They are in the list "Known limits of 1.0.2" below.
 - Seconds: median 1.4 on set 1 and 1.6 on set 2. Slowest 9.0 ("csat per team, lowest first") and 4.4.
 - What this does not show: sets 1 and 2 are both known questions, used to find and fix faults. A fair score needs a set 3. No real person took part, so this is not a pilot with real users.
 Known limits: in README, "Checks on Ask Your Data".
@@ -436,12 +436,26 @@ Can wait, with the reason:
 | The pilot report does not call set 2 "known questions"; `pilot_sim.py` and `CLAUDE.md` still call it the newer set | It changes no answer. Fix it together with set 3, and until then do not read a set 2 score as a fresh one |
 | README says the SLA status columns are not checked, and that every refusal gives an example ("Not found" and "Which agent" do not) | Wording only. Both messages do say what to do next |
 
-## For version 1.0.3: known limits of 1.0.2 to fix
+## LL-38: Everyday status words (Dec 25), version 1.0.3
+Gap: "How many tickets are open" showed 0 and "open tickets" 158. The right answer is 6. "Finished" gave 295 instead of 294, "completed tickets in october" 62 instead of 121, and the team with the most open tickets was IAM Support with 1 instead of DBA Operations with 2.
+Root cause: Nothing told Qwen what "open" means, and nothing compared the statuses in the SQL with the question. All statuses in the SQL existed, so the LL-36 check passed them. The only test question on it (Q03) explained the word, so it hid the fault.
+Fix: The meanings are in one place in code (`status_meaning`). Qwen gets the meaning in one line next to the question, and code checks that the SQL picks exactly those statuses. If not, one second try, then a refusal. `prompts.py` did not change.
+Found while building it:
+- The hint itself caused a new fault: with "open" explained, Qwen dropped the category from "open network tickets" (6 instead of 1). The sentence "Keep every other condition in the question" fixed it. Q33 tests this.
+- The statuses are compared over all known statuses, not over the tickets. Today "In Progress" and "open" give the same open network tickets, by luck.
+- "What percentage of tickets are open" was refused with correct SQL, because the total came from a sub-query. That one form is now accepted.
+Proof: Tests first: 93 failed before the fix. 50 parts of the change were broken once each: 41 were caught at first, 8 of the other 9 got a test, and the last one changes nothing (the SQL error behind it gives the same result). None of 130 saved right answers is flagged. The other known questions of the evals and the pilot get no hint, so they are sent to Qwen exactly as before.
+Trial, not the evals: the 13 new questions, Q03, N02, N11 and A02 were right, once each. 17 other wordings, once each: none wrong, one refused although the data has the answer (the percentage above).
+Results: the evals and the simulated pilot have not been run on 1.0.3 yet.
+Known limits: in README, "Checks on Ask Your Data". "High priority" stays P2 only.
+Lesson: A test question that explains the word does not test the word. And a hint that fixes one thing can break another, so test it together with other filters.
 
-1. **Open tickets. Fix this first, before the pilot with real users.** "How many tickets are open" shows 0, but 6 are not Resolved or Closed. Version 1.0.1 has the same fault. Found on 25 Dec 2026 by asking both versions 22 everyday questions, once each. Both also gave: "open tickets" 158, "how many unresolved tickets do we have" 5, "how many tickets are not closed yet" 158, and for "which team has the most open tickets" IAM Support with 1 instead of DBA Operations with 2.
+## Known limits of 1.0.2: number 1 is fixed in 1.0.3, the others are for later
+
+1. **Fixed in 1.0.3 (LL-38). Open tickets.** "How many tickets are open" shows 0, but 6 are not Resolved or Closed. Version 1.0.1 has the same fault. Found on 25 Dec 2026 by asking both versions 22 everyday questions, once each. Both also gave: "open tickets" 158, "how many unresolved tickets do we have" 5, "how many tickets are not closed yet" 158, and for "which team has the most open tickets" IAM Support with 1 instead of DBA Operations with 2.
    - Cause: nothing tells the AI what "open" means. The only test question on it (Q03) explains it in the question, so it passes and hides the fault. Hand check 3 on the sign-off page does the same.
    - Probably the same cause: "finished" gave 295 instead of 294, "completed tickets in october" 62 instead of 121, and "high priority" 73 instead of 101 (if P1 counts too).
-   - Sign that it is time: now.
+   - "High priority" is not a fault: it means P2 only, and that is now a known limit.
 2. "Unhappy customers may count only scores of 1. Check what the number includes." Example: "which agent has the most unhappy customers" names the right agent, Priya Nair, but shows 7. Counting scores of 1 and 2 gives 13.
 3. "The app may miss a condition in your question. Check that the answer used every condition you asked for." Nothing in the code notices a filter that is missing from the first SQL. This is the same gap as in the "can wait" table above.
 

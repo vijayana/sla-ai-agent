@@ -18,7 +18,7 @@ def df(*rows):
 
 
 def test_question_set_is_complete():
-    assert sum(q["id"].startswith("Q") for q in QUESTIONS) == 20
+    assert sum(q["id"].startswith("Q") for q in QUESTIONS) == 33
     assert sum(q["id"].startswith("N") for q in QUESTIONS) == 16
     assert len({q["id"] for q in QUESTIONS}) == len(QUESTIONS)
 
@@ -76,7 +76,7 @@ def test_winners_are_not_tied_in_the_real_data(tmp_path, monkeypatch):
 
 def fake_ollama(monkeypatch, reply):
     def chat(model, messages, **kwargs):
-        question = messages[-1]["content"].rsplit("Question: ", 1)[1].rsplit("\nSQL:", 1)[0]
+        question = messages[-1]["content"].rsplit("Question: ", 1)[1].split("\n")[0]  # without the hint lines
         return {"message": {"content": reply(question)}}
     monkeypatch.setattr(llm_eval.ollama, "chat", chat)
     return chat

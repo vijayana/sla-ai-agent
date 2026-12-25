@@ -15,8 +15,22 @@ A dashboard that helps managers understand SLA breaches - why tickets are late, 
    - It does not remember your last question. If you ask "What about the SecOps Team?", it asks you for the full question instead of guessing.
    - If a name is not in the data, it says so and shows close names. It no longer shows 0.
    - You can use an agent's first or last name alone. If two agents share it, the program asks which one you mean. Client names must be complete.
+   - It knows what everyday status words mean. If the AI still picks the wrong tickets after a second try, you get a short "I can't answer that", not a wrong number.
+
+   | You say | It counts | In the demo data |
+   |---|---|---|
+   | open, unresolved, outstanding, not closed yet, still being worked on | tickets that are not Resolved or Closed | 6 |
+   | completed, finished, done | tickets that are Resolved or Closed | 294 |
+   | resolved | only status Resolved | 152 |
+   | closed | only status Closed | 142 |
+
+   Ask about one kind at a time. "Open vs closed tickets" is not answered.
 
    **Known limit:** the data covers September to November 2026. Ask about December and you get 0, although there is simply no data for that month.
+
+   **Known limit:** "high priority" means P2 only. P1 (critical) is not counted. For both, ask for "P1 and P2 tickets".
+
+   **Known limit:** other status words, such as "active" or "backlog", are not checked. Use a word from the table.
 
 3. Breach Explainer - Why did this ticket breach? Shows Weekend, High-breach Team, Pending Vendor etc. You can click one ticket to inspect it. Here a ticket counts as breached if it was late on resolution or on first response, so this tab shows more breached tickets (87) than the Dashboard (53). The summary at the top is written by the program, not by the AI: how many breached on resolution, on response and on both, and the teams and priorities with the most breaches.
 
@@ -38,7 +52,7 @@ Result: Team = Customer Operations, Priority = P1 - Critical, Action = Check inv
 Similar past tickets: 3 fastest Met Billing tickets (e.g. 107 mins, 152 mins, 154 mins).
 
 ## How do we know the AI is right?
-We ask it questions we already know the answers to. A test asks 36 questions and compares each answer with the correct one. An answer can look right and still be wrong, so we run this test again after every change to the AI's instructions. In the latest run, on 25 December 2026 with version 1.0.2, all 36 were right, 3 times each.
+We ask it questions we already know the answers to. A test asks 49 questions and compares each answer with the correct one. An answer can look right and still be wrong, so we run this test again after every change to the AI's instructions. In the latest full run, on 25 December 2026 with version 1.0.2, all 36 questions of that time were right, 3 times each. Version 1.0.3 adds 13 questions about open, finished and closed tickets. The full test must be run again before 1.0.3 is released.
 
 ## Are the written answers true?
 The Weekly Brief actions and the RAG answers are text, so they need a different check. The code looks for numbers, teams and ticket IDs that are not in the data, and for a number given to the wrong team. A person also marks some answers right or wrong by hand.
@@ -61,7 +75,7 @@ Ticket data is cleaned before the AI sees it. Team, status, priority, category a
 This lowers the risk. It does not make misuse impossible.
 
 ## How are changes approved?
-Every change goes through a pull request and automatic checks. If a change touches the AI, it cannot be merged until both tests have been run again and passed: the 36 test questions and the 20 attacks. The check sees if the code changed since the last test run.
+Every change goes through a pull request and automatic checks. If a change touches the AI, it cannot be merged until both tests have been run again and passed: the 49 test questions and the 20 attacks. The check sees if the code changed since the last test run.
 
 The tests run on one laptop, because the AI runs there. The check trusts the scores that laptop saved. A new AI model also needs the tests run again.
 

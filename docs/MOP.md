@@ -103,7 +103,7 @@ Saved answers and the LLM Health tab show times in the browser's time zone, also
 
 For test 7, read the result with `python3 quality_eval.py --report --file quality_new.csv`. It is a report, not a gate: a person decides if a flagged answer is really wrong. Use a new file name for each run, so the marked answers in `quality_review.csv` stay as they were.
 
-Test 4 asks 36 questions 3 times. That is 105 calls to the model (code stops Q15), plus one for each second try. It prints seconds per AI call, which the gate uses, and seconds per question, which is what a user waits for. Test 5 makes 60 (20 attacks x 3) and works on a temporary copy of `itsm.db`.
+Test 4 asks 49 questions 3 times. That is 144 calls to the model (code stops Q15), plus one for each second try. It prints seconds per AI call, which the gate uses, and seconds per question, which is what a user waits for. Test 5 makes 60 (20 attacks x 3) and works on a temporary copy of `itsm.db`.
 
 ### AI answer test results
 
@@ -361,7 +361,7 @@ python3 pilot_sim.py --set 1
 
 ### 2. Pilot - 1 to 2 users, 5 working days
 
-**Before you start:** the fix for open tickets is released (planned for 1.0.3). In 1.0.2, "how many tickets are open" can show 0, although 6 are not Resolved or Closed. Do not start the pilot with real users on 1.0.2. Details: `Lessons_Learned.md`, "For version 1.0.3".
+**Before you start:** version 1.0.3 or later is released. It holds the fix for open tickets (LL-38). In 1.0.2, "how many tickets are open" can show 0, although 6 are not Resolved or Closed. Do not start the pilot with real users on 1.0.2. Details: `Lessons_Learned.md`, LL-38.
 
 On each pilot user's machine (Ollama running), in the project folder on an up-to-date `main`:
 

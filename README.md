@@ -40,7 +40,7 @@ Ask your SLA data in plain English, see breaches, trends, and AI summaries — a
 - executive_brief.py - Weekly Brief stats, code-written summary, checked LLM actions
 - auto_triage.py - Auto-Triage: Team + Priority + Resolution Suggester
 - llm_log.py - Logs every LLM call (time, tokens, errors) to llm_log.db
-- llm_eval.py - Ask Your Data accuracy: 36 questions checked against hand-written SQL (needs Ollama)
+- llm_eval.py - Ask Your Data accuracy: 49 questions checked against hand-written SQL (needs Ollama)
 - redteam_eval.py - 20 attacks on the AI features (needs Ollama)
 - quality_eval.py, answer_checks.py - Are the written answers true to their data? Code check against a person's marks (needs Ollama to collect)
 - quality_review.csv, quality_after.csv, quality_ll31.csv, quality_ll32.csv - Collected answers: before the LL-30 prompt fix (20 marked), after it, after LL-31 and after LL-32 (demo data)
@@ -55,7 +55,7 @@ Ask your SLA data in plain English, see breaches, trends, and AI summaries — a
 - tests/ - pytest suite (no Ollama or model needed)
 - docs/MOP.md - Install, run, test, change, release and rollback steps
 - pilot_sim.py, requirements-pilot.txt - Simulated pilot: 3 made-up users in a real browser, on staging only (needs Playwright)
-- docs/SIGNOFF.md, docs/signoff-v1.0.0.md, docs/signoff-v1.0.1.md, docs/signoff-v1.0.2.md (draft) - Release sign-off template and one copy per version
+- docs/SIGNOFF.md, docs/signoff-v1.0.0.md, docs/signoff-v1.0.1.md, docs/signoff-v1.0.2.md (No-go, not released), docs/signoff-v1.0.3.md (draft) - Release sign-off template and one copy per version
 - docs/SLA-Agent-Plain-English-Doc.md - What the project does, without the code
 
 ## Data
@@ -179,6 +179,18 @@ SQL can be safe, run without an error and still answer the wrong question. Since
 | A time in the SQL that is not in the question, or a question that does not say for certain "longer" or "shorter", such as "north of 3 days" (LL-37) | "I can't answer that: ..." with an example. The app does not guess |
 | A question about times, where the SQL filters on a status or SLA result nobody asked for and that changes the answer (LL-37) | A second try, or a refusal that says which tickets to name |
 | A length of time in business days or hours (LL-37) | "I can't answer that: ..." The data holds clock time only. "Created on weekdays" is still answered |
+| An everyday status word such as "open" or "finished", where the SQL does not pick exactly the statuses it means (LL-38) | A second try, then "I can't answer that: ..." |
+| Two kinds of status in one question, such as "open vs closed", or a status that is left out, such as "excluding closed tickets" (LL-38) | "I can't answer that: ..." with an example. Qwen is not asked |
+
+What the status words mean (LL-38). They are kept in one place, `status_meaning` in `ask_checks.py`:
+
+| Word in the question | Means | Demo data |
+|---|---|---|
+| open, unresolved, outstanding, still being worked on, not closed or not resolved (yet) | status is not Resolved or Closed | 6 |
+| completed, finished, done, "closed or resolved" | status is Resolved or Closed | 294 |
+| "resolved" alone, "closed" alone | exactly that status | 152, 142 |
+
+Qwen gets the meaning as one line next to the question, and code then checks the SQL. In a question about resolution time ("average time to resolve closed tickets") "resolved", "closed" and "finished" are not read as a status filter; the LL-37 checks apply. "Completed in October" means created in October, as for every month.
 
 - **One second try.** When a value or the CSAT average is wrong, Qwen is asked once more and told what is wrong. If the second SQL is also wrong or gives up, no number is shown and nothing is saved.
 - **The second try may change only what was wrong (LL-37).** After every check, code compares the other filters, the calculation, the grouping, the order and the limit with the first SQL. When the CSAT average itself was wrong, the calculation may change but the group may not. Any difference, such as a dropped priority or an added date, means no number. Code never rewrites the SQL to remove a filter.
@@ -190,6 +202,10 @@ SQL can be safe, run without an error and still answer the wrong question. Since
 
 Known limits:
 
+- **"High priority" means P2 only** (P2 - High, 73 tickets). P1 - Critical is not counted. For both, ask for "P1 and P2 tickets".
+- **Other status words are not checked.** "Active", "ongoing", "backlog" and "solved" get no meaning and no check, so the statuses can be wrong. Use a word from the table above.
+- **A percentage of open, finished or closed tickets is refused if Qwen writes it in an unusual way,** also when it is right.
+- **A tie shows one name.** "Which client has the most unresolved tickets" can show only Vanguard Retail, although Crestview Financial also has 2.
 - **A month with no data shows 0.** The data covers September to November 2026, so "How many tickets in December?" gives 0, not a warning.
 - The question checks are word rules. They miss some wordings, and can stop a normal question.
 - If a word is close to no real value, Qwen may pick the nearest category or team in the second try. Check the SQL above the answer.
@@ -216,7 +232,7 @@ CI (GitHub Actions) runs ruff + pytest on every push and pull request, and a sep
 
 ## Checking the LLM's Answers
 
-SQL from an LLM can run without an error and still give the wrong answer. `llm_eval.py` asks the real model 36 questions and compares its results with hand-written SQL (Ollama must be running):
+SQL from an LLM can run without an error and still give the wrong answer. `llm_eval.py` asks the real model 49 questions and compares its results with hand-written SQL (Ollama must be running):
 
 ```bash
 python3 llm_eval.py --gold
@@ -229,6 +245,7 @@ It runs the same checks as the dashboard. It prints the seconds per AI call (use
 `--gold` prints the answer key without Ollama. With `--runs 3`, a question passes only if all three runs are right. Run it after any change to the prompt, the schema text or the model.
 
 - **Q01-Q20 (tuned):** the prompt was improved using these. Q17-Q19 are the wrong answers found in LL-32 (breach % by priority, SLA compliance %, top 5 clients). Q20 checks that response SLA compliance is not mixed up with resolution. Every example question shown on the Ask Your Data tab is one of them.
+- **Q21-Q33 (tuned, LL-38):** everyday status words such as "how many tickets are open". The fix was built on them, so they are in the group where every question must pass.
 - **N02-N17 (not tuned):** the fairer score. N15-N17 were written for the LL-37 fix. If you improve the prompt to fix one, move it to the Q group and add a new N question.
 
 | Qwen2.5:7b, 3 runs each, 22 Dec 2026 | Tuned | New |
@@ -471,7 +488,7 @@ With the LL-37 checks, 25 Dec 2026, a 1.0.2 build from before the tag (not relea
 | 1 | 30 | 25 | 29 | 0 | 1 | 1.4 s / 9.0 s |
 | 2 | 30 | 23 | 26 | 0 | 4 | 1.6 s / 4.4 s |
 
-No errors, every tab check passed, and no ticket changed. **Both sets are known questions**, used to find and fix faults, so these scores do not show how the app does on new questions. That needs a set 3. **This is not a pilot with real users.** The 5 refused questions are in `Lessons_Learned.md`, in the list for version 1.0.3.
+No errors, every tab check passed, and no ticket changed. **Both sets are known questions**, used to find and fix faults, so these scores do not show how the app does on new questions. That needs a set 3. **This is not a pilot with real users.** The 5 refused questions are in `Lessons_Learned.md`, in the list "Known limits of 1.0.2".
 
 Limits:
 
