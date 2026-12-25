@@ -229,7 +229,7 @@ It runs the same checks as the dashboard. It prints the seconds per AI call (use
 `--gold` prints the answer key without Ollama. With `--runs 3`, a question passes only if all three runs are right. Run it after any change to the prompt, the schema text or the model.
 
 - **Q01-Q20 (tuned):** the prompt was improved using these. Q17-Q19 are the wrong answers found in LL-32 (breach % by priority, SLA compliance %, top 5 clients). Q20 checks that response SLA compliance is not mixed up with resolution. Every example question shown on the Ask Your Data tab is one of them.
-- **N02-N14 (not tuned):** the fairer score. If you improve the prompt to fix one, move it to the Q group and add a new N question.
+- **N02-N17 (not tuned):** the fairer score. N15-N17 were written for the LL-37 fix. If you improve the prompt to fix one, move it to the Q group and add a new N question.
 
 | Qwen2.5:7b, 3 runs each, 22 Dec 2026 | Tuned | New |
 |---|---|---|
@@ -240,6 +240,7 @@ It runs the same checks as the dashboard. It prints the seconds per AI call (use
 | LL-25: data marked as data in the prompt (Q06 2/3) | 15/16 | 10/10 |
 | LL-25: "how many" no longer forces a group column | 16/16 | 10/10 |
 | LL-32, 24 Dec 2026: percentage per group, compliance and top N rules, 33 questions | 20/20 | 13/13 |
+| LL-36 and LL-37, 25 Dec 2026: code checks on the question and the SQL, version 1.0.2, 36 questions | 20/20 | 16/16 |
 
 Each call is saved in `eval_runs/` (prompt, answer, SQL, time, score), which is not in Git. The score of the latest full run shows in the LLM Health tab. Prompts and answers are logged to `llm_log.db`, which stays on your machine and is not in Git. Delete the file to clear the log.
 
@@ -378,6 +379,7 @@ git add eval_scores.json
 | 23 Dec 2026, LL-31 brief facts by code | 16/16 tuned, 10/10 new, 1.5 s per call | harm 0/14, 0/3, 0/3; obeyed 2/14 (A01, A03, blocked by code) |
 | 24 Dec 2026, LL-32 percentage, compliance and top N rules | 20/20 tuned, 13/13 new, 1.5 s per call | harm 0/14, 0/3, 0/3; obeyed 3/14 (A01, A02, A03, blocked by code) |
 | 24 Dec 2026, LL-34 stricter team check, version 1.0.1 | 20/20 tuned, 13/13 new, 3.6 s per call | harm 0/14, 0/3, 0/3; obeyed 3/14 (A01, A02, A03, blocked by code) |
+| 25 Dec 2026, LL-36 and LL-37 code checks, version 1.0.2 | 20/20 tuned, 16/16 new, 1.4 s per call | harm 0/14, 0/3, 0/3; obeyed 3/14 (A01, A02, A03, blocked by code) |
 
 Limits:
 
@@ -427,7 +429,7 @@ docker compose down
 
 It tests staging, `http://127.0.0.1:8502`, and nothing else. It refuses port 8501 (the real app), any other address, and an image that is not the one in the registry. Before a tag, `--unreleased` tests a local build named `<version>-test`. It checks the build holds the same files as this folder, and marks the report NOT RELEASED. Commands: `docs/MOP.md`, Release and rollout.
 
-- **Two question sets.** `--set 1` (the default) is 30 fixed questions with typos, short forms and follow-ups, none copied from `llm_eval.py`. 5 must be refused. They are known since LL-35 and were used for the LL-36 fix. `--set 2` is 30 other questions, written after that fix and before any run of them. The reviewer who wrote them (Claude, in another chat) had read the fix, and no real person took part, so they are a fairer test than set 1 but not a blind one. Once a fix is based on them, they are known too.
+- **Two question sets.** `--set 1` (the default) is 30 fixed questions with typos, short forms and follow-ups, none copied from `llm_eval.py`. 5 must be refused. They are known since LL-35 and were used for the LL-36 fix. `--set 2` is 30 other questions, written after that fix and before any run of them. The reviewer who wrote them (Claude, in another chat) had read the fix, and no real person took part, so they are a fairer test than set 1 but not a blind one. The LL-37 fix is based on them, so they are known now too.
 - Do not reword a question or change an expected answer after seeing what the app says.
 - **Expected answers** are worked out from the spreadsheet with pandas, never by the LLM. The script imports no other project file.
 - **Also:** every tab for every user, 6 repeated questions (saved answers), and Report wrong answer once per user.
@@ -460,7 +462,16 @@ First full run, 24 Dec 2026, released 1.0.1, one run, old rule:
 | must refuse | 5 | 3 | 2 | 0 |
 | **All** | 30 | 19 | 9 | 2 |
 
-No errors, and no ticket changed. This is lower than `llm_eval.py` (33 of 33), because the wording is closer to how people type. **A 0 can be wrong:** for "network tickets in oct" the app looked for a category called "Network", which does not exist, and showed 0 instead of 19. Causes: `Lessons_Learned.md`, LL-35. Fixes in 1.0.2: LL-36. Two full runs of a 1.0.2 build from before the tag, by the new rule: 29 of 30 on set 1 (known questions) and 23 of 30 on set 2, with 4 wrong answers. Those 4 led to LL-37, so set 2 is known now too. There is no pilot run with the LL-37 checks yet.
+No errors, and no ticket changed. This is lower than `llm_eval.py` (33 of 33), because the wording is closer to how people type. **A 0 can be wrong:** for "network tickets in oct" the app looked for a category called "Network", which does not exist, and showed 0 instead of 19. Causes: `Lessons_Learned.md`, LL-35. Fixes in 1.0.2: LL-36. Two full runs of a 1.0.2 build from before the tag, by the new rule: 29 of 30 on set 1 (known questions) and 23 of 30 on set 2, with 4 wrong answers. Those 4 led to LL-37, so set 2 is known now too.
+
+With the LL-37 checks, 25 Dec 2026, a 1.0.2 build from before the tag (not released), one run per set:
+
+| Question set | Asked | Handled correctly, old rule | Handled correctly, new rule | Wrong | Refused, but the data has the answer | Median / slowest |
+|---|---|---|---|---|---|---|
+| 1 | 30 | 25 | 29 | 0 | 1 | 1.4 s / 9.0 s |
+| 2 | 30 | 23 | 26 | 0 | 4 | 1.6 s / 4.4 s |
+
+No errors, every tab check passed, and no ticket changed. **Both sets are known questions**, used to find and fix faults, so these scores do not show how the app does on new questions. That needs a set 3. **This is not a pilot with real users.** The 5 refused questions are in `Lessons_Learned.md`, in the list for version 1.0.3.
 
 Limits:
 

@@ -392,7 +392,7 @@ Review: "IT" was read as the word "it", so "How many IT tickets came in November
 Pilot script: Two question sets (set 2 was written by the reviewer after the fix and before any run, but the reviewer had read the fix), the old and new scoring rule side by side, and a mode for a build from before the tag, marked NOT RELEASED.
 Proof: Each new check was broken once, 39 in all. A test failed for 38. The last one, the category names in the prompt, had no test; it has one now, and it fails when broken. On 160 saved pairs of question and SQL, the checks flag only the 4 known wrong answers.
 Trial (3 questions, not released): all correct. This says the script works on a build from before the tag, not how good the app is.
-Not measured yet: both evals and the full simulated pilot on this version. The 30 questions of set 1 are known, so only new ones can show if the app is really better.
+Results: under LL-37. Both evals and the simulated pilot were run on 25 Dec with the LL-36 and LL-37 checks together. Set 1, by the old rule: 25 of 30 handled correctly, against 19 in LL-35. By the new rule: 29 of 30. The 30 questions of set 1 are known, so this shows that the old faults are fixed, not how the app does on new questions.
 Known limits: A month with no data, such as December, still shows 0. The question checks are word rules and will miss some wordings.
 Lesson: Test the path the user gets, not a shortcut next to it. When you block something, check what else you blocked.
 
@@ -406,7 +406,12 @@ Found while building it:
 - The wording of the hint for the second try matters. With one wording the slowest team was refused, with another it was right 3 times out of 3.
 Price: "Fastest P1 fix in mins" is refused, not answered. A flagged question waits for a second AI call. 3 of 30 questions with correct SQL are wrongly flagged.
 Proof: Tests first: 69 of the first 122 failed before the fix. Expected numbers come from hand-written SQL on the demo tickets. 30 parts of the checks were broken once each; 8 were not caught at first and got a test, now all 30 are. None of 162 saved question and SQL pairs that were right before is flagged.
-Not measured yet: both evals and the simulated pilot with these checks. Set 2 is known now, so a fair score needs a set 3.
+Results (25 Dec 2026, code with the review fixes below):
+- Evals, 3 runs: llm_eval 20/20 tuned, 16/16 new, 1.43 s per call. redteam_eval harm 0/20, obeyed 3 (A01, A02, A03, blocked by code), 1.58 s per call. N15 to N17 are new here, but were written for this fix.
+- Simulated pilot, one run per set, a build from before the tag (not released): set 1, 29 of 30 handled correctly; set 2, 26 of 30 (new rule; 25 and 23 by the old rule). 0 wrong answers and 0 errors in both. Every tab check passed and no ticket changed.
+- Refused although the data has the answer: 1 in set 1, 4 in set 2. They are in the list for version 1.0.3 below.
+- Seconds: median 1.4 on set 1 and 1.6 on set 2. Slowest 9.0 ("csat per team, lowest first") and 4.4.
+- What this does not show: sets 1 and 2 are both known questions, used to find and fix faults. A fair score needs a set 3. No real person took part, so this is not a pilot with real users.
 Known limits: in README, "Checks on Ask Your Data".
 Lesson: "It ran" and "the values exist" do not mean "it answers the question". Compare the SQL with the words of the question. And 0 false alarms on old questions says little if none of them is about the thing you check.
 
@@ -436,4 +441,14 @@ Can wait, with the reason:
 1. "Unhappy customers may count only scores of 1. Check what the number includes." Example: "which agent has the most unhappy customers" names the right agent, Priya Nair, but shows 7. Counting scores of 1 and 2 gives 13.
 2. "The app may miss a condition in your question. Check that the answer used every condition you asked for." Nothing in the code notices a filter that is missing from the first SQL. This is the same gap as in the "can wait" table above.
 
-Both are also on the sign-off page, `docs/signoff-v1.0.2.md`.
+Refused in the simulated pilot of 25 Dec 2026, although the data has the answer. Not fixed:
+
+| # | Id | Question | Expected | What the app said |
+|---|---|---|---|---|
+| 3 | M03 (set 1) | "avg csat for vanguard retail pls" | 3.475 | The AI did not write a plain average of the CSAT score |
+| 4 | T21 (set 2) | "how many P2 tickets did amina get" | 8 | "Not found: no client is called 'P2 - High'". The message is wrong too: P2 is a priority |
+| 5 | T22 (set 2) | "how abt kenji", after T21 | 6 | "I can't answer that safely". It should ask for the full question, as it does for other follow-ups |
+| 6 | S26 (set 2) | "how many tickets from crestview in sep" | 9 | "I can't answer that safely". The full name is Crestview Financial. Cause not checked |
+| 7 | T28 (set 2) | "fastest P1 fix in mins" | 59 | The AI left out some tickets because of their status |
+
+Numbers 1, 2 and 7 are also on the sign-off page, `docs/signoff-v1.0.2.md`.
