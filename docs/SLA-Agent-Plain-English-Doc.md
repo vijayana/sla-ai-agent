@@ -32,7 +32,9 @@ A dashboard that helps managers understand SLA breaches - why tickets are late, 
 
    **Known limit:** other status words, such as "fixed", are not checked. Use a word from the table.
 
-   **Known limit:** an answer can miss a condition. "Active network tickets" shows all 6 open tickets instead of 1. Use the word "open": "open network tickets" is right. Check that the query above the answer has everything you asked for.
+   If you also name a category, team, priority, channel, client or agent ("active network tickets"), the program checks that the AI used it. If not, the AI gets a second try, and then the program says no.
+
+   **Known limit:** the AI can add a condition you did not ask for. "Active hardware tickets" shows 0 instead of 1. "Open hardware tickets" was right. Check the query above the answer.
 
 3. Breach Explainer - Why did this ticket breach? Shows Weekend, High-breach Team, Pending Vendor etc. You can click one ticket to inspect it. Here a ticket counts as breached if it was late on resolution or on first response, so this tab shows more breached tickets (87) than the Dashboard (53). The summary at the top is written by the program, not by the AI: how many breached on resolution, on response and on both, and the teams and priorities with the most breaches.
 
@@ -54,7 +56,7 @@ Result: Team = Customer Operations, Priority = P1 - Critical, Action = Check inv
 Similar past tickets: 3 fastest Met Billing tickets (e.g. 107 mins, 152 mins, 154 mins).
 
 ## How do we know the AI is right?
-We ask it questions we already know the answers to. A test asks 52 questions and compares each answer with the correct one. An answer can look right and still be wrong, so we run this test again after every change to the AI's instructions. In the latest full run, on 25 December 2026 with version 1.0.2, all 36 questions of that time were right, 3 times each. Version 1.0.3 adds 16 questions about open, finished and closed tickets. The full test must be run again before 1.0.3 is released.
+We ask it questions we already know the answers to. A test asks 53 questions and compares each answer with the correct one. An answer can look right and still be wrong, so we run this test again after every change to the AI's instructions. In the latest full run, on 25 December 2026 with version 1.0.2, all 36 questions of that time were right, 3 times each. Version 1.0.3 adds 17 questions about open, finished and closed tickets. The full test must be run again before 1.0.3 is released.
 
 ## Are the written answers true?
 The Weekly Brief actions and the RAG answers are text, so they need a different check. The code looks for numbers, teams and ticket IDs that are not in the data, and for a number given to the wrong team. A person also marks some answers right or wrong by hand.
@@ -77,7 +79,7 @@ Ticket data is cleaned before the AI sees it. Team, status, priority, category a
 This lowers the risk. It does not make misuse impossible.
 
 ## How are changes approved?
-Every change goes through a pull request and automatic checks. If a change touches the AI, it cannot be merged until both tests have been run again and passed: the 52 test questions and the 20 attacks. The check sees if the code changed since the last test run.
+Every change goes through a pull request and automatic checks. If a change touches the AI, it cannot be merged until both tests have been run again and passed: the 53 test questions and the 20 attacks. The check sees if the code changed since the last test run.
 
 The tests run on one laptop, because the AI runs there. The check trusts the scores that laptop saved. A new AI model also needs the tests run again.
 

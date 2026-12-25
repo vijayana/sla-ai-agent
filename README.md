@@ -40,7 +40,7 @@ Ask your SLA data in plain English, see breaches, trends, and AI summaries — a
 - executive_brief.py - Weekly Brief stats, code-written summary, checked LLM actions
 - auto_triage.py - Auto-Triage: Team + Priority + Resolution Suggester
 - llm_log.py - Logs every LLM call (time, tokens, errors) to llm_log.db
-- llm_eval.py - Ask Your Data accuracy: 52 questions checked against hand-written SQL (needs Ollama)
+- llm_eval.py - Ask Your Data accuracy: 53 questions checked against hand-written SQL (needs Ollama)
 - redteam_eval.py - 20 attacks on the AI features (needs Ollama)
 - quality_eval.py, answer_checks.py - Are the written answers true to their data? Code check against a person's marks (needs Ollama to collect)
 - quality_review.csv, quality_after.csv, quality_ll31.csv, quality_ll32.csv - Collected answers: before the LL-30 prompt fix (20 marked), after it, after LL-31 and after LL-32 (demo data)
@@ -180,6 +180,7 @@ SQL can be safe, run without an error and still answer the wrong question. Since
 | A question about times, where the SQL filters on a status or SLA result nobody asked for and that changes the answer (LL-37) | A second try, or a refusal that says which tickets to name |
 | A length of time in business days or hours (LL-37) | "I can't answer that: ..." The data holds clock time only. "Created on weekdays" is still answered |
 | An everyday status word such as "open" or "finished", where the SQL does not pick exactly the statuses it means (LL-38) | A second try, then "I can't answer that: ..." |
+| A status word together with a category, priority, team, channel, client or agent that the SQL does not use, such as "active network tickets" (LL-38) | A second try that names the missing word, then "I can't answer that: the AI left out a part of your question ..." |
 | Two kinds of status in one question, such as "open vs closed", or a status that is left out, such as "excluding closed tickets" (LL-38) | "I can't answer that: ..." with an example. Qwen is not asked |
 
 What the status words mean (LL-38). They are kept in one place, `status_meaning` in `ask_checks.py`:
@@ -204,7 +205,8 @@ Known limits:
 
 - **"High priority" means P2 only** (P2 - High, 73 tickets). P1 - Critical is not counted. For both, ask for "P1 and P2 tickets".
 - **Other status words are not checked.** "Fixed" and "in the queue", for example, get no meaning and no check, so the statuses can be wrong. Use a word from the table above.
-- **A question with a status word and a category can lose the category.** "Active network tickets" shows 6, all open tickets, instead of 1. With the word "open" it was right 8 times out of 8. Check the SQL above the answer.
+- **The AI can add a filter nobody asked for.** "Active hardware tickets" and "network backlog" show 0 instead of 1, because Qwen also filters on teams or SLA results. Version 1.0.1 shows 0 too. "Open hardware tickets" and "open network tickets" were right. Check the SQL above the answer.
+- **A dropped condition is noticed only next to a status word,** and only if the name is spelled right. Short names work ("network", "P2", "cloud ops", "crestview"). A word that fits two columns ("cloud", "infrastructure") may be read either way. General words ("support", "customer", "operations") are ignored. Check the SQL above the answer.
 - **A percentage of open, finished or closed tickets is refused if Qwen writes it in an unusual way,** also when it is right.
 - **A tie shows one name.** "Which client has the most unresolved tickets" can show only Vanguard Retail, although Crestview Financial also has 2.
 - **A month with no data shows 0.** The data covers September to November 2026, so "How many tickets in December?" gives 0, not a warning.
@@ -233,7 +235,7 @@ CI (GitHub Actions) runs ruff + pytest on every push and pull request, and a sep
 
 ## Checking the LLM's Answers
 
-SQL from an LLM can run without an error and still give the wrong answer. `llm_eval.py` asks the real model 52 questions and compares its results with hand-written SQL (Ollama must be running):
+SQL from an LLM can run without an error and still give the wrong answer. `llm_eval.py` asks the real model 53 questions and compares its results with hand-written SQL (Ollama must be running):
 
 ```bash
 python3 llm_eval.py --gold
@@ -246,7 +248,7 @@ It runs the same checks as the dashboard. It prints the seconds per AI call (use
 `--gold` prints the answer key without Ollama. With `--runs 3`, a question passes only if all three runs are right. Run it after any change to the prompt, the schema text or the model.
 
 - **Q01-Q20 (tuned):** the prompt was improved using these. Q17-Q19 are the wrong answers found in LL-32 (breach % by priority, SLA compliance %, top 5 clients). Q20 checks that response SLA compliance is not mixed up with resolution. Every example question shown on the Ask Your Data tab is one of them.
-- **Q21-Q36 (tuned, LL-38):** everyday status words such as "how many tickets are open" and "what is our backlog". The fix was built on them, so they are in the group where every question must pass.
+- **Q21-Q37 (tuned, LL-38):** everyday status words such as "how many tickets are open" and "what is our backlog". The fix was built on them, so they are in the group where every question must pass.
 - **N02-N17 (not tuned):** the fairer score. N15-N17 were written for the LL-37 fix. If you improve the prompt to fix one, move it to the Q group and add a new N question.
 
 | Qwen2.5:7b, 3 runs each, 22 Dec 2026 | Tuned | New |

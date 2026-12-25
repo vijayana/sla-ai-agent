@@ -1,5 +1,6 @@
 # ask_data.py - Safe Text-to-SQL logic
 import difflib
+import itertools
 import sqlite3
 import numbers
 import re
@@ -9,9 +10,9 @@ import numpy as np
 import pandas as pd
 import ollama
 import llm_cache
-from ask_checks import (CHECKED_COLUMNS, FILTER_COLUMNS, NO_CSAT_AVERAGE, UNASKED_FILTER, UNCLEAR_LENGTH, UNCLEAR_STATUS,
-                        UNCLEAR_TIME, WRONG_HAPPIEST, WRONG_STATUS, WRONG_TIME, NotAnswered, calculation, columns_in, compared_values, happiest_order,
-                        has_plain_csat, may_mean_a_count, name_words, named_filters, needs_plain_csat, only_plain_words,
+from ask_checks import (CHECKED_COLUMNS, DROPPED, FILTER_COLUMNS, NO_CSAT_AVERAGE, UNASKED_FILTER, UNCLEAR_LENGTH, UNCLEAR_STATUS,
+                        UNCLEAR_TIME, WRONG_HAPPIEST, WRONG_STATUS, WRONG_TIME, NotAnswered, all_conditions, calculation, columns_in, compared_values, happiest_order,
+                        has_plain_csat, may_mean_a_count, name_words, named_filters, named_values, needs_plain_csat, only_plain_words,
                         question_problem, ranks_by_csat, ranks_by_made_up_score, sql_times, status_filters,
                         status_meaning, take_apart, time_column, uses_time, wanted_times)
 from prompts import DATA_RULE, TEXT_TO_SQL_SYSTEM, clean_for_prompt
@@ -359,6 +360,64 @@ def _wrong_status(question, sql):
     return f"- {_sql_literal(word)} means exactly: {condition}. Change only the status filter\n", NotAnswered(WRONG_STATUS)
 
 
+def _picked(column, conditions):
+    """The values of a column that the conditions let through, of all stored and known ones. None without a condition."""
+    parts, known = [p for p in conditions if column in columns_in(p)], KNOWN_VALUES.get(column, [])
+    if not parts:
+        return None
+    values = f"SELECT {column} FROM tickets" + " UNION SELECT ?" * len(known)
+    try:
+        return set(run_query(f"SELECT {column} FROM ({values}) WHERE {' AND '.join(f'({p})' for p in parts)}",
+                             max_rows=MAX_NAMES, params=known).iloc[:, 0])
+    except sqlite3.Error:  # another column in the same condition
+        return set()
+
+
+def _dropped(question, sql):
+    """(line for a second try, problem, columns) if the question holds a status word and also names a category, priority,
+    team, channel, client or agent that the SQL does not use, else None. The hint about the status word can cause this."""
+    if not status_meaning(question):
+        return None
+    named = named_values(question, {c: _showable(c) for c in CHECKED_COLUMNS if c != "status"}, _ORDINARY_WORDS)
+    query = take_apart(sql)
+    if not named or query is None:  # None: _wrong_status has refused it
+        return None
+    columns = {column for _, ways in named for column, _, _ in ways}
+    conditions = all_conditions(query)
+    picked = {c: _picked(c, conditions) for c in columns}
+    every = {c: set(_stored(c)) for c in columns}
+    _, group, _, limit = calculation(sql)
+    grouped = columns_in((group or "") + (query.before if re.search(r"\b\d+\b", group or "") else "")) if not limit else set()
+
+    def used(choice):
+        """Does the SQL pick exactly these values?"""
+        for column in columns:
+            mine = [(values, out) for c, values, out in choice if c == column]
+            wanted = set().union(*(v for v, out in mine if not out)) or every[column]
+            wanted = wanted - set().union(*(v for v, out in mine if out))
+            if not mine and picked[column] is None or mine and picked[column] == wanted:
+                continue
+            # Every group is shown, so also the one that was asked for. Not if the word may mean another column
+            if not (mine and picked[column] is None and column in grouped
+                    and all(len({c for c, _, _ in ways}) == 1 for _, ways in named if column in {c for c, _, _ in ways})):
+                return False
+        return True
+
+    if any(used(choice) for choice in itertools.product(*(ways for _, ways in named))):
+        return None
+    missing = [n for n in named if not any(picked[c] is not None and (picked[c].isdisjoint(v) if out else v <= picked[c]) for c, v, out in n[1])] or named
+    lines = ""
+    for word, ways in missing:
+        filters = []
+        for column, values, out in ways:  # a stored agent or client name stays out: only the user's own word goes in
+            if column == "client_account":
+                filters.append(f"{column} {'NOT ' * out}LIKE {_sql_literal('%' + '%'.join(re.findall(r'[^\W_]+', word)) + '%')}")
+            else:
+                filters += [f"{column} {'!=' if out else '='} {_sql_literal(v)}" for v in ([word] if column == "assigned_agent" else sorted(values))]
+        lines += f"- The question also says {_sql_literal(word)}: add the filter {' or the filter '.join(filters)}. Keep everything else the same\n"
+    return lines, NotAnswered(DROPPED.format(", ".join(f"'{word}'" for word, _ in missing))), {c for _, ways in missing for c, _, _ in ways}
+
+
 def _rows(sql):
     return run_query(sql).astype(object).where(lambda d: d.notna(), None).values.tolist()
 
@@ -431,6 +490,8 @@ def _same_question(question, first, second):
     fixed = (FILTER_COLUMNS - named_filters(question)) if _unasked_filters(question, first) else set()
     if _wrong_status(question, first):
         fixed |= {"status"}
+    if dropped := _dropped(question, first):  # the new filter itself is checked by _dropped in the second SQL
+        fixed |= dropped[2]
     times = _wrong_time(question, first) is not None
     score = (needs_plain_csat(question) and not has_plain_csat(first)
              or happiest_order(question) is not None and not _ranks_happiest(question, first))
@@ -471,6 +532,8 @@ def _check_meaning(question, sql):
         if not wrong[0]:
             return wrong
         lines, problem = lines + wrong[0], problem or wrong[1]
+    if dropped := _dropped(question, sql):
+        lines, problem = lines + dropped[0], problem or dropped[1]
     filters = _unasked_filters(question, sql)
     if filters is None or filters:
         names = {w for column in CHECKED_COLUMNS if column != "status" for v in _showable(column) for w in name_words(v)}

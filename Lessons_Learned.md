@@ -448,7 +448,16 @@ Proof: Tests first: 93 failed before the fix. 50 parts of the change were broken
 Trial, not the evals: the 13 new questions, Q03, N02, N11 and A02 were right, once each. 17 other wordings, once each: none wrong, one refused although the data has the answer (the percentage above).
 Results: the evals and the simulated pilot have not been run on 1.0.3 yet.
 Review, more words: "active", "ongoing", "unfinished", "unsolved", "incomplete", "unclosed" and "backlog" now mean open, and "solved" means finished, with the same check and refusal. 3 new questions, Q34 to Q36. Tests first: 25 failed before the change. "Most active client", "active clients", "active directory" and "incomplete details" are not about status and get no hint. 26 parts were broken once each: 3 needed a new test, 1 was useless and is gone, and now all are caught. In a trial of 13 questions with these words, once each, 12 were right.
-Found in that trial: "active network tickets" shows 6 instead of 1. The hint makes Qwen drop the category; without the hint it was right. It is number 16 in the list below.
+Found in that trial: "active network tickets" shows 6 instead of 1. The hint makes Qwen drop the category; without the hint it was right. It was number 16 in the list below, and is now fixed:
+
+### LL-38, number 16: a dropped condition next to a status word
+Fix: Only if the question holds a status word. Code finds each category, priority, team, channel, client and agent that the question names, also by a short name, and compares the values the SQL picks with the ones that were asked for. A GROUP BY on that column is fine too. If one is missing, Qwen gets one second try that names it, then a refusal. The second try may add only what was missing. "Cloud" and "infrastructure" fit two columns, so either is fine. "Support", "customer" and other general words are ignored.
+Found while building it: "cloud ops" was read as only "cloud", because the question was changed to "operations" and the stored name was not. No test had noticed.
+Proof: Tests first: 50 failed before the fix. 43 parts were broken once each: 30 were caught at first, then tests were added, and 2 parts that did nothing were removed. Now all are caught. None of 130 saved right answers is flagged. Only Q33, Q37 and N02 of the known questions are checked.
+Trial with the real AI, 8 times each: "active network tickets", "unfinished network tickets", "active billing tickets", "open network tickets" and "how many active network tickets" were right (1) every time.
+Compared with 1.0.1 on 31 questions, once each: 2 wrong numbers, both wrong in 1.0.1 too (number 18). No question was found where 1.0.1 was right and 1.0.3 is wrong.
+Price: a question where the AI drops the condition waits for a second call.
+
 Known limits: in README, "Checks on Ask Your Data". "High priority" stays P2 only.
 Lesson: A test question that explains the word does not test the word. And a hint that fixes one thing can break another, so test it together with other filters.
 
@@ -489,7 +498,8 @@ Found while reviewing LL-38 (25 Dec 2026), for later:
 
 | # | Finding | Sign that it is time |
 |---|---|---|
-| 16 | The hint about a status word can make Qwen drop the category: "active network tickets", "unfinished network tickets" and "active billing tickets" show 6 instead of 1. Without the hint all three were right. "How many active network tickets" was right once and then wrong 8 times out of 8. "Open network tickets" and "how many open network tickets" were right 8 times out of 8. Number 3 is the same gap: no code check notices a missing condition | Now: decide before the pilot with real users |
+| 16 | **Fixed in 1.0.3 (LL-38).** The hint about a status word can make Qwen drop another condition: "active network tickets" showed 6 instead of 1. The part of number 3 without a status word is still open | - |
 | 17 | A tie for first place can show one name only | A user acts on a "most" answer that was a tie |
+| 18 | Qwen can add a filter nobody asked for, also when the question is not about times. "Active hardware tickets" and "network backlog" show 0 instead of 1: the SQL also filters on teams, channels or SLA results. 1.0.1 shows 0 for both too. The check for unasked filters (LL-37) looks only at time questions | Now: decide before the pilot with real users |
 
 Numbers 1, 2, 3 and 8 are also on the sign-off page, `docs/signoff-v1.0.2.md`.

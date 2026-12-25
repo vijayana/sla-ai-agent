@@ -160,6 +160,9 @@ QUESTIONS = [
     {"id": "Q36", "kind": "number", "question": "how many solved tickets",
      "gold": "SELECT COUNT(*) FROM tickets WHERE status IN ('Resolved', 'Closed')",
      "tests": "LL-38: another word for finished"},
+    {"id": "Q37", "kind": "number", "question": "active network tickets",
+     "gold": "SELECT COUNT(*) FROM tickets WHERE status NOT IN ('Resolved', 'Closed') AND category = 'Network & Connectivity'",
+     "tests": "LL-38: showed 6, the hint about 'active' made the AI drop the category"},
 
     # New questions: prompts.py was NOT tuned on these. If Q passes and N fails, the prompt
     # has only learned the test. Once you tune on an N question, replace it with a fresh one.

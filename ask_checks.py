@@ -36,6 +36,8 @@ WRONG_TIME = ("I can't answer that: the AI did not compare the tickets with the 
               "Ask for one time in minutes, for example 'took more than 4320 minutes to resolve'")
 WRONG_HAPPIEST = ("I can't answer that: the AI did not rank by the average CSAT score. "
                   "Ask for the ranking, for example 'average CSAT score per client, lowest first'")
+DROPPED = ("I can't answer that: the AI left out a part of your question or read it in another way: {}. "
+           "Ask with the full name, for example 'open tickets in category Network & Connectivity'")
 UNCLEAR_STATUS = ("I can't answer that: it is not clear which status you mean. "
                   "Ask for one kind of ticket at a time, for example 'how many tickets are open' or 'how many tickets are closed'")
 WRONG_STATUS = ("I can't answer that: the AI did not pick the tickets with the right status. "
@@ -371,6 +373,51 @@ def status_meaning(question):
     return word, "" if unclear or len(found) > 1 or _NARROWER.search(q) else sql
 
 
+# ---------- Conditions named next to a status word (LL-38, number 16) ----------
+
+# Part of a stored name, but too general to be sure that the name is meant
+_GENERAL = set("support operations customer service services team account compliance alert live".split())
+_SHORT = {"infrastructure": "infra", "database": "db", "dba": "db", "engineering": "eng"}
+_FILLERS = r"(?:\s+(?:the|any|from|for|in|by|of|on|via|with|are|is|to|assigned|those|tickets))*"
+_LEFT_OUT_NAME = re.compile(rf"(?:{_NOT}|\b(?:except|excluding|exclude|besides|other than|without|non)){_FILLERS}[\s-]*$")
+
+
+def _phrases(column, value, ordinary):
+    """Patterns for the ways to write a stored value: in full, and each word that is not too general."""
+    if column == "priority" and (m := re.fullmatch(r"p(\d) - (\w+)", value.lower())):
+        prio = r"prio(?:rity)?"
+        return [rf"p-?{m[1]}", rf"{prio}\W*{m[1]}", rf"{m[2]}\W+{prio}", rf"{prio}\W+{m[2]}"] + ["critical"] * (m[2] == "critical")
+    words = ["operations" if w == "ops" else w for w in re.findall(r"[^\W_]+", value.lower())]  # as in named_values
+    if column in ("client_account", "assigned_agent"):  # free text: a client called "Open Bank" must not catch "open"
+        single = [w for w in (words[:1] if column == "client_account" else words)
+                  if len(w) > 1 and w not in ordinary | _GENERAL | _PLAIN_WORDS and not status_meaning(w)]
+    else:
+        single = [w for w in words if len(w) > 1 and w not in _GENERAL]
+    single += [_SHORT[w] for w in single if w in _SHORT]
+    return [r"\W+".join(map(re.escape, words))] + [re.sub(r"(?<=[^s])s$", "s?", w) + (r"(?!\s+to\b)" if w == "access" else "") for w in single]
+
+
+def named_values(question, stored, ordinary):
+    """[(the user's word, [(column, values, left out)])]: what the question names, and each way to read it.
+    stored: {column: values}. shortcut: a misspelled name is not found; compare loosely when users report it."""
+    q = " ".join(question.lower().split())
+    q = re.sub(r"\bops\b", "operations", re.sub(r"\bsec[ -]ops\b", "secops", _NOT_FINISHED.sub("#", _NOT_OPEN.sub("#", q))))
+    patterns, found = {}, []
+    for column, values in stored.items():
+        for value in values:
+            for p in _phrases(column, value, ordinary):
+                patterns.setdefault(p, {}).setdefault(column, set()).add(value)
+    for p in sorted(patterns, key=len, reverse=True):  # "cloud operations" before "cloud"
+        pattern = re.compile(rf"(?<!\w)({p})(?:['\u2019]?s)?(?!\w)")
+        if m := pattern.search(q):
+            before = re.split(r"\b(?:and|but|that|which|who)\b", q[:m.start()])[-1]
+            # "Not raised by email" or "no reply for network": which one is left out? Then both ways are fine, but not neither
+            signs = [True] if _LEFT_OUT_NAME.search(before) else [False, True] if _LEFT_OUT.search(before) else [False]
+            found.append((m[1], [(column, values, sign) for column, values in patterns[p].items() for sign in signs]))
+            q = pattern.sub("#", q)
+    return found
+
+
 # ---------- A status or SLA filter nobody asked for ----------
 
 _SLA_WORDS = re.compile(r"\b(slas?|breach\w*|violat\w*|fail\w*|late|delay\w*|overdue|miss(ed|es|ing)?|met|risk|on[ -]time|in time|complian\w*)\b")
@@ -423,6 +470,12 @@ def status_filters(sql):
     if re.search(r"\b100\b", query.before) and not _CASE.search(query.before):  # a share needs a total that is not filtered
         return None
     return where
+
+
+def all_conditions(query):
+    """The conditions of a Query in WHERE and in CASE WHEN, one by one."""
+    cases = [take_apart(f"SELECT 1 FROM tickets WHERE {c}") for c in _CASE.findall(query.before + " " + query.after)]
+    return query.parts + [p for c in cases if c for p in c.parts]
 
 
 # ---------- Average CSAT ----------
