@@ -365,7 +365,9 @@ python3 pilot_sim.py --set 1
 
 ### 2. Pilot - 1 to 2 users, 5 working days
 
-**Before you start:** version 1.0.3 or later is released. It holds the fix for open tickets (LL-38). In 1.0.2, "how many tickets are open" can show 0, although 6 are not Resolved or Closed. Do not start the pilot with real users on 1.0.2. Details: `Lessons_Learned.md`, LL-38.
+**Status, 25 Dec 2026:** the pilot is postponed to January 2027. Version 1.0.3 is released and signed off as Go (`docs/signoff-v1.0.3.md`).
+
+**Before you start:** use version 1.0.3 or later. It holds the fix for open tickets (LL-38). In 1.0.2, "how many tickets are open" can show 0, although 6 are not Resolved or Closed. Do not start the pilot with real users on 1.0.2. Details: `Lessons_Learned.md`, LL-38.
 
 **Also decide first:** "active hardware tickets" and "network backlog" show 0 instead of 1. This is accepted as a known limit for 1.0.3, and it is first on the list for 1.0.4. Decide whether to fix it before real users start. Details: `Lessons_Learned.md`, number 18.
 

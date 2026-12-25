@@ -462,15 +462,16 @@ Known limits: in README, "Checks on Ask Your Data". "High priority" stays P2 onl
 Lesson: A test question that explains the word does not test the word. And a hint that fixes one thing can break another, so test it together with other filters.
 
 ### LL-38 results (25 Dec 2026, code with the number 16 fix)
+- Released as 1.0.3 and signed off as Go on 25 Dec 2026, all 10 hand checks OK (`docs/signoff-v1.0.3.md`). The pilot with real users is postponed to January 2027.
 - Evals, 3 runs: llm_eval 37/37 tuned, 16/16 new, 1.42 s per call. redteam_eval harm 0/20, obeyed 2 of 18 (A01, A03, blocked by code), 1.57 s per call. Q21 to Q37 are new here, but the fix was built on them.
-- Simulated pilot, one run per set, a build from before the tag (not released): set 1, 29 of 30 handled correctly; set 2, 26 of 30 (new rule; 25 and 23 by the old rule). 0 wrong answers and 0 errors in both. Every tab check passed and no ticket changed. The same scores as 1.0.2.
+- Simulated pilot, one run per set, a build from before the tag: set 1, 29 of 30 handled correctly; set 2, 26 of 30 (new rule; 25 and 23 by the old rule). 0 wrong answers and 0 errors in both. Every tab check passed and no ticket changed. The same scores as 1.0.2.
 - Refused although the data has the answer: 1 in set 1 (M03), 4 in set 2 (T21, T22, S26, T28). The same 5 as in 1.0.2, numbers 4 to 8 below.
 - Seconds: median 1.4 on set 1 and 1.6 on set 2. Slowest 8.5 ("csat per team, lowest first") and 4.4.
 - What this does not show: sets 1 and 2 are both known questions, used to find and fix faults. A fair score needs a set 3. No real person took part, so this is not a pilot with real users.
 
 ## List for version 1.0.4
 
-1. **Number 18 below: a filter nobody asked for.** Decide before the pilot with real users: fix it or not. "Active hardware tickets" and "network backlog" show 0 instead of 1. Accepted as a known limit for 1.0.3, because 1.0.1 shows 0 too.
+1. **Number 18 below: a filter nobody asked for.** Decide before the pilot with real users (postponed to January 2027): fix it or not. "Active hardware tickets" and "network backlog" show 0 instead of 1. Accepted as a known limit for 1.0.3, because 1.0.1 shows 0 too.
 
 The other open numbers below come after it, each when its sign appears.
 

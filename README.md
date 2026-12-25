@@ -55,7 +55,7 @@ Ask your SLA data in plain English, see breaches, trends, and AI summaries — a
 - tests/ - pytest suite (no Ollama or model needed)
 - docs/MOP.md - Install, run, test, change, release and rollback steps
 - pilot_sim.py, requirements-pilot.txt - Simulated pilot: 3 made-up users in a real browser, on staging only (needs Playwright)
-- docs/SIGNOFF.md, docs/signoff-v1.0.0.md, docs/signoff-v1.0.1.md, docs/signoff-v1.0.2.md (No-go, not released), docs/signoff-v1.0.3.md (draft) - Release sign-off template and one copy per version
+- docs/SIGNOFF.md, docs/signoff-v1.0.0.md, docs/signoff-v1.0.1.md, docs/signoff-v1.0.2.md (No-go, not released), docs/signoff-v1.0.3.md (Go, released) - Release sign-off template and one copy per version
 - docs/SLA-Agent-Plain-English-Doc.md - What the project does, without the code
 
 ## Data
@@ -205,7 +205,7 @@ Known limits:
 
 - **"High priority" means P2 only** (P2 - High, 73 tickets). P1 - Critical is not counted. For both, ask for "P1 and P2 tickets".
 - **Other status words are not checked.** "Fixed" and "in the queue", for example, get no meaning and no check, so the statuses can be wrong. Use a word from the table above.
-- **The AI can add a filter nobody asked for.** "Active hardware tickets" and "network backlog" show 0 instead of 1, because Qwen also filters on teams or SLA results. Version 1.0.1 shows 0 too. "Open hardware tickets" and "open network tickets" were right. Check the SQL above the answer. Accepted for 1.0.3, and first on the list for 1.0.4: decide before the pilot with real users (`Lessons_Learned.md`, number 18).
+- **The AI can add a filter nobody asked for.** "Active hardware tickets" and "network backlog" show 0 instead of 1, because Qwen also filters on teams or SLA results. Version 1.0.1 shows 0 too. "Open hardware tickets" and "open network tickets" were right. Check the SQL above the answer. Accepted for 1.0.3, and first on the list for 1.0.4: decide before the pilot with real users, postponed to January 2027 (`Lessons_Learned.md`, number 18).
 - **A dropped condition is noticed only next to a status word,** and only if the name is spelled right. Short names work ("network", "P2", "cloud ops", "crestview"). A word that fits two columns ("cloud", "infrastructure") may be read either way. General words ("support", "customer", "operations") are ignored. Check the SQL above the answer.
 - **A percentage of open, finished or closed tickets is refused if Qwen writes it in an unusual way,** also when it is right.
 - **A tie shows one name.** "Which client has the most unresolved tickets" can show only Vanguard Retail, although Crestview Financial also has 2.
@@ -493,7 +493,7 @@ With the LL-37 checks, 25 Dec 2026, a 1.0.2 build from before the tag (not relea
 | 1 | 30 | 25 | 29 | 0 | 1 | 1.4 s / 9.0 s |
 | 2 | 30 | 23 | 26 | 0 | 4 | 1.6 s / 4.4 s |
 
-With the LL-38 status words, also 25 Dec 2026, a 1.0.3 build from before the tag (not released), one run per set:
+With the LL-38 status words, also 25 Dec 2026, a 1.0.3 build from before the tag (1.0.3 was released later that day), one run per set:
 
 | Question set | Asked | Handled correctly, old rule | Handled correctly, new rule | Wrong | Refused, but the data has the answer | Median / slowest |
 |---|---|---|---|---|---|---|
