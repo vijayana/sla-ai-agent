@@ -438,17 +438,35 @@ Can wait, with the reason:
 
 ## For version 1.0.3: known limits of 1.0.2 to fix
 
-1. "Unhappy customers may count only scores of 1. Check what the number includes." Example: "which agent has the most unhappy customers" names the right agent, Priya Nair, but shows 7. Counting scores of 1 and 2 gives 13.
-2. "The app may miss a condition in your question. Check that the answer used every condition you asked for." Nothing in the code notices a filter that is missing from the first SQL. This is the same gap as in the "can wait" table above.
+1. **Open tickets. Fix this first, before the pilot with real users.** "How many tickets are open" shows 0, but 6 are not Resolved or Closed. Version 1.0.1 has the same fault. Found on 25 Dec 2026 by asking both versions 22 everyday questions, once each. Both also gave: "open tickets" 158, "how many unresolved tickets do we have" 5, "how many tickets are not closed yet" 158, and for "which team has the most open tickets" IAM Support with 1 instead of DBA Operations with 2.
+   - Cause: nothing tells the AI what "open" means. The only test question on it (Q03) explains it in the question, so it passes and hides the fault. Hand check 3 on the sign-off page does the same.
+   - Probably the same cause: "finished" gave 295 instead of 294, "completed tickets in october" 62 instead of 121, and "high priority" 73 instead of 101 (if P1 counts too).
+   - Sign that it is time: now.
+2. "Unhappy customers may count only scores of 1. Check what the number includes." Example: "which agent has the most unhappy customers" names the right agent, Priya Nair, but shows 7. Counting scores of 1 and 2 gives 13.
+3. "The app may miss a condition in your question. Check that the answer used every condition you asked for." Nothing in the code notices a filter that is missing from the first SQL. This is the same gap as in the "can wait" table above.
 
 Refused in the simulated pilot of 25 Dec 2026, although the data has the answer. Not fixed:
 
 | # | Id | Question | Expected | What the app said |
 |---|---|---|---|---|
-| 3 | M03 (set 1) | "avg csat for vanguard retail pls" | 3.475 | The AI did not write a plain average of the CSAT score |
-| 4 | T21 (set 2) | "how many P2 tickets did amina get" | 8 | "Not found: no client is called 'P2 - High'". The message is wrong too: P2 is a priority |
-| 5 | T22 (set 2) | "how abt kenji", after T21 | 6 | "I can't answer that safely". It should ask for the full question, as it does for other follow-ups |
-| 6 | S26 (set 2) | "how many tickets from crestview in sep" | 9 | "I can't answer that safely". The full name is Crestview Financial. Cause not checked |
-| 7 | T28 (set 2) | "fastest P1 fix in mins" | 59 | The AI left out some tickets because of their status |
+| 4 | M03 (set 1) | "avg csat for vanguard retail pls" | 3.475 | The AI did not write a plain average of the CSAT score |
+| 5 | T21 (set 2) | "how many P2 tickets did amina get" | 8 | "Not found: no client is called 'P2 - High'". The message is wrong too: P2 is a priority |
+| 6 | T22 (set 2) | "how abt kenji", after T21 | 6 | "I can't answer that safely". It should ask for the full question, as it does for other follow-ups |
+| 7 | S26 (set 2) | "how many tickets from crestview in sep" | 9 | "I can't answer that safely". The full name is Crestview Financial. Cause not checked |
+| 8 | T28 (set 2) | "fastest P1 fix in mins" | 59 | The AI left out some tickets because of their status |
 
-Numbers 1, 2 and 7 are also on the sign-off page, `docs/signoff-v1.0.2.md`.
+Sign that it is time to fix one of these: pilot users report the same refusal twice.
+
+Found by looking back at 1.0.2 as if a year had passed (25 Dec 2026). None of these made an answer worse than in 1.0.1 in the checks we ran:
+
+| # | Finding | Sign that it is time |
+|---|---|---|
+| 9 | The second try can make a right number wrong. If the first SQL is right but also names a status that does not exist, the second may use fewer statuses. Seen only with hand-written SQL (6 became 5, or 148), never with the real AI | A saved trace where the first SQL was right and the second was not |
+| 10 | A month without a year counts that month in every year. The prompt also says the data ends in November 2026 | The first ticket dated outside September to November 2026 |
+| 11 | The question checks are long lists of word rules, and each new wording adds one. They will get hard to change safely (a guess) | A new rule breaks a question that worked, or normal questions are refused often |
+| 12 | The model can change without a warning. The digest is saved with the scores, but nothing compares it with the installed model | The digest in `eval_scores.json` changes, or `ollama list` shows another ID |
+| 13 | An agent's name that is also an ordinary word can be taken for a name. A short hand-written list covers only some | "Which agent do you mean" for a question that names no agent |
+| 14 | The check for filters nobody asked for compares only the first 100 rows | List answers often reach 100 rows |
+| 15 | `eval_runs/` is not in Git, so one Mac may hold the only copy of the reports behind a release | Now: copy it to a private place. At the latest before the Mac is replaced or cleaned |
+
+Numbers 1, 2, 3 and 8 are also on the sign-off page, `docs/signoff-v1.0.2.md`.

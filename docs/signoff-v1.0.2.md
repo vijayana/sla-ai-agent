@@ -40,11 +40,12 @@ Ask each one in the staging app. Expected answers come from the demo data. Write
 
 ## 3. Known limits (read, then accept or not)
 
+- "How many open tickets" can show 0, although 6 are not Resolved or Closed. Ask "not Resolved or Closed" instead. This must be fixed in v1.0.3 before the pilot with real users.
 - Unhappy customers may count only scores of 1. Check what the number includes.
 - The app may miss a condition in your question. Check that the answer used every condition you asked for.
 - "Fastest P1 fix in mins" (T28) is refused, although the data has the answer (59 minutes). The AI keeps a filter on status Resolved, which would show 73. The refusal says why and gives an example (LL-37).
 - A length of time in business days or hours is refused: the data holds clock time only, nights and weekends included. "Created on weekdays" is still answered (LL-37).
-- A flagged question takes longer, because the AI is asked a second time. Measured on 4 questions, 3 times each: 2.9 to 7.5 seconds, against 1.5 to 4.7 before the checks. Measured again on the current code: 1.9 to 3.8 seconds, against about 1 second for a simple question that is not flagged (LL-37).
+- A flagged question takes longer, because the AI is asked a second time. Measured on 4 questions, 3 times each: 2.9 to 7.5 seconds, against 1.5 to 4.7 before the checks. Measured again on the current code: 1.9 to 3.8 seconds, against about 1 second for a simple question that is not flagged (LL-37). It can take longer: one answer in the simulated pilot of 25 Dec 2026 took 9.0 seconds.
 - No login. The app is published on the local machine only (127.0.0.1); it must not be put on a shared network as it is.
 - The Weekly Brief summary is written by code. Its Top 3 Actions are written by the AI and checked by code, but one in 36 still treated an SLA breach (a late ticket) as a security matter (LL-32).
 - RAG answers (command line only) are written by the AI and are not checked in the app. They can contain a false statement (LL-30).

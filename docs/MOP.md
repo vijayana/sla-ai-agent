@@ -361,6 +361,8 @@ python3 pilot_sim.py --set 1
 
 ### 2. Pilot - 1 to 2 users, 5 working days
 
+**Before you start:** the fix for open tickets is released (planned for 1.0.3). In 1.0.2, "how many tickets are open" can show 0, although 6 are not Resolved or Closed. Do not start the pilot with real users on 1.0.2. Details: `Lessons_Learned.md`, "For version 1.0.3".
+
 On each pilot user's machine (Ollama running), in the project folder on an up-to-date `main`:
 
 ```bash
