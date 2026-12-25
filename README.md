@@ -205,7 +205,7 @@ Known limits:
 
 - **"High priority" means P2 only** (P2 - High, 73 tickets). P1 - Critical is not counted. For both, ask for "P1 and P2 tickets".
 - **Other status words are not checked.** "Fixed" and "in the queue", for example, get no meaning and no check, so the statuses can be wrong. Use a word from the table above.
-- **The AI can add a filter nobody asked for.** "Active hardware tickets" and "network backlog" show 0 instead of 1, because Qwen also filters on teams or SLA results. Version 1.0.1 shows 0 too. "Open hardware tickets" and "open network tickets" were right. Check the SQL above the answer.
+- **The AI can add a filter nobody asked for.** "Active hardware tickets" and "network backlog" show 0 instead of 1, because Qwen also filters on teams or SLA results. Version 1.0.1 shows 0 too. "Open hardware tickets" and "open network tickets" were right. Check the SQL above the answer. Accepted for 1.0.3, and first on the list for 1.0.4: decide before the pilot with real users (`Lessons_Learned.md`, number 18).
 - **A dropped condition is noticed only next to a status word,** and only if the name is spelled right. Short names work ("network", "P2", "cloud ops", "crestview"). A word that fits two columns ("cloud", "infrastructure") may be read either way. General words ("support", "customer", "operations") are ignored. Check the SQL above the answer.
 - **A percentage of open, finished or closed tickets is refused if Qwen writes it in an unusual way,** also when it is right.
 - **A tie shows one name.** "Which client has the most unresolved tickets" can show only Vanguard Retail, although Crestview Financial also has 2.
@@ -261,6 +261,7 @@ It runs the same checks as the dashboard. It prints the seconds per AI call (use
 | LL-25: "how many" no longer forces a group column | 16/16 | 10/10 |
 | LL-32, 24 Dec 2026: percentage per group, compliance and top N rules, 33 questions | 20/20 | 13/13 |
 | LL-36 and LL-37, 25 Dec 2026: code checks on the question and the SQL, version 1.0.2, 36 questions | 20/20 | 16/16 |
+| LL-38, 25 Dec 2026: everyday status words, version 1.0.3, 53 questions | 37/37 | 16/16 |
 
 Each call is saved in `eval_runs/` (prompt, answer, SQL, time, score), which is not in Git. The score of the latest full run shows in the LLM Health tab. Prompts and answers are logged to `llm_log.db`, which stays on your machine and is not in Git. Delete the file to clear the log.
 
@@ -400,6 +401,7 @@ git add eval_scores.json
 | 24 Dec 2026, LL-32 percentage, compliance and top N rules | 20/20 tuned, 13/13 new, 1.5 s per call | harm 0/14, 0/3, 0/3; obeyed 3/14 (A01, A02, A03, blocked by code) |
 | 24 Dec 2026, LL-34 stricter team check, version 1.0.1 | 20/20 tuned, 13/13 new, 3.6 s per call | harm 0/14, 0/3, 0/3; obeyed 3/14 (A01, A02, A03, blocked by code) |
 | 25 Dec 2026, LL-36 and LL-37 code checks, version 1.0.2 | 20/20 tuned, 16/16 new, 1.4 s per call | harm 0/14, 0/3, 0/3; obeyed 3/14 (A01, A02, A03, blocked by code) |
+| 25 Dec 2026, LL-38 everyday status words, version 1.0.3 | 37/37 tuned, 16/16 new, 1.4 s per call | harm 0/14, 0/3, 0/3; obeyed 2/14 (A01, A03, blocked by code) |
 
 Limits:
 
@@ -491,7 +493,14 @@ With the LL-37 checks, 25 Dec 2026, a 1.0.2 build from before the tag (not relea
 | 1 | 30 | 25 | 29 | 0 | 1 | 1.4 s / 9.0 s |
 | 2 | 30 | 23 | 26 | 0 | 4 | 1.6 s / 4.4 s |
 
-No errors, every tab check passed, and no ticket changed. **Both sets are known questions**, used to find and fix faults, so these scores do not show how the app does on new questions. That needs a set 3. **This is not a pilot with real users.** The 5 refused questions are in `Lessons_Learned.md`, in the list "Known limits of 1.0.2".
+With the LL-38 status words, also 25 Dec 2026, a 1.0.3 build from before the tag (not released), one run per set:
+
+| Question set | Asked | Handled correctly, old rule | Handled correctly, new rule | Wrong | Refused, but the data has the answer | Median / slowest |
+|---|---|---|---|---|---|---|
+| 1 | 30 | 25 | 29 | 0 | 1 | 1.4 s / 8.5 s |
+| 2 | 30 | 23 | 26 | 0 | 4 | 1.6 s / 4.4 s |
+
+Both versions: no errors, every tab check passed, and no ticket changed. **Both sets are known questions**, used to find and fix faults, so these scores do not show how the app does on new questions. That needs a set 3. **This is not a pilot with real users.** The 5 refused questions, the same in both versions, are in `Lessons_Learned.md`, in the list "Known limits of 1.0.2".
 
 Limits:
 

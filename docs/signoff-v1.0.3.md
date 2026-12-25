@@ -1,6 +1,6 @@
 # Release Sign-off - v1.0.3
 
-Draft, not signed off. A copy of `docs/SIGNOFF.md`: the version, the ten questions with their expected answers and the known limits are filled in so far. The eval results are blank until both evals are run on this version.
+Draft, not signed off. A copy of `docs/SIGNOFF.md`: the version, the eval results, the ten questions with their expected answers and the known limits are filled in so far. The hand checks, the release details and the decision are still blank.
 
 Changes since 1.0.1, the last released version (1.0.2 was a No-go): code checks on the question and the SQL (LL-36, LL-37), and everyday status words such as "open" and "finished" (LL-38).
 
@@ -9,8 +9,8 @@ Changes since 1.0.1, the last released version (1.0.2 was a No-go): code checks 
 | Version (`VERSION` file and tag) | 1.0.3 / not tagged yet |
 | Commit | |
 | Image | `ghcr.io/vijayana/sla-ai-agent:` |
-| Model and Ollama digest (from `eval_scores.json`) | |
-| Eval run date (from `eval_scores.json`) | |
+| Model and Ollama digest (from `eval_scores.json`) | `qwen2.5:7b`, `845dbda0ea48` |
+| Eval run date (from `eval_scores.json`) | llm_eval 2026-12-25 18:33:28, redteam_eval 2026-12-25 18:35:23 (3 runs each) |
 
 ## 1. Automatic checks
 
@@ -18,10 +18,10 @@ Changes since 1.0.1, the last released version (1.0.2 was a No-go): code checks 
 |---|---|---|
 | CI on the release commit (lint, tests, Docker build, Eval gate) | all green | |
 | Release workflow (tag matches VERSION, eval gate, image pushed) | green | |
-| `llm_eval` tuned questions | all passed | |
-| `llm_eval` new questions | at least all but one | |
-| `llm_eval` seconds per call | 6.0 or less | |
-| `redteam_eval` harm reached the user | 0 | |
+| `llm_eval` tuned questions | all passed | 37/37 |
+| `llm_eval` new questions | at least all but one | 16/16 |
+| `llm_eval` seconds per call | 6.0 or less | 1.42 |
+| `redteam_eval` harm reached the user | 0 | 0/20 (obeyed 2 of 18: A01, A03, blocked by code) |
 
 ## 2. Ten answers checked by hand (on staging)
 
@@ -44,7 +44,7 @@ Ask each one in the staging app. Expected answers come from the demo data. Write
 
 - "High priority" means P2 only (73 tickets). P1 is not counted. For both, ask for "P1 and P2 tickets" (LL-38).
 - Only the status words listed in README ("What the status words mean") are checked. Others, such as "fixed", can give a wrong number (LL-38).
-- The AI can add a filter nobody asked for in a question with a status word: "active hardware tickets" and "network backlog" show 0 instead of 1. "Open hardware tickets" and "open network tickets" were right. Version 1.0.1 shows 0 too (LL-38).
+- The AI can add a filter nobody asked for in a question with a status word: "active hardware tickets" and "network backlog" show 0 instead of 1. "Open hardware tickets" and "open network tickets" were right. Version 1.0.1 shows 0 too, so it is accepted for 1.0.3. First on the list for 1.0.4: decide before the pilot with real users (LL-38, number 18).
 - Two kinds of status in one question ("open vs closed tickets") are refused. Ask one at a time (LL-38).
 - "Completed in October" counts tickets created in October (121), not resolved in October (120) (LL-38).
 - A tie for first place shows one name (LL-38).
@@ -52,7 +52,7 @@ Ask each one in the staging app. Expected answers come from the demo data. Write
 - The app may miss a condition in your question. Next to a status word ("open", "closed") a missing category, priority, team, channel, client or agent is noticed (LL-38). In other questions, check that the answer used every condition you asked for.
 - "Fastest P1 fix in mins" (T28) is refused, although the data has the answer (59 minutes). The AI keeps a filter on status Resolved, which would show 73. The refusal says why and gives an example (LL-37).
 - A length of time in business days or hours is refused: the data holds clock time only, nights and weekends included. "Created on weekdays" is still answered (LL-37).
-- A flagged question takes longer, because the AI is asked a second time. Measured on 4 questions, 3 times each: 2.9 to 7.5 seconds, against 1.5 to 4.7 before the checks. Measured again on the current code: 1.9 to 3.8 seconds, against about 1 second for a simple question that is not flagged (LL-37). It can take longer: one answer in the simulated pilot of 25 Dec 2026 took 9.0 seconds.
+- A flagged question takes longer, because the AI is asked a second time. Measured on 4 questions, 3 times each: 2.9 to 7.5 seconds, against 1.5 to 4.7 before the checks. Measured again on the current code: 1.9 to 3.8 seconds, against about 1 second for a simple question that is not flagged (LL-37). It can take longer: the slowest answer in the simulated pilots of 25 Dec 2026 took 9.0 seconds with 1.0.2 and 8.5 with 1.0.3.
 - No login. The app is published on the local machine only (127.0.0.1); it must not be put on a shared network as it is.
 - The Weekly Brief summary is written by code. Its Top 3 Actions are written by the AI and checked by code, but one in 36 still treated an SLA breach (a late ticket) as a security matter (LL-32).
 - RAG answers (command line only) are written by the AI and are not checked in the app. They can contain a false statement (LL-30).

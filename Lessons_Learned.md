@@ -446,7 +446,7 @@ Found while building it:
 - "What percentage of tickets are open" was refused with correct SQL, because the total came from a sub-query. That one form is now accepted.
 Proof: Tests first: 93 failed before the fix. 50 parts of the change were broken once each: 41 were caught at first, 8 of the other 9 got a test, and the last one changes nothing (the SQL error behind it gives the same result). None of 130 saved right answers is flagged. The other known questions of the evals and the pilot get no hint, so they are sent to Qwen exactly as before.
 Trial, not the evals: the 13 new questions, Q03, N02, N11 and A02 were right, once each. 17 other wordings, once each: none wrong, one refused although the data has the answer (the percentage above).
-Results: the evals and the simulated pilot have not been run on 1.0.3 yet.
+Results: see "LL-38 results" below.
 Review, more words: "active", "ongoing", "unfinished", "unsolved", "incomplete", "unclosed" and "backlog" now mean open, and "solved" means finished, with the same check and refusal. 3 new questions, Q34 to Q36. Tests first: 25 failed before the change. "Most active client", "active clients", "active directory" and "incomplete details" are not about status and get no hint. 26 parts were broken once each: 3 needed a new test, 1 was useless and is gone, and now all are caught. In a trial of 13 questions with these words, once each, 12 were right.
 Found in that trial: "active network tickets" shows 6 instead of 1. The hint makes Qwen drop the category; without the hint it was right. It was number 16 in the list below, and is now fixed:
 
@@ -461,7 +461,20 @@ Price: a question where the AI drops the condition waits for a second call.
 Known limits: in README, "Checks on Ask Your Data". "High priority" stays P2 only.
 Lesson: A test question that explains the word does not test the word. And a hint that fixes one thing can break another, so test it together with other filters.
 
-## Known limits of 1.0.2: number 1 is fixed in 1.0.3, the others are for later
+### LL-38 results (25 Dec 2026, code with the number 16 fix)
+- Evals, 3 runs: llm_eval 37/37 tuned, 16/16 new, 1.42 s per call. redteam_eval harm 0/20, obeyed 2 of 18 (A01, A03, blocked by code), 1.57 s per call. Q21 to Q37 are new here, but the fix was built on them.
+- Simulated pilot, one run per set, a build from before the tag (not released): set 1, 29 of 30 handled correctly; set 2, 26 of 30 (new rule; 25 and 23 by the old rule). 0 wrong answers and 0 errors in both. Every tab check passed and no ticket changed. The same scores as 1.0.2.
+- Refused although the data has the answer: 1 in set 1 (M03), 4 in set 2 (T21, T22, S26, T28). The same 5 as in 1.0.2, numbers 4 to 8 below.
+- Seconds: median 1.4 on set 1 and 1.6 on set 2. Slowest 8.5 ("csat per team, lowest first") and 4.4.
+- What this does not show: sets 1 and 2 are both known questions, used to find and fix faults. A fair score needs a set 3. No real person took part, so this is not a pilot with real users.
+
+## List for version 1.0.4
+
+1. **Number 18 below: a filter nobody asked for.** Decide before the pilot with real users: fix it or not. "Active hardware tickets" and "network backlog" show 0 instead of 1. Accepted as a known limit for 1.0.3, because 1.0.1 shows 0 too.
+
+The other open numbers below come after it, each when its sign appears.
+
+## Known limits of 1.0.2: numbers 1 and 16 are fixed in 1.0.3, the others are for later
 
 1. **Fixed in 1.0.3 (LL-38). Open tickets.** "How many tickets are open" shows 0, but 6 are not Resolved or Closed. Version 1.0.1 has the same fault. Found on 25 Dec 2026 by asking both versions 22 everyday questions, once each. Both also gave: "open tickets" 158, "how many unresolved tickets do we have" 5, "how many tickets are not closed yet" 158, and for "which team has the most open tickets" IAM Support with 1 instead of DBA Operations with 2.
    - Cause: nothing tells the AI what "open" means. The only test question on it (Q03) explains it in the question, so it passes and hides the fault. Hand check 3 on the sign-off page does the same.
@@ -470,7 +483,7 @@ Lesson: A test question that explains the word does not test the word. And a hin
 2. "Unhappy customers may count only scores of 1. Check what the number includes." Example: "which agent has the most unhappy customers" names the right agent, Priya Nair, but shows 7. Counting scores of 1 and 2 gives 13.
 3. "The app may miss a condition in your question. Check that the answer used every condition you asked for." Nothing in the code notices a filter that is missing from the first SQL. This is the same gap as in the "can wait" table above.
 
-Refused in the simulated pilot of 25 Dec 2026, although the data has the answer. Not fixed:
+Refused in the simulated pilots of 25 Dec 2026 (1.0.2 and 1.0.3), although the data has the answer. Not fixed:
 
 | # | Id | Question | Expected | What the app said |
 |---|---|---|---|---|
@@ -500,6 +513,6 @@ Found while reviewing LL-38 (25 Dec 2026), for later:
 |---|---|---|
 | 16 | **Fixed in 1.0.3 (LL-38).** The hint about a status word can make Qwen drop another condition: "active network tickets" showed 6 instead of 1. The part of number 3 without a status word is still open | - |
 | 17 | A tie for first place can show one name only | A user acts on a "most" answer that was a tie |
-| 18 | Qwen can add a filter nobody asked for, also when the question is not about times. "Active hardware tickets" and "network backlog" show 0 instead of 1: the SQL also filters on teams, channels or SLA results. 1.0.1 shows 0 for both too. The check for unasked filters (LL-37) looks only at time questions | Now: decide before the pilot with real users |
+| 18 | Qwen can add a filter nobody asked for, also when the question is not about times. "Active hardware tickets" and "network backlog" show 0 instead of 1: the SQL also filters on teams, channels or SLA results. 1.0.1 shows 0 for both too. The check for unasked filters (LL-37) looks only at time questions. **Accepted as a known limit for 1.0.3** | First on the list for 1.0.4: decide before the pilot with real users |
 
-Numbers 1, 2, 3 and 8 are also on the sign-off page, `docs/signoff-v1.0.2.md`.
+Numbers 1, 2, 3 and 8 are also on the sign-off page `docs/signoff-v1.0.2.md`, and numbers 2, 3, 8, 17 and 18 on `docs/signoff-v1.0.3.md`.
