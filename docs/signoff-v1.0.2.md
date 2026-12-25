@@ -1,10 +1,10 @@
 # Release Sign-off - v1.0.2
 
-Draft, not signed off. A copy of `docs/SIGNOFF.md`: the version, the eval results, the ten questions with their expected answers and the known limits are filled in so far.
+**No-go, not released.** "How many tickets are open" shows 0 or 158, but the right answer is 6. Version 1.0.3 fixes this (LL-38) and replaces this version. The hand checks below were not done.
 
 | Item | Value |
 |---|---|
-| Version (`VERSION` file and tag) | 1.0.2 / not tagged yet |
+| Version (`VERSION` file and tag) | 1.0.2 / not tagged, not released |
 | Commit | |
 | Image | `ghcr.io/vijayana/sla-ai-agent:` |
 | Model and Ollama digest (from `eval_scores.json`) | `qwen2.5:7b`, `845dbda0ea48` |
@@ -40,7 +40,7 @@ Ask each one in the staging app. Expected answers come from the demo data. Write
 
 ## 3. Known limits (read, then accept or not)
 
-- "How many open tickets" can show 0, although 6 are not Resolved or Closed. Ask "not Resolved or Closed" instead. This must be fixed in v1.0.3 before the pilot with real users.
+- "How many open tickets" can show 0, although 6 are not Resolved or Closed. Ask "not Resolved or Closed" instead. This is the reason for the No-go. Fixed in 1.0.3 (LL-38).
 - Unhappy customers may count only scores of 1. Check what the number includes.
 - The app may miss a condition in your question. Check that the answer used every condition you asked for.
 - "Fastest P1 fix in mins" (T28) is refused, although the data has the answer (59 minutes). The AI keeps a filter on status Resolved, which would show 73. The refusal says why and gives an example (LL-37).
@@ -60,8 +60,8 @@ Ask each one in the staging app. Expected answers come from the demo data. Write
 
 | | |
 |---|---|
-| Go / No-go | |
-| Conditions or reasons | |
+| Go / No-go | **No-go, not released** |
+| Conditions or reasons | The open tickets fault: "how many tickets are open" shows 0 and "open tickets" shows 158 instead of 6. Use 1.0.3 instead |
 | Name | |
 | Date | |
 

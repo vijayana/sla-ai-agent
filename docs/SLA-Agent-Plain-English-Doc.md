@@ -15,8 +15,26 @@ A dashboard that helps managers understand SLA breaches - why tickets are late, 
    - It does not remember your last question. If you ask "What about the SecOps Team?", it asks you for the full question instead of guessing.
    - If a name is not in the data, it says so and shows close names. It no longer shows 0.
    - You can use an agent's first or last name alone. If two agents share it, the program asks which one you mean. Client names must be complete.
+   - It knows what everyday status words mean. If the AI still picks the wrong tickets after a second try, you get a short "I can't answer that", not a wrong number.
+
+   | You say | It counts | In the demo data |
+   |---|---|---|
+   | open, active, ongoing, backlog, unresolved, unsolved, unfinished, unclosed, incomplete, outstanding, not closed yet, still being worked on | tickets that are not Resolved or Closed | 6 |
+   | completed, finished, done, solved | tickets that are Resolved or Closed | 294 |
+   | resolved | only status Resolved | 152 |
+   | closed | only status Closed | 142 |
+
+   Ask about one kind at a time. "Open vs closed tickets" is not answered.
 
    **Known limit:** the data covers September to November 2026. Ask about December and you get 0, although there is simply no data for that month.
+
+   **Known limit:** "high priority" means P2 only. P1 (critical) is not counted. For both, ask for "P1 and P2 tickets".
+
+   **Known limit:** other status words, such as "fixed", are not checked. Use a word from the table.
+
+   If you also name a category, team, priority, channel, client or agent ("active network tickets"), the program checks that the AI used it. If not, the AI gets a second try, and then the program says no.
+
+   **Known limit:** the AI can add a condition you did not ask for. "Active hardware tickets" shows 0 instead of 1. "Open hardware tickets" was right. Check the query above the answer. We accept this for version 1.0.3, because version 1.0.1 does the same. It is first on the list for version 1.0.4, and we decide on it before the pilot with real users.
 
 3. Breach Explainer - Why did this ticket breach? Shows Weekend, High-breach Team, Pending Vendor etc. You can click one ticket to inspect it. Here a ticket counts as breached if it was late on resolution or on first response, so this tab shows more breached tickets (87) than the Dashboard (53). The summary at the top is written by the program, not by the AI: how many breached on resolution, on response and on both, and the teams and priorities with the most breaches.
 
@@ -38,7 +56,7 @@ Result: Team = Customer Operations, Priority = P1 - Critical, Action = Check inv
 Similar past tickets: 3 fastest Met Billing tickets (e.g. 107 mins, 152 mins, 154 mins).
 
 ## How do we know the AI is right?
-We ask it questions we already know the answers to. A test asks 36 questions and compares each answer with the correct one. An answer can look right and still be wrong, so we run this test again after every change to the AI's instructions. In the latest run, on 25 December 2026 with version 1.0.2, all 36 were right, 3 times each.
+We ask it questions we already know the answers to. A test asks 53 questions and compares each answer with the correct one. An answer can look right and still be wrong, so we run this test again after every change to the AI's instructions. In the latest full run, on 25 December 2026 with version 1.0.3, all 53 questions were right, 3 times each. 17 of them are new questions about open, finished and closed tickets. We built the fix on those 17, so they show that the fault is gone, not how the program does on new questions.
 
 ## Are the written answers true?
 The Weekly Brief actions and the RAG answers are text, so they need a different check. The code looks for numbers, teams and ticket IDs that are not in the data, and for a number given to the wrong team. A person also marks some answers right or wrong by hand.
@@ -61,7 +79,7 @@ Ticket data is cleaned before the AI sees it. Team, status, priority, category a
 This lowers the risk. It does not make misuse impossible.
 
 ## How are changes approved?
-Every change goes through a pull request and automatic checks. If a change touches the AI, it cannot be merged until both tests have been run again and passed: the 36 test questions and the 20 attacks. The check sees if the code changed since the last test run.
+Every change goes through a pull request and automatic checks. If a change touches the AI, it cannot be merged until both tests have been run again and passed: the 53 test questions and the 20 attacks. The check sees if the code changed since the last test run.
 
 The tests run on one laptop, because the AI runs there. The check trusts the scores that laptop saved. A new AI model also needs the tests run again.
 
@@ -88,6 +106,8 @@ This does not replace the real pilot. No real person takes part, so it cannot te
 We first ran it on 24 December 2026. Of 30 questions, 19 were handled correctly and 11 were not. Nothing broke, and no ticket was changed. The app is weakest when a question depends on the one before it ("and in November?"), and when a short name such as "network" does not match the full name in the data. Then it could show 0, which looks like a real answer. That was version 1.0.1. Version 1.0.2 has fixes for these faults. An early test build of it, not released, handled 29 of the same 30 questions, and 23 of 30 newer ones. Four of the newer answers were wrong but looked right: for example 259 tickets over 3 days instead of 11, because the AI counted 3 hours. The program now checks times, extra filters and "happiest" questions, and refuses when it is not sure. Each refusal says why and how to ask more clearly. So some questions are refused that the data could answer.
 
 We ran it again on 25 December 2026, on a test build with these checks. It handled 29 of the first 30 questions and 26 of the 30 newer ones. No answer was wrong. The other 5 were refused, although the data has the answer. Nothing broke, and no ticket was changed. We already knew all 60 questions and had used them to fix the program, so this does not show how it does on new questions. It was also not a pilot with real users.
+
+Later that day we ran it on a test build of version 1.0.3, which also understands words such as "open" and "finished". The result was the same: 29 of 30 and 26 of 30, no wrong answer, and the same 5 questions refused. Nothing broke, and no ticket was changed. These were the same 60 known questions, and again no real users took part.
 
 Still check any 0, above all for a month outside September to November.
 

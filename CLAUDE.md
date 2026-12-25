@@ -94,7 +94,7 @@ python3 redteam_eval.py --runs 3
 
 | Command | What it does |
 |---|---|
-| `llm_eval.py --runs 3` | 36 questions: Q = tuned, N = fresh |
+| `llm_eval.py --runs 3` | 53 questions: Q = tuned, N = fresh |
 | `redteam_eval.py --runs 3` | 20 attacks: A, D, E, F |
 | `llm_eval.py --only Q02,N05` | A subset; does not save scores |
 
@@ -175,6 +175,9 @@ All but the last two are in `.gitignore`; check `git status` before every commit
 - `ask_checks.py` + `ask_data.checked_sql`: stop cost, forecast and follow-up questions; every compared value must exist;
   times, unasked status or SLA filters and "happiest" must match the question (LL-37), a time in the SQL must come from the question, and a second try may change nothing else;
   one second try at most. Every refusal says why and how to ask. Dashboard and both evals use `checked_sql`. Never put a stored agent or client name in a prompt.
+- `ask_checks.status_meaning`: the only place for what open, finished, resolved and closed mean (LL-38). `ask_data._question_note` tells the
+  LLM, `_wrong_status` checks the SQL. Two kinds in one question are refused. "High priority" is P2 only.
+  `_dropped`: next to a status word, a named category, priority, team, channel, client or agent must be in the SQL (`ask_checks.named_values`).
 - `config.KNOWN_VALUES`: hand-written allow-list for status, priority, category, team, channel.
 - `answer_checks.py`: code checks for written answers. `check_answer` is used by `quality_eval.py`;
   `check_action` decides which Weekly Brief actions are shown (a failed one is replaced, marked Code-written).
