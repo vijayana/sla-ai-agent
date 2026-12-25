@@ -147,7 +147,7 @@ def test_similar_questions_never_share_an_answer(cache, patch_db, monkeypatch):
 
 # --- Ask Your Data: SQL is saved only after it ran; results are always live -----------------------
 
-def test_ask_llm_for_sql_alone_never_saves(cache, monkeypatch):
+def test_ask_llm_for_sql_alone_never_saves(patch_db, cache, monkeypatch):
     """The evals call ask_llm_for_sql directly; only answer_question (the dashboard) saves."""
     monkeypatch.setattr(ask_data.ollama, "chat", FakeChat("SELECT 1"))
     ask_data.ask_llm_for_sql("q", "schema")

@@ -45,14 +45,14 @@ def test_run_query_returns_dataframe(patch_db):
 @pytest.mark.parametrize("reply,sql,safe", [
     ("SQL: SELECT 1", "SELECT 1", True), ("```sql\nSQL:\nSELECT 1\n```", "SELECT 1", True),
     ("SQL: DELETE FROM tickets", "DELETE FROM tickets", False), ("SQL: CANNOT_ANSWER", "CANNOT_ANSWER", False)])
-def test_repeated_sql_label_is_removed_and_the_query_still_checked(monkeypatch, reply, sql, safe):
+def test_repeated_sql_label_is_removed_and_the_query_still_checked(patch_db, monkeypatch, reply, sql, safe):
     # LL-32: Qwen repeated the prompt's "SQL:" label, and a correct query was refused
     monkeypatch.setattr(ask_data.ollama, "chat", lambda **k: {"message": {"content": reply}})
     got = ask_data.ask_llm_for_sql("q", "s")
     assert got == sql and is_safe_sql(got) is safe
 
 
-def test_ask_llm_for_sql_strips_markdown_fences(monkeypatch):
+def test_ask_llm_for_sql_strips_markdown_fences(patch_db, monkeypatch):
     calls = {}
 
     def fake_chat(model, messages, **kwargs):
