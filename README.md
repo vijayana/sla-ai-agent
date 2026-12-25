@@ -222,8 +222,8 @@ SQL can be safe, run without an error and still answer the wrong question. Since
 | A ranking by tickets with a CSAT score that is not in the question, such as for "the angriest client" (LL-37) | "I can't answer that: ..." with an example. It is not clear which scores count |
 | A time such as "more than 3 days" that the SQL does not compare with the right minutes, column and direction (LL-37) | A second try, then "I can't answer that: ..." |
 | A time in the SQL that is not in the question, or a question that does not say for certain "longer" or "shorter", such as "north of 3 days" (LL-37) | "I can't answer that: ..." with an example. The app does not guess |
-| A question about times, where the SQL filters on a status or SLA result nobody asked for and that changes the answer (LL-37) | A second try, or a refusal that says which tickets to name |
-| Any other filter nobody asked for, such as a team in "active hardware tickets", if the app knows every word of the question and the filter changes the answer (LL-39) | A second try, then "I can't answer that: the AI left out some tickets ..." |
+| A question about times, where the SQL filters on a status or SLA result nobody asked for and that changes the answer (LL-37) | Code removes the filter. If that is not certain, a refusal that says which tickets to name |
+| Any other filter nobody asked for, such as a team in "active hardware tickets", if the app knows every word of the question and the filter changes the answer (LL-39) | The answer without the filter: code removes it and Qwen is not asked again. If something else is wrong too: a second try, then "I can't answer that: ..." |
 | A month without a year, if the tickets hold that month in more than one year (LL-39) | "I can't answer that: ... Say the year too". Qwen is not asked |
 | A length of time in business days or hours (LL-37) | "I can't answer that: ..." The data holds clock time only. "Created on weekdays" is still answered |
 | An everyday status word such as "open" or "finished", where the SQL does not pick exactly the statuses it means (LL-38) | A second try, then "I can't answer that: ..." |
@@ -241,7 +241,8 @@ What the status words mean (LL-38). They are kept in one place, `status_meaning`
 Qwen gets the meaning as one line next to the question, and code then checks the SQL. In a question about resolution time ("average time to resolve closed tickets") "resolved", "closed", "finished" and "solved" are not read as a status filter; the LL-37 checks apply. "Active" is not a status in "most active client", "active clients" or "active directory". "Completed in October" means created in October, as for every month.
 
 - **One second try.** When a value or the CSAT average is wrong, Qwen is asked once more and told what is wrong. If the second SQL is also wrong or gives up, no number is shown and nothing is saved.
-- **The second try may change only what was wrong (LL-37).** After every check, code compares the other filters, the calculation, the grouping, the order and the limit with the first SQL. When the CSAT average itself was wrong, the calculation may change but the group may not. Any difference, such as a dropped priority or an added date, means no number. Code never rewrites the SQL to remove a filter.
+- **The second try may change only what was wrong (LL-37).** After every check, code compares the other filters, the calculation, the grouping, the order and the limit with the first SQL. When the CSAT average itself was wrong, the calculation may change but the group may not. Any difference, such as a dropped priority or an added date, means no number.
+- **A filter nobody asked for is removed by code (LL-39),** if it is the only problem. All of them go at once, and the new SQL must pass every check again, or the question is refused. Qwen is not asked again. If something else is wrong too, Qwen gets the second try and is told the column of every filter to remove.
 - **Every refusal says why and gives an example** of a clearer way to ask.
 - **Corrected in code, without a second try:** a value that differs only in capital letters, and an agent's first or last name if it fits exactly one agent. The SQL on the screen is the corrected one.
 - **Fine as it is:** a `LIKE` pattern that matches at least one stored value, and a known value that no ticket has now (its 0 is true).
@@ -260,7 +261,7 @@ Known limits:
 - The question checks are word rules. They miss some wordings, and can stop a normal question.
 - If a word is close to no real value, Qwen may pick the nearest category or team in the second try. Check the SQL above the answer.
 - The SLA status columns are not checked. Nor are values inside `CASE column WHEN`, `BETWEEN`, or a column renamed in a sub-query.
-- **Some time questions are refused although the data has the answer.** "Fastest P1 fix in mins" is one: Qwen keeps a filter on status Resolved, which would show 73 instead of 59. Asking for "all P1 tickets" worked in a trial.
+- **Some time questions are refused although the data has the answer.** This happens if Qwen adds a status or SLA filter and the question holds a word the app does not know, because that word may be the reason for the filter.
 - "Resolved", "closed" and "done" are unclear in a question about times: they can mean the status, or any finished ticket. If it changes the answer, the app asks which one.
 - Of 30 questions with correct SQL, written with the checks in mind, 3 are wrongly flagged (listed in `tests/test_time_checks.py`). Real wording will give more.
 - Not checked: an unasked filter inside `CASE WHEN`, and a filter that is missing from the first SQL.

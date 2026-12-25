@@ -34,7 +34,7 @@ A dashboard that helps managers understand SLA breaches - why tickets are late, 
 
    If you also name a category, team, priority, channel, client or agent ("active network tickets"), the program checks that the AI used it. If not, the AI gets a second try, and then the program says no.
 
-   The AI can also add a condition you did not ask for. In version 1.0.3 "active hardware tickets" showed 0 instead of 1 because of this. From version 1.1.0 the program looks for such a condition, gives the AI a second try, and then says no.
+   The AI can also add a condition you did not ask for. In version 1.0.3 "active hardware tickets" showed 0 instead of 1 because of this. From version 1.1.0 the program looks for such a condition and removes it itself, then checks the query again. If something else is wrong too, the AI gets a second try, and then the program says no.
 
    **Known limit:** it can only do this if it knows every word in your question. With "laptop tickets" it cannot tell if the extra condition is right, so it shows the answer. Check the query above the answer.
 

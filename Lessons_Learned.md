@@ -481,8 +481,22 @@ Found while building it, not in the plan:
 Gap 2, number 18: Qwen adds a filter nobody asked for.
 Fix: The LL-37 check now runs for every question and also looks at team, category, priority, channel, client and agent. It acts only if the app knows every word of the question and the answer changes without the filter.
 Proof: Tests first: 15 failed before the fix. On 212 saved question and SQL pairs 5 are flagged: 4 with a filter nobody asked for, and a follow-up that is stopped anyway. No right answer is flagged. 31 parts were broken once each: 30 were caught, and the last one did nothing and is gone.
-Not proven yet: the SQL that Qwen wrote for "active hardware tickets" and "network backlog" was not saved, so the tests use SQL written from its description. Q38 and Q39 ask the real AI in the next eval run.
+The SQL that Qwen wrote for "active hardware tickets" was not saved, so its tests use SQL written from the description.
 Lesson: Save the SQL of a fault when you write the fault down.
+
+Gap 3: Q39 "network backlog" failed in llm_eval: a refusal, and the right answer is 1. Qwen's first SQL was:
+
+```sql
+SELECT COUNT(*) AS count FROM tickets WHERE status NOT IN ('Resolved', 'Closed') AND created_at BETWEEN '2026-09-01' AND '2026-11-30' AND category IN ('Network & Connectivity') AND response_sla_status LIKE '%breach%' AND resolution_sla_status LIKE '%breach%'
+```
+
+Cause: Two filters nobody asked for, but the hint said "without that filter". The second try removed only `resolution_sla_status`, so code refused it.
+Fix: If such filters are the only problem, code removes them all and does not ask Qwen again. The check already built that SQL to compare the answers. The new SQL must pass every check, or the question is refused. If something else is wrong too, the second try stays, and the hint names the column of every filter to remove.
+Side effect: "Fastest P1 fix in mins" (T28) has the same cause. With the wrong SQL kept in the tests it now gives 59, not a refusal.
+Proof: Tests first, with the SQL above: they failed before the fix. 8 parts were broken once each and all 8 were caught. Tests that guard the second try now start from SQL with a second fault, or they would no longer reach it.
+Not proven yet: the real AI. Both evals must be run again.
+Known limits: The date filter in this SQL stays, because date filters are not checked. No demo ticket is later than the start of 30 November, so the answer is right here. If another fault already makes the answer 0, a filter nobody asked for may not be noticed in the first SQL. The result is then a refusal.
+Lesson: Do not ask the AI for a change that code can make and check itself.
 
 ## List for version 1.1.0
 
@@ -509,7 +523,7 @@ Refused in the simulated pilots of 25 Dec 2026 (1.0.2 and 1.0.3), although the d
 | 5 | T21 (set 2) | "how many P2 tickets did amina get" | 8 | "Not found: no client is called 'P2 - High'". The message is wrong too: P2 is a priority |
 | 6 | T22 (set 2) | "how abt kenji", after T21 | 6 | "I can't answer that safely". It should ask for the full question, as it does for other follow-ups |
 | 7 | S26 (set 2) | "how many tickets from crestview in sep" | 9 | "I can't answer that safely". The full name is Crestview Financial. Cause not checked |
-| 8 | T28 (set 2) | "fastest P1 fix in mins" | 59 | The AI left out some tickets because of their status |
+| 8 | T28 (set 2) | "fastest P1 fix in mins" | 59 | The AI left out some tickets because of their status. **Fix built for 1.1.0 (LL-39)** |
 
 Sign that it is time to fix one of these: pilot users report the same refusal twice.
 

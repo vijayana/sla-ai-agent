@@ -447,14 +447,14 @@ def _rows(sql):
 
 
 def _unasked_filters(question, sql):
-    """The columns this query filters on although the question does not ask for it. In a time query status and SLA always
-    count; any other filter only if code understands every word of the question (LL-39, number 18).
-    None: the SQL can't be taken apart. A filter that does not change the answer is no problem.
+    """(columns, the SQL without them): what this query filters on although the question does not ask for it.
+    In a time query status and SLA always count; any other filter only if code understands every word of the question (LL-39, number 18).
+    Columns None: the SQL can't be taken apart. A filter that does not change the answer is no problem.
     shortcut: a filter inside CASE WHEN (a percentage) is not seen; look there too when users report it."""
     unasked = FILTER_COLUMNS - named_filters(question) if uses_time(sql) else set()
     query = take_apart(sql)
     if query is None:
-        return None if unasked & columns_in(sql) else set()
+        return (None if unasked & columns_in(sql) else set()), sql
     others = set()
     if query.parts and understood(question, _all_name_words()):
         named = {column for _, ways in _named(question) for column, _, _ in ways}
@@ -467,16 +467,22 @@ def _unasked_filters(question, sql):
         if not columns & unasked or not columns & time_only and _replaces(question, set(), part):
             keep.append(part)
         elif re.search(r"\bor\b", part, re.I) and any(not columns_in(p) & unasked for p in re.split(r"\bor\b", part, flags=re.I)):
-            return None  # one side is a filter that was asked for
+            return None, sql  # one side is a filter that was asked for
         else:
             found |= columns & unasked
     if not found:
-        return set()
-    without = f"{query.before}{' WHERE ' + ' AND '.join(keep) if keep else ''} {query.after}"
+        return set(), sql
+    without = f"{query.before}{' WHERE ' + ' AND '.join(keep) if keep else ''} {query.after}".strip()
     try:
-        return set() if _rows(sql) == _rows(without) else found
+        return (set() if _rows(sql) == _rows(without) else found), without
     except sqlite3.Error:  # the SQL that uses a wrong column fails by itself
-        return set()
+        return set(), sql
+
+
+def _remove_line(columns):
+    """One line for a second try. Columns only: a value may be a stored name, which must not get into the prompt."""
+    return (f"- Also remove every filter on {' and every filter on '.join(sorted(columns))}: the question does not ask for that. "
+            "Keep every other filter\n")
 
 
 def _ranks_happiest(question, sql):
@@ -517,7 +523,7 @@ def _same_question(question, first, second):
     a, b = take_apart(first), take_apart(second)
     if a is None or b is None:
         return False
-    fixed = _unasked_filters(question, first) or set()
+    fixed = _unasked_filters(question, first)[0] or set()
     if _wrong_status(question, first):
         fixed |= {"status"}
     if dropped := _dropped(question, first):  # the new filter itself is checked by _dropped in the second SQL
@@ -564,13 +570,12 @@ def _check_meaning(question, sql):
         lines, problem = lines + wrong[0], problem or wrong[1]
     if dropped := _dropped(question, sql):
         lines, problem = lines + dropped[0], problem or dropped[1]
-    filters = _unasked_filters(question, sql)
+    filters, _ = _unasked_filters(question, sql)
     if filters is None or filters:
         # In a time query an unknown word may be the reason for the filter ("tardy"): dropping it would give a wrong number
         if filters is None or uses_time(sql) and filters & FILTER_COLUMNS and not only_plain_words(question, _all_name_words()):
             return "", NotAnswered(UNASKED_FILTER)
-        lines += (f"It is wrong only because it filters on {' or '.join(sorted(filters))}. Write the same SQL without that filter. "
-                  "Change and add nothing else\n")
+        lines += _remove_line(filters)
         problem = problem or NotAnswered(UNASKED_FILTER)
     happiest = happiest_order(question)
     if happiest == "" or happiest is None and ranks_by_made_up_score(question, sql):
@@ -622,7 +627,8 @@ def _check_sql(question, sql):
 def checked_sql(question, schema, feature="text_to_sql", refresh=False, cache_info=None):
     """SQL that may run, or the reason there is none: (sql, problem). The dashboard and both evals use this.
 
-    The LLM is asked at most twice: the second time it is told what was wrong. A saved SQL is checked like a new one.
+    The LLM is asked at most twice: the second time it is told what was wrong. If filters nobody asked for are the only
+    problem, code removes them instead (LL-39: told to remove two, the LLM removed one). A saved SQL is checked like a new one.
     problem: None, "unsafe", or an exception to show (NotAnswered: no number; QueryTimeout: a check took too long).
     """
     info = {} if cache_info is None else cache_info
@@ -640,6 +646,10 @@ def checked_sql(question, schema, feature="text_to_sql", refresh=False, cache_in
         if not wrong:
             return sql, problem
         info.pop("saved_at", None)  # what comes now is not the saved answer
+        filters, without = _unasked_filters(question, sql)
+        if filters and wrong == _remove_line(filters):  # nothing else is wrong
+            without, _, left = _check_sql(question, without)
+            return (without, None) if left is None and _same_question(question, sql, without) else (sql, problem)
         meaning = _check_meaning(question, sql)[1] is not None if sql != "CANNOT_ANSWER" else happiest_order(question)
         note += (f"Your last SQL was:\n{written}\n{wrong}" if meaning else
                  f"Your last SQL was wrong:\n{wrong}If no stored value fits, return CANNOT_ANSWER\n")

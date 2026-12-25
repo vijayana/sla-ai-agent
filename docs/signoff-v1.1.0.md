@@ -53,7 +53,7 @@ Ask each one in the staging app. Write what it showed. OK = the answer matches, 
 - A tie for first place shows one name (LL-38).
 - Unhappy customers may count only scores of 1. Check what the number includes.
 - The app may miss a condition in your question. Next to a status word ("open", "closed") a missing category, priority, team, channel, client or agent is noticed (LL-38). In other questions, check that the answer used every condition you asked for.
-- "Fastest P1 fix in mins" (T28) is refused, although the data has the answer (59 minutes). The AI keeps a filter on status Resolved, which would show 73. The refusal says why and gives an example (LL-37).
+- Some time questions are refused although the data has the answer: if the AI adds a status or SLA filter and the question holds a word the app does not know. The refusal says why and gives an example (LL-37). "Fastest P1 fix in mins" (T28) should now show 59, tested with a saved wrong SQL, not yet with the real AI (LL-39).
 - A length of time in business days or hours is refused: the data holds clock time only, nights and weekends included. "Created on weekdays" is still answered (LL-37).
 - A flagged question takes longer, because the AI is asked a second time. Measured on 4 questions, 3 times each: 2.9 to 7.5 seconds, against 1.5 to 4.7 before the checks. Measured again on the current code: 1.9 to 3.8 seconds, against about 1 second for a simple question that is not flagged (LL-37). It can take longer: the slowest answer in the simulated pilots of 25 Dec 2026 took 9.0 seconds with 1.0.2 and 8.5 with 1.0.3.
 - No login. The app is published on the local machine only (127.0.0.1); it must not be put on a shared network as it is.
