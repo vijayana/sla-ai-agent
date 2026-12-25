@@ -176,6 +176,52 @@ def test_an_unclear_status_is_refused_before_the_ai_is_asked(demo, monkeypatch, 
     assert rows is None and calls == 0 and str(error) == ask_checks.UNCLEAR_STATUS
 
 
+# ---------- Review: more words ----------
+
+@pytest.mark.parametrize("question,condition,expected", [
+    ("how many active tickets", OPEN, 6), ("how many tickets are active", OPEN, 6), ("ongoing tickets", OPEN, 6), ("how many unfinished tickets", OPEN, 6),
+    ("how many tickets are unsolved", OPEN, 6), ("incomplete tickets", OPEN, 6), ("how many unclosed tickets do we have", OPEN, 6),
+    ("what is our backlog", OPEN, 6), ("how many solved tickets", FINISHED, 294), ("how many tickets did we solve", FINISHED, 294),
+    ("how many tickets are not solved yet", OPEN, 6)])
+def test_more_words_get_the_same_check(demo, monkeypatch, question, condition, expected):  # noqa: F811
+    assert ask(monkeypatch, question, count(condition)) == ([[expected]], None, 1)
+    for wrong in (count("status = 'In Progress'"), count(RESOLVED), "SELECT COUNT(*) AS count FROM tickets"):
+        assert ask(monkeypatch, question, wrong, count(condition)) == ([[expected]], None, 2)
+        assert refused(ask(monkeypatch, question, wrong, wrong))
+
+
+@pytest.mark.parametrize("question,condition", [
+    ("which team has the most active tickets", OPEN), ("which team has the most active P2 tickets", OPEN), ("active client tickets", OPEN),
+    ("average first reply for tickets that are still active", OPEN), ("backlog per team", OPEN), ("how long is our backlog", OPEN), ("unresolved backlog", OPEN),
+    ("who solved the most tickets in october", FINISHED), ("avg first reply time for solved tickets", FINISHED)])
+def test_more_words_in_other_questions(question, condition):
+    assert ask_checks.status_meaning(question)[1] == condition
+
+
+@pytest.mark.parametrize("question", [
+    # the word is there, but it says nothing about a ticket's status
+    "which client is the most active", "who is the most active agent in october", "least active channel", "which client is the least active", "is Apex Logistics more active than Stratos Tech",
+    "which client was less active in october", "how active is each client",
+    "who is the most active on network tickets", "how many active clients do we have", "which agents are active", "which teams are currently active",
+    "active directory tickets", "how many tickets are about active directory", "tickets with incomplete details", "how many tickets have incomplete information",
+    "how many inactive clients", "is INC-20260042 active",
+    # resolution time, as for "done" and "finished"
+    "average time to get tickets solved", "What is the quickest any P3 ticket was solved, in minutes?", "Count the tickets that needed over 48 hours to get solved",
+    "how many tickets were solved within SLA", "fastest solved P1 ticket", "how many tickets were solved in 4 hours", "how many tickets were not solved within 3 days",
+    "how many tickets were unsolved after 3 days", "how many tickets were unfinished after 3 days", "how many tickets were unclosed after 3 days",
+    "how many tickets were incomplete after 3 days"])
+def test_normal_questions_with_these_words_get_no_meaning(question):
+    assert ask_checks.status_meaning(question) is None
+
+
+@pytest.mark.parametrize("question", [
+    "active vs solved tickets", "active tickets pending vendor", "all tickets except the backlog", "tickets excluding solved ones", "tickets that are not active",
+    "how many tickets did we clear from the backlog"])
+def test_more_words_that_are_unclear_are_refused(demo, monkeypatch, question):  # noqa: F811
+    rows, error, calls = ask(monkeypatch, question)
+    assert rows is None and calls == 0 and str(error) == ask_checks.UNCLEAR_STATUS
+
+
 # ---------- The hint ----------
 
 def test_the_hint_is_in_the_prompt_and_says_to_keep_the_rest(demo, monkeypatch):  # noqa: F811

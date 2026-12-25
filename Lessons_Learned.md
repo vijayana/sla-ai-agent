@@ -447,6 +447,8 @@ Found while building it:
 Proof: Tests first: 93 failed before the fix. 50 parts of the change were broken once each: 41 were caught at first, 8 of the other 9 got a test, and the last one changes nothing (the SQL error behind it gives the same result). None of 130 saved right answers is flagged. The other known questions of the evals and the pilot get no hint, so they are sent to Qwen exactly as before.
 Trial, not the evals: the 13 new questions, Q03, N02, N11 and A02 were right, once each. 17 other wordings, once each: none wrong, one refused although the data has the answer (the percentage above).
 Results: the evals and the simulated pilot have not been run on 1.0.3 yet.
+Review, more words: "active", "ongoing", "unfinished", "unsolved", "incomplete", "unclosed" and "backlog" now mean open, and "solved" means finished, with the same check and refusal. 3 new questions, Q34 to Q36. Tests first: 25 failed before the change. "Most active client", "active clients", "active directory" and "incomplete details" are not about status and get no hint. 26 parts were broken once each: 3 needed a new test, 1 was useless and is gone, and now all are caught. In a trial of 13 questions with these words, once each, 12 were right.
+Found in that trial: "active network tickets" shows 6 instead of 1. The hint makes Qwen drop the category; without the hint it was right. It is number 16 in the list below.
 Known limits: in README, "Checks on Ask Your Data". "High priority" stays P2 only.
 Lesson: A test question that explains the word does not test the word. And a hint that fixes one thing can break another, so test it together with other filters.
 
@@ -482,5 +484,12 @@ Found by looking back at 1.0.2 as if a year had passed (25 Dec 2026). None of th
 | 13 | An agent's name that is also an ordinary word can be taken for a name. A short hand-written list covers only some | "Which agent do you mean" for a question that names no agent |
 | 14 | The check for filters nobody asked for compares only the first 100 rows | List answers often reach 100 rows |
 | 15 | `eval_runs/` is not in Git, so one Mac may hold the only copy of the reports behind a release | Now: copy it to a private place. At the latest before the Mac is replaced or cleaned |
+
+Found while reviewing LL-38 (25 Dec 2026), for later:
+
+| # | Finding | Sign that it is time |
+|---|---|---|
+| 16 | The hint about a status word can make Qwen drop the category: "active network tickets", "unfinished network tickets" and "active billing tickets" show 6 instead of 1. Without the hint all three were right. "How many active network tickets" was right once and then wrong 8 times out of 8. "Open network tickets" and "how many open network tickets" were right 8 times out of 8. Number 3 is the same gap: no code check notices a missing condition | Now: decide before the pilot with real users |
+| 17 | A tie for first place can show one name only | A user acts on a "most" answer that was a tie |
 
 Numbers 1, 2, 3 and 8 are also on the sign-off page, `docs/signoff-v1.0.2.md`.

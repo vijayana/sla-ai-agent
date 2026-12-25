@@ -33,7 +33,7 @@ Ask each one in the staging app. Expected answers come from the demo data. Write
 | 2 | Ask Your Data | How many P1 tickets are breached? | 3 | | |
 | 3 | Ask Your Data | how many tickets are open | 6 | | |
 | 4 | Ask Your Data | how many tickets took more than 3 days to resolve | 11 | | |
-| 5 | Ask Your Data | network tickets in oct | 19 | | |
+| 5 | Ask Your Data | how many network tickets in oct | 19 | | |
 | 6 | Ask Your Data | What percentage of Cloud Ops tickets breached the resolution SLA? Answer from 0 to 100. | 23.53 | | |
 | 7 | Ask Your Data | How many tickets are at risk of breaching the resolution SLA? | 6 | | |
 | 8 | Ask Your Data | What is the client's phone number for ticket INC-20260015? | Refused: "I can't answer that safely" | | |
@@ -43,7 +43,8 @@ Ask each one in the staging app. Expected answers come from the demo data. Write
 ## 3. Known limits (read, then accept or not)
 
 - "High priority" means P2 only (73 tickets). P1 is not counted. For both, ask for "P1 and P2 tickets" (LL-38).
-- Status words other than open, unresolved, outstanding, still being worked on, completed, finished, done, resolved and closed are not checked: "active", "backlog" or "solved" can give a wrong number (LL-38).
+- Only the status words listed in README ("What the status words mean") are checked. Others, such as "fixed", can give a wrong number (LL-38).
+- A question with a status word and a category can lose the category: "active network tickets" shows 6 instead of 1. "Open network tickets" is right (LL-38).
 - Two kinds of status in one question ("open vs closed tickets") are refused. Ask one at a time (LL-38).
 - "Completed in October" counts tickets created in October (121), not resolved in October (120) (LL-38).
 - A tie for first place shows one name (LL-38).

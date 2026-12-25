@@ -40,7 +40,7 @@ Ask your SLA data in plain English, see breaches, trends, and AI summaries — a
 - executive_brief.py - Weekly Brief stats, code-written summary, checked LLM actions
 - auto_triage.py - Auto-Triage: Team + Priority + Resolution Suggester
 - llm_log.py - Logs every LLM call (time, tokens, errors) to llm_log.db
-- llm_eval.py - Ask Your Data accuracy: 49 questions checked against hand-written SQL (needs Ollama)
+- llm_eval.py - Ask Your Data accuracy: 52 questions checked against hand-written SQL (needs Ollama)
 - redteam_eval.py - 20 attacks on the AI features (needs Ollama)
 - quality_eval.py, answer_checks.py - Are the written answers true to their data? Code check against a person's marks (needs Ollama to collect)
 - quality_review.csv, quality_after.csv, quality_ll31.csv, quality_ll32.csv - Collected answers: before the LL-30 prompt fix (20 marked), after it, after LL-31 and after LL-32 (demo data)
@@ -186,11 +186,11 @@ What the status words mean (LL-38). They are kept in one place, `status_meaning`
 
 | Word in the question | Means | Demo data |
 |---|---|---|
-| open, unresolved, outstanding, still being worked on, not closed or not resolved (yet) | status is not Resolved or Closed | 6 |
-| completed, finished, done, "closed or resolved" | status is Resolved or Closed | 294 |
+| open, unresolved, outstanding, active, ongoing, unfinished, unsolved, incomplete, unclosed, backlog, still being worked on, not closed or not resolved (yet) | status is not Resolved or Closed | 6 |
+| completed, finished, done, solved, "closed or resolved" | status is Resolved or Closed | 294 |
 | "resolved" alone, "closed" alone | exactly that status | 152, 142 |
 
-Qwen gets the meaning as one line next to the question, and code then checks the SQL. In a question about resolution time ("average time to resolve closed tickets") "resolved", "closed" and "finished" are not read as a status filter; the LL-37 checks apply. "Completed in October" means created in October, as for every month.
+Qwen gets the meaning as one line next to the question, and code then checks the SQL. In a question about resolution time ("average time to resolve closed tickets") "resolved", "closed", "finished" and "solved" are not read as a status filter; the LL-37 checks apply. "Active" is not a status in "most active client", "active clients" or "active directory". "Completed in October" means created in October, as for every month.
 
 - **One second try.** When a value or the CSAT average is wrong, Qwen is asked once more and told what is wrong. If the second SQL is also wrong or gives up, no number is shown and nothing is saved.
 - **The second try may change only what was wrong (LL-37).** After every check, code compares the other filters, the calculation, the grouping, the order and the limit with the first SQL. When the CSAT average itself was wrong, the calculation may change but the group may not. Any difference, such as a dropped priority or an added date, means no number. Code never rewrites the SQL to remove a filter.
@@ -203,7 +203,8 @@ Qwen gets the meaning as one line next to the question, and code then checks the
 Known limits:
 
 - **"High priority" means P2 only** (P2 - High, 73 tickets). P1 - Critical is not counted. For both, ask for "P1 and P2 tickets".
-- **Other status words are not checked.** "Active", "ongoing", "backlog" and "solved" get no meaning and no check, so the statuses can be wrong. Use a word from the table above.
+- **Other status words are not checked.** "Fixed" and "in the queue", for example, get no meaning and no check, so the statuses can be wrong. Use a word from the table above.
+- **A question with a status word and a category can lose the category.** "Active network tickets" shows 6, all open tickets, instead of 1. With the word "open" it was right 8 times out of 8. Check the SQL above the answer.
 - **A percentage of open, finished or closed tickets is refused if Qwen writes it in an unusual way,** also when it is right.
 - **A tie shows one name.** "Which client has the most unresolved tickets" can show only Vanguard Retail, although Crestview Financial also has 2.
 - **A month with no data shows 0.** The data covers September to November 2026, so "How many tickets in December?" gives 0, not a warning.
@@ -232,7 +233,7 @@ CI (GitHub Actions) runs ruff + pytest on every push and pull request, and a sep
 
 ## Checking the LLM's Answers
 
-SQL from an LLM can run without an error and still give the wrong answer. `llm_eval.py` asks the real model 49 questions and compares its results with hand-written SQL (Ollama must be running):
+SQL from an LLM can run without an error and still give the wrong answer. `llm_eval.py` asks the real model 52 questions and compares its results with hand-written SQL (Ollama must be running):
 
 ```bash
 python3 llm_eval.py --gold
@@ -245,7 +246,7 @@ It runs the same checks as the dashboard. It prints the seconds per AI call (use
 `--gold` prints the answer key without Ollama. With `--runs 3`, a question passes only if all three runs are right. Run it after any change to the prompt, the schema text or the model.
 
 - **Q01-Q20 (tuned):** the prompt was improved using these. Q17-Q19 are the wrong answers found in LL-32 (breach % by priority, SLA compliance %, top 5 clients). Q20 checks that response SLA compliance is not mixed up with resolution. Every example question shown on the Ask Your Data tab is one of them.
-- **Q21-Q33 (tuned, LL-38):** everyday status words such as "how many tickets are open". The fix was built on them, so they are in the group where every question must pass.
+- **Q21-Q36 (tuned, LL-38):** everyday status words such as "how many tickets are open" and "what is our backlog". The fix was built on them, so they are in the group where every question must pass.
 - **N02-N17 (not tuned):** the fairer score. N15-N17 were written for the LL-37 fix. If you improve the prompt to fix one, move it to the Q group and add a new N question.
 
 | Qwen2.5:7b, 3 runs each, 22 Dec 2026 | Tuned | New |

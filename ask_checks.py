@@ -308,16 +308,24 @@ FINISHED = "status IN ('Resolved', 'Closed')"
 _EXACT = {"resolve": "status = 'Resolved'", "close": "status = 'Closed'"}
 
 _NOT = r"(?:\b(?:not|never|neither|yet to|no longer|(?:are|is|was|were|have|has|had|did|do|does)nt)|n['\u2019]t)"
-_END = r"(?:resolved?|closed?|completed?|finish(?:ed)?|done)\b"
+_END = r"(?:resolved?|solved?|closed?|completed?|finish(?:ed)?|done)\b"
 _NOT_OPEN = re.compile(rf"{_NOT}(?:\s+still)?\s+open\b")
 _NOT_FINISHED = re.compile(rf"{_NOT}(?:\s+(?:yet|been|be|being|get|got|have))*\s+({_END}(?:(?:\s*,\s*|\s+(?:or|nor|and)\s+)+{_END})*)(?:\s+yet\b)?")
 _OPEN_VERB = re.compile(r"\bdid(?:\s+(?!(?:have|get|leave|keep)\b)\w+){1,3}\s+open\b|\b(?:please|need to|want to)\s+open\b|\bopen\s+an?\b"
                         r"|\bhow long\b.*\bopen\b|\bstay(?:s|ed)?\s+open\b")
-_OPEN_WORDS = re.compile(r"\bopen\b|\bunresolved\b|\boutstanding\b|\bstill\s+(?:being\s+)?work(?:ed|ing)\s+on\b|\bbeing\s+worked\s+on\b")
-_FINISHED_WORDS = re.compile(r"\b(?:completed|finished|done)\b|\bdid(?:\s+\w+){1,6}?\s+(?:complete|finish)\b")
+_NOT_DONE_WORDS = r"\b(?:unresolved|unsolved|unfinished|unclosed|incomplete(?!\s+(?:data|details?|info|information|records?|forms?|fields?)\b))\b"
+# "Active" is about tickets, not "active directory", "active clients", "the agents are active" or "the most active client"
+_TICKETS = r"(?:tickets?|tkts?|tix|cases?|issues?|incidents?|requests?)\b"
+_PEOPLE = r"(?:agents?|clients?|customers?|accounts?|users?|people|staff|teams?|channels?|categor(?:y|ies)|members?)"
+_ACTIVE = (rf"(?<!\bhow )(?<!\bleast )(?<!\bmost )(?<!\bmore )(?<!\bless )\bactive\b(?!\s+directory\b)(?!\s+{_PEOPLE}\b)"
+           rf"|\bactive(?=\s+(?:(?!(?:on|in|for|by|with|at|and|directory)\b)\w+\s+){{0,2}}{_TICKETS})")
+_ACTIVE_PEOPLE = re.compile(rf"\b{_PEOPLE}\s+(?:is|are|was|were)\s+(?:(?:still|currently)\s+)?active\b")
+_OPEN_WORDS = re.compile(rf"{_ACTIVE}|{_NOT_DONE_WORDS}|\bongoing\b|\bbacklog\b"
+                         r"|\bopen\b|\boutstanding\b|\bstill\s+(?:being\s+)?work(?:ed|ing)\s+on\b|\bbeing\s+worked\s+on\b")
+_FINISHED_WORDS = re.compile(r"\b(?:completed|finished|done|solved)\b|\bdid(?:\s+\w+){1,6}?\s+(?:complete|finish|solve)\b")
 _EXACT_WORDS = re.compile(r"\b(resolve|close)d\b|\bdid(?:\s+\w+){1,6}?\s+(resolve|close)\b")
 _NARROWER = re.compile(r"\b(in[ -]progress|pending|vendor|waiting|on hold)\b")
-_LEFT_OUT = re.compile(rf"(?:{_NOT}|\b(?:no|without|except|excluding|exclude|besides|other than))(?:\W+\w+){{0,3}}\W*$")
+_LEFT_OUT = re.compile(rf"(?:{_NOT}|\b(?:no|without|except|excluding|exclude|besides|other than|clear(?:ed)?))(?:\W+\w+){{0,3}}\W*$")
 _ASKS_TIME = re.compile(r"\b(times?|long\w*|fast\w*|quick\w*|slow\w*|short\w*|speed|duration|took|takes?|taken|taking|mins?|minutes?|within|late|when)\b")
 _IN_TIME = re.compile(r"\s*(within|on time|in time|late|before|after)\b")
 
@@ -328,7 +336,7 @@ def _about_resolution_time(q):
 
 def status_meaning(question):
     """(the user's word, the tickets it means as SQL), or None without such a word. SQL "" means: not clear, do not guess.
-    shortcut: only the words above. "Active", "backlog" or "solved" give None; add a word when users report it."""
+    shortcut: only the words above. "In the queue" or "fixed" give None; add a word when users report it."""
     q = " ".join(question.lower().split())
     if re.search(r"\binc-?\d", q):  # one ticket: its status is the answer, not the filter
         return None
@@ -348,8 +356,8 @@ def status_meaning(question):
             return None
         unclear |= bool(re.search(r"\bstatus( is| was)?\s*$", q[:m.start()])) and " " not in m[1]  # "status is not Closed"
         found.setdefault(OPEN, m[0])
-    q = _OPEN_VERB.sub("#", _NOT_FINISHED.sub("#", q))
-    if not (time and re.search(r"\bunresolved\b", q) and wanted_times(q)):
+    q = _ACTIVE_PEOPLE.sub("#", _OPEN_VERB.sub("#", _NOT_FINISHED.sub("#", q)))
+    if not (time and re.search(_NOT_DONE_WORDS, q) and wanted_times(q)):
         take(_OPEN_WORDS, OPEN)
     if not time:
         take(_FINISHED_WORDS, FINISHED)
