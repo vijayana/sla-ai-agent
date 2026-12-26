@@ -506,6 +506,44 @@ Scores: set 1 28 of 30, set 2 26 of 30, 0 wrong. "Fastest P1 fix in mins" (T28) 
 Result: 1.1.0 released and signed off as Go on 26 Dec 2026, for demo and made-up tickets (`docs/signoff-v1.1.0.md`).
 Lesson: Follow the order in `docs/MOP.md`: the simulated pilot first, then both evals. This time the evals ran first. A fault in the pilot would have meant running them again.
 
+## LL-40: Which open tickets will breach, and dates (Dec 26, for 1.2.0)
+
+Gap 1: The app explained breaches only afterwards.
+Fix: The Breach Risk tab. Rules in code, no AI: Watch from 75% of the target, Likely to breach from 90%.
+How the rule was chosen: on September and October only. Groups with many breaches in September (team or category, channel, priority, late first reply) did no worse in October once a ticket had reached 75%. Only the time used helped.
+How it was measured: a replay of every finished ticket. The limits for November were written down first (40% right at 75%, 65% at 90%, 0 missed), then November was opened once: 15 of 33 (45%) and 15 of 18 (83%), 0 missed. Its total of 15 breaches was known before. By luck alone, the 75% limit would have failed about 1 time in 10.
+Known limits: The clock never stops. Looking back uses today's priority and target. The 6 late open tickets are not in the Dashboard's 53 or in the compliance %, so both tabs say so. All tickets are made up.
+
+Gap 2, number 19: a date range nobody asked for, and a lost last day.
+Cause: `'2026-10-31'` means 00:00 on that day. On the demo, "1 to 15 October" gave 62 instead of 66, and `created_at = '2026-10-15'` gave 0 instead of 4.
+Fix: Code removes a date range if the question surely asks for none, and corrects `<=`, `=`, `>` and the end of BETWEEN. SQL that counts from the computer's clock is refused.
+A first plan was wrong: `DATE(created_at)` everywhere gives 119 or 123 for October, not 122. The reviewer found it. `>=` and `<` were right and stay. The first of a month that the question does not name is the edge of a month, not a day.
+A second one too: "the last 3 days" as `> '2026-11-26'` was right, and a stricter `>` lost a day. An older test caught it. Now a day is left out only with "after", or if it is the last of a month that is not named.
+Proof: Tests first: 120 failed before the fix. On 161 saved question and SQL pairs, 4 answers changed. All 4 were wrong before: a month filter nobody asked for, in Q09 and Q10.
+Found in the review: `(category = 'Network & Connectivity' OR created_at >= '2026-11-01')` was removed completely, so "how many network tickets" gave 300 instead of 40. Now a date mixed with another condition in one part, with OR or in brackets with AND, is refused. Two dates with OR are still removed.
+Known limits: An unknown word keeps the range. A date inside a percentage is not seen. `IN ('2026-10-15')`, a date written before the column, and `DATE(created_at) >= '2026-10-01 00:00:00'` written by the AI are not corrected; none is in the saved runs.
+
+Found by the eval: Q40, "how many tickets were created from 1 to 15 October 2026", failed 3 of 3.
+Cause: Qwen returned CANNOT_ANSWER. The prompt explains months, but not a range of days.
+Fix: One line in the note to the AI, only if the question names a range of days (`ask_checks.names_day_range`). Three hints were tried with the real AI on 8 date questions:
+
+| Hint | Right | Wrong number |
+|---|---|---|
+| None | 3 of 8 | not noted |
+| **A (used)** | 7 of 8, 1 refused | 0 |
+| B | 6 of 8 | 2 |
+| C | 7 of 8 | not noted |
+
+Known limit: "how many P2 tickets were created between 10 and 20 October 2026" is still refused.
+
+Gap 3: An open ticket without a first response could not be loaded. Now it can. Breach Explainer says "No first response yet".
+
+Found in a real browser, not by the tests: the simulated pilot could not read the new table, because a downloaded file starts with an invisible character. Two older readers removed it, the new one did not. Now all use one function.
+
+Parts were broken once each to prove the tests: 37 in all. 2 were not caught at first, and each got a new test.
+Not run yet: the simulated pilot and both evals with the real AI.
+Lesson: Fix only the comparisons that are wrong. Write down the pass mark before looking at the result.
+
 ## List for version 1.1.0 (done)
 
 There is no 1.0.4: number 18 goes into 1.1.0 together with loading your own ticket file, so both evals and the sign-off are done once. Roadmap: `docs/MOP.md`, Release and rollout.
@@ -554,6 +592,6 @@ Found while reviewing LL-38 (25 Dec 2026), for later:
 | 16 | **Fixed in 1.0.3 (LL-38).** The hint about a status word can make Qwen drop another condition: "active network tickets" showed 6 instead of 1. The part of number 3 without a status word is still open | - |
 | 17 | A tie for first place can show one name only | A user acts on a "most" answer that was a tie |
 | 18 | Qwen can add a filter nobody asked for, also when the question is not about times. "Active hardware tickets" and "network backlog" show 0 instead of 1: the SQL also filters on teams, channels or SLA results. 1.0.1 shows 0 for both too. The check for unasked filters (LL-37) looks only at time questions. **Accepted as a known limit for 1.0.3. Fixed in 1.1.0 (LL-39)** | Q38 or Q39 fails |
-| 19 | Qwen can add a date range nobody asked for, such as `BETWEEN '2026-09-01' AND '2026-11-30'` in Q38 and Q39. The times on the last day come after `'2026-11-30'`, so that day is left out. The demo has no ticket on that day, so its answers are right. Your own tickets can have one. Found on 26 Dec 2026 while reading the saved SQL | Before anyone uses real tickets |
+| 19 | **Fixed in 1.2.0 (LL-40), not released yet.** Qwen can add a date range nobody asked for, such as `BETWEEN '2026-09-01' AND '2026-11-30'` in Q38 and Q39. The times on the last day come after `'2026-11-30'`, so that day is left out. The demo has no ticket on that day, so its answers are right. Your own tickets can have one. Found on 26 Dec 2026 while reading the saved SQL | Before anyone uses real tickets |
 
 Numbers 1, 2, 3 and 8 are also on the sign-off page `docs/signoff-v1.0.2.md`, numbers 2, 3, 8, 17 and 18 on `docs/signoff-v1.0.3.md`, and numbers 2, 3, 17 and 19 on `docs/signoff-v1.1.0.md`.

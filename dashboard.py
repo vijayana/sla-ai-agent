@@ -1,5 +1,6 @@
 # dashboard.py - SLA Dashboard + Ask Your Data + LL-11 v3 Breach Explainer + Weekly Brief + Auto-Triage
 import re
+from datetime import datetime, time
 import streamlit as st
 import pandas as pd
 import sqlite3
@@ -10,6 +11,7 @@ from ask_data import MAX_ROWS, QueryTimeout, answer_question, data_period, forge
 from ask_checks import NotAnswered
 from insights import add_breach_explanations, write_breach_summary
 from executive_brief import get_weekly_stats, get_breach_breakdown, generate_brief_narrative, get_breached_tickets
+from breach_risk import LATE, LIKELY_AT, WATCH_AT, data_now, risk, score, share
 from auto_triage import CATEGORY_TO_TEAM, predict_triage, find_similar, get_suggestion
 from llm_log import load_cache_hits, load_calls, load_evals, response_seconds, summarize
 from config import APP_VERSION, OWN_DATA, OWN_DATA_PROBLEM, TICKETS_DB
@@ -25,7 +27,7 @@ st.caption(f"Data: {'your own ticket file' if OWN_DATA else 'demo tickets'}")
 if OWN_DATA_PROBLEM:
     st.error(OWN_DATA_PROBLEM)
     st.stop()
-# On a phone the six tabs wrap onto more lines; otherwise half of them are off the screen
+# On a phone the seven tabs wrap onto more lines; otherwise half of them are off the screen
 st.html("<style>@media (max-width: 640px) {[data-testid='stTabs'] [role='tablist'] {flex-wrap: wrap}}</style>")
 # Streamlit caps a filter at about 4 lines and scrolls the rest; without the cap every chosen value is visible
 st.html("<style>[data-testid='stMultiSelect'] div:has(> [data-testid='stMultiSelectTagsContainer']) "
@@ -60,9 +62,20 @@ def load_data():
 
 df = load_data()
 
+# Open tickets past their target that the file does not call Breached: the Dashboard and Breach Risk name the same number
+last_time = data_now(df, pd.Timestamp.now())
+open_now = risk(df, last_time, last_time)
+late_open = int((df["ticket_id"].isin(open_now.loc[open_now["Prediction"] == LATE, "Ticket"]) & (df["resolution_sla_status"] != "Breached")).sum())
+
+
+def late_open_note(breached):
+    if late_open:
+        st.caption(f"⚠️ {late_open} more open ticket{' is' if late_open == 1 else 's are'} past the resolution target and not in the {breached} "
+                   "breached. The compliance % counts them as on time.")
+
 # ===== TABS =====
 # FIX 6: Label honestly - Rule-Based
-tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(["Dashboard", "Ask Your Data", "Breach Explainer", "Weekly Brief", "Auto-Triage (Rule-Based)", "LLM Health"])
+tab1, tab2, tab3, tab_risk, tab4, tab5, tab6 = st.tabs(["Dashboard", "Ask Your Data", "Breach Explainer", "Breach Risk", "Weekly Brief", "Auto-Triage (Rule-Based)", "LLM Health"])
 
 # ================= TAB 1 - DASHBOARD =================
 with tab1:
@@ -80,6 +93,7 @@ with tab1:
     c5.metric("Avg CSAT", f"{avg_csat} / 5")
     st.caption("Breach counts on this tab are resolution breaches. Breach Explainer also counts tickets "
                "that were late on first response. The filters below do not change these five numbers.")
+    late_open_note(breached)
     st.divider()
     teams = sorted(df["assigned_team"].dropna().unique().tolist())
     team_filter = st.multiselect("Team", teams, default=teams, wrap=True)
@@ -217,8 +231,46 @@ with tab3:
         if selected:
             row = breached_df[breached_df["ticket_id"].astype(str) == selected].iloc[0]
             st.info(row["Explanation"])
-            st.write(f"Created: {row.get('created_at')} | First Response: {row.get('first_response_at')} | Resolved: {row.get('resolved_at')}")
+            first, end = ("not yet" if pd.isna(row.get(c)) else row.get(c) for c in ("first_response_at", "resolved_at"))
+            st.write(f"Created: {row.get('created_at')} | First Response: {first} | Resolved: {end}")
             st.write(f"Team: {row.get('assigned_team')} | Agent: {row.get('assigned_agent')} | Client: {row.get('client_account')}")
+
+# ================= BREACH RISK =================
+with tab_risk:
+    st.subheader("⏳ Breach Risk - Which open tickets will miss their target?")
+    st.write(f"Fixed rules, no AI. **Watch** starts at {WATCH_AT}% of the resolution target, **Likely to breach** at {LIKELY_AT}%.")
+    st.caption("Resolution target only. The clock also runs at night, on weekends and while waiting for a vendor. "
+               "At Risk on the Dashboard is the status stored in the ticket file, not this prediction.")
+    when = last_time
+    if st.radio("Show:", ["Now", "Look back"], horizontal=True, key="risk_view") == "Look back":
+        c1, c2 = st.columns(2)
+        day = c1.date_input("Day:", last_time.date(), min_value=df["created_at"].min().date(), max_value=last_time.date(), key="risk_day")
+        clock = c2.time_input("Time:", time(12, 0), key="risk_time")
+        when = min(pd.Timestamp(datetime.combine(day, clock)), last_time)
+        st.caption("Looking back uses the priority, target and team of today: the ticket file holds no history of them. "
+                   "What happened is shown for comparison; the prediction does not use it.")
+    st.caption(f"Tickets open on {when:%d %b %Y at %H:%M}" + (", the latest time in the data" if when == last_time else ""))
+    at_risk = risk(df, when, last_time)
+    if at_risk.empty:
+        st.info("No tickets were open at that time.")
+    else:
+        st.dataframe(at_risk, width='stretch', hide_index=True)
+    if when == last_time:  # the number is about now
+        late_open_note(breached)
+    st.subheader("How often is this right?")
+    result = score(df, when)
+    if not result["finished"]:
+        st.info("No finished tickets yet, so this can't be measured.")
+    else:
+        if result["unclear"]:
+            st.warning(f"Do not rely on this file yet: for {share(result['unclear'], result['finished'])} finished tickets the stored result does "
+                       "not fit the dates, for example because the SLA clock was paused. The predictions count every hour.")
+        st.table(pd.DataFrame([{"Warning": name, "Reached it, and then breached": share(m["breached"], m["reached"]),
+                                "Reached it, but did not breach": m["reached"] - m["breached"], "Breached without it": m["missed"]}
+                               for name, m in zip((f"Watch ({WATCH_AT}%)", f"Likely to breach ({LIKELY_AT}%)"), result["marks"].values())]).set_index("Warning"))
+        st.caption(f"Finished tickets only. For comparison: {share(result['breached'], result['finished'])} of all of them breached. "
+                   "Every late ticket passes both marks first, so 0 in the last column is no proof that the rule is good."
+                   + ("" if OWN_DATA else " The demo tickets are made up. Real tickets will be less tidy."))
 
 # ================= TAB 4 - WEEKLY EXECUTIVE BRIEF =================
 with tab4:

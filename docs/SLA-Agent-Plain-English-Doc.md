@@ -4,7 +4,7 @@ By Vijayan Aravamudhan
 ## What is it?
 A dashboard that helps managers understand SLA breaches - why tickets are late, which team is struggling, and what to do next. All data stays on your laptop.
 
-## 6 Tabs in Plain English
+## 7 Tabs in Plain English
 
 1. Dashboard - How are we doing? Total tickets, how many breached, compliance %, CSAT. Charts by team, priority, category. Breached here means late on resolution. The numbers at the top always cover all tickets; the filters change only the charts and the ticket list.
 
@@ -38,13 +38,23 @@ A dashboard that helps managers understand SLA breaches - why tickets are late, 
 
    **Known limit:** it can only do this if it knows every word in your question. With "laptop tickets" it cannot tell if the extra condition is right, so it shows the answer. Check the query above the answer.
 
+   Dates: from version 1.2.0 the program also removes a date range you did not ask for, and makes sure the first and the last day of a range count. "Last week" may be refused, because the ticket file can be older than today. Then ask with dates, such as "from 1 to 15 November 2026".
+
 3. Breach Explainer - Why did this ticket breach? Shows Weekend, High-breach Team, Pending Vendor etc. You can click one ticket to inspect it. Here a ticket counts as breached if it was late on resolution or on first response, so this tab shows more breached tickets (87) than the Dashboard (53). The summary at the top is written by the program, not by the AI: how many breached on resolution, on response and on both, and the teams and priorities with the most breaches.
 
-4. Weekly Brief - For your boss. One page: Total, Breached, Compliance, Avg Resolution, CSAT + Summary + Top 3 Actions + Tables by Team / Priority / Category + up to 10 breached tickets, in the order they appear in the data (they are not the 10 worst). The summary is written by the program from the numbers, not by the AI, and says which period it covers. The AI writes only the Top 3 Actions. Like the Dashboard, it counts resolution breaches only. The brief stays on screen while you use other tabs, and is shown only under the period it was made for.
+4. Breach Risk (new in version 1.2.0) - Which open tickets will be late? The program looks at how much of the allowed time is used. From 75% it says Watch, from 90% Likely to breach, and after 100% Already late. It gives the reason for each ticket. These are fixed rules, not AI.
 
-5. Auto-Triage (Rule-Based) - For new tickets. You paste Title + Description. Choosing a category is optional: if you choose one, it decides the team; if not, the words in the ticket do. It tells you: Which team should take it, How urgent (P1-P4) and why, What to do next, and shows 3 similar old tickets so you do not start from zero.
+   "Now" is the latest time in the ticket file. In the demo all 6 open tickets are already late, so choose Look back to see it work: pick a past day, for example 20 October 2026 at 12:00, and compare the prediction with what happened.
 
-6. LLM Health - Can we trust the AI? Shows how fast it answers, how often it fails, and how many test questions it got right. Times are shown in your own time zone.
+   How often is it right? In the demo, 48% of the tickets that reached 75% were late in the end, and 82% of those that reached 90%. So Watch means "keep an eye on it", not "this will fail".
+
+   **Known limit:** the clock never stops, also at night or while waiting for a vendor. The demo tickets are made up, so real results will differ.
+
+5. Weekly Brief - For your boss. One page: Total, Breached, Compliance, Avg Resolution, CSAT + Summary + Top 3 Actions + Tables by Team / Priority / Category + up to 10 breached tickets, in the order they appear in the data (they are not the 10 worst). The summary is written by the program from the numbers, not by the AI, and says which period it covers. The AI writes only the Top 3 Actions. Like the Dashboard, it counts resolution breaches only. The brief stays on screen while you use other tabs, and is shown only under the period it was made for.
+
+6. Auto-Triage (Rule-Based) - For new tickets. You paste Title + Description. Choosing a category is optional: if you choose one, it decides the team; if not, the words in the ticket do. It tells you: Which team should take it, How urgent (P1-P4) and why, What to do next, and shows 3 similar old tickets so you do not start from zero.
+
+7. LLM Health - Can we trust the AI? Shows how fast it answers, how often it fails, and how many test questions it got right. Times are shown in your own time zone.
 
 **Note on Auto-Triage (v1):** This tab is rule-based, not AI. It uses keyword rules to predict Team + Priority, and matches similar tickets by category only. That is fine for v1, and it is labelled honestly as Rule-Based in the app.
 
@@ -62,7 +72,7 @@ From version 1.1.0 you can load your own ticket file (Excel). You type your team
 
 Your tickets stay in one private folder on your computer. They are not put on GitHub. The folder also holds the program's log and saved answers, which can contain real names.
 
-**Use made-up tickets for now.** The AI sometimes adds a date range you did not ask for. Then tickets from the last day of the last month can be missing from the answer. We plan to fix this before anyone uses real tickets. Real tickets also need the company's approval.
+**Use made-up tickets for now.** Version 1.2.0 fixes the lost last day of a date range, but it is not released yet. Real tickets also need the company's approval, and we must first know how the real ticket system counts time.
 
 Good to know:
 - Only the team names may differ from the demo. Other categories, statuses, priorities or channels are refused.
@@ -71,7 +81,7 @@ Good to know:
 - If your tickets cover the same month in two years, say the year in your question.
 
 ## How do we know the AI is right?
-We ask it questions we already know the answers to. A test asks 55 questions and compares each answer with the correct one. An answer can look right and still be wrong, so we run this test again after every change to the AI's instructions. In the latest full run, on 26 December 2026 with version 1.1.0, all 55 questions were right, 3 times each. 19 of them are about words such as open, finished and closed. We built the fixes on those 19, so they show that the faults are gone, not how the program does on new questions.
+We ask it questions we already know the answers to. A test asks 57 questions and compares each answer with the correct one. An answer can look right and still be wrong, so we run this test again after every change to the AI's instructions. In the latest full run, on 26 December 2026 with version 1.1.0, all 55 questions of that time were right, 3 times each. The 2 new ones are for version 1.2.0 and have not been run yet. 19 of them are about words such as open, finished and closed. We built the fixes on those 19, so they show that the faults are gone, not how the program does on new questions.
 
 ## Are the written answers true?
 The Weekly Brief actions and the RAG answers are text, so they need a different check. The code looks for numbers, teams and ticket IDs that are not in the data, and for a number given to the wrong team. A person also marks some answers right or wrong by hand.
@@ -140,7 +150,7 @@ RAG finds the 5 past tickets closest in meaning to your question, then the AI an
 ## Roadmap
 The later versions have no dates yet.
 - Version 1.1.0 (released on 26 December 2026): load your own ticket file, and stop the AI adding conditions you did not ask for
-- Version 1.2.0: predict which open tickets will breach, with simple rules first
+- Version 1.2.0 (in review, not released): predict which open tickets will breach, with simple rules, and correct dates
 - Version 1.3.0: send notifications
 - Later: bring RAG into the dashboard, when tickets have descriptions
 - Version 2.0.0: add a login, so it can run on a shared server (Azure)

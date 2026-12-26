@@ -62,7 +62,12 @@ def temp_eval_scores(monkeypatch, tmp_path):
 
 @pytest.fixture
 def tickets_df():
-    return pd.DataFrame(ROWS, columns=COLUMNS)
+    df = pd.DataFrame(ROWS, columns=COLUMNS)
+    created = pd.to_datetime(df["created_at"])
+    df["first_response_at"] = (created + pd.to_timedelta(df["actual_response_mins"], unit="min")).astype(str)
+    resolved = (created + pd.to_timedelta(df["actual_resolution_mins"], unit="min")).astype(str)
+    df["resolved_at"] = resolved.where(df["status"].isin(["Resolved", "Closed"]), None)
+    return df
 
 
 @pytest.fixture

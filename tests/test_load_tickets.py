@@ -109,6 +109,8 @@ BAD = [
     ("a score of 9", change("CSAT Score (1-5)", 9), ["CSAT Score (1-5)", "1 to 5"]),
     ("a closed ticket without a time", change("Actual Resolution (Mins)", None), ["Actual Resolution (Mins)", "empty"]),
     ("a closed ticket without a date", change("Resolved At", None), ["Resolved At", "empty"]),
+    ("a closed ticket without a first response", change("First Response At", None), ["First Response At", "empty"]),
+    ("a closed ticket without response minutes", change("Actual Response (Mins)", None), ["Actual Response (Mins)", "empty"]),
     ("resolved before it was created", change("Resolved At", pd.Timestamp("2024-01-01")), ["Resolved At", "before"]),
 ]
 
@@ -132,6 +134,22 @@ def test_all_problems_are_listed_at_once_and_a_long_list_is_cut(tmp_path, folder
     assert load(tmp_path, df) == 1
     out = capsys.readouterr().out
     assert "On Hold" in out and "CSAT" in out and out.count("Red Desk") == load_tickets.SHOWN and "15 more" in out
+
+
+FIRST = ["First Response At", "Actual Response (Mins)"]
+
+
+@pytest.mark.parametrize("blank", [FIRST, FIRST[:1], FIRST[1:]])
+@pytest.mark.parametrize("rows", [[1], [0, 1, 2, 3]])
+def test_an_open_ticket_may_have_no_first_response(tmp_path, folder, blank, rows):
+    df = made_up()
+    df.loc[rows, "Status"] = "In Progress"
+    df.loc[rows, OPEN_BLANK + blank] = None
+    assert load(tmp_path, df) == 0
+    with sqlite3.connect(folder / "tickets.db") as c:
+        empty = c.execute("SELECT SUM(first_response_at IS NULL), SUM(actual_response_mins IS NULL) FROM tickets").fetchone()
+    c.close()
+    assert empty == tuple(len(rows) if column in blank else 0 for column in FIRST)
 
 
 def test_an_open_ticket_may_have_no_result_yet(tmp_path, folder):

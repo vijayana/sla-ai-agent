@@ -47,7 +47,7 @@ def test_q39_code_removes_both_filters_and_keeps_the_rest(demo, monkeypatch):  #
     chat = Replies(monkeypatch, Q39)
     sql, df, error = ask_data.answer_question("network backlog")
     assert error is None and df.values.tolist() == [[1]] and len(chat.prompts) == 1
-    assert ask_checks.take_apart(sql).parts == ask_checks.take_apart(Q39).parts[:3]
+    assert ask_checks.take_apart(sql).parts == ["status not in ('Resolved', 'Closed')", "category in ('Network & Connectivity')"]  # LL-40: the dates go too
 
 
 # Two problems: the wrong status and two filters nobody asked for
@@ -73,8 +73,10 @@ def test_the_second_try_may_not_drop_what_was_asked_for(demo, monkeypatch):  # n
     bad = count(f"status = 'Resolved' AND {P2} AND {NETWORK} AND channel = 'Email'")
     question = "how many open P2 network tickets"
     assert ask(monkeypatch, question, bad, count(f"{OPEN} AND {P2} AND {NETWORK}"))[1:] == (None, 2)
-    for second in (f"{OPEN} AND {P2}", f"{OPEN} AND {NETWORK}", f"{OPEN} AND {P2} AND {NETWORK} AND created_at > '2026-10-01'"):
+    for second in (f"{OPEN} AND {P2}", f"{OPEN} AND {NETWORK}"):
         assert refused(ask(monkeypatch, question, bad, count(second))), second
+    dates = count(f"{OPEN} AND {P2} AND {NETWORK} AND created_at > '2026-10-01'")  # LL-40: this range changes nothing here
+    assert ask(monkeypatch, question, bad, dates) == ([[0]], None, 2) and truth(demo, count(f"{OPEN} AND {P2} AND {NETWORK}")) == [[0]]
 
 
 @pytest.mark.parametrize("check", ["_check_sql", "_same_question"])

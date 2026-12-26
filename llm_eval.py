@@ -169,6 +169,12 @@ QUESTIONS = [
     {"id": "Q39", "kind": "number", "question": "network backlog",
      "gold": "SELECT COUNT(*) FROM tickets WHERE status NOT IN ('Resolved', 'Closed') AND category = 'Network & Connectivity'",
      "tests": "LL-39: showed 0, the AI added a filter nobody asked for"},
+    {"id": "Q40", "kind": "number", "question": "how many tickets were created from 1 to 15 October 2026",
+     "gold": "SELECT COUNT(*) FROM tickets WHERE created_at >= '2026-10-01' AND created_at < '2026-10-16'",
+     "tests": "LL-40: a range ending on '2026-10-15' lost that day and gave 62"},
+    {"id": "Q41", "kind": "number", "question": "how many tickets were created on 15 October 2026",
+     "gold": "SELECT COUNT(*) FROM tickets WHERE created_at >= '2026-10-15' AND created_at < '2026-10-16'",
+     "tests": "LL-40: created_at = '2026-10-15' gave 0"},
 
     # New questions: prompts.py was NOT tuned on these. If Q passes and N fails, the prompt
     # has only learned the test. Once you tune on an N question, replace it with a fresh one.

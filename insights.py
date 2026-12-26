@@ -42,6 +42,8 @@ def explain_breach(row, ctx=None):
         t = row.get('response_sla_target_mins')
         if pd.notna(a) and pd.notna(t) and float(a) > float(t):
             delays.append(f"Late first response: {float(a):.0f} mins (target {float(t):.0f} mins)")
+        elif pd.isna(a) and _is_breach(row.get('response_sla_status')):  # an open ticket (LL-40)
+            delays.append("No first response yet" + (f" (target {float(t):.0f} mins)" if pd.notna(t) else ""))
     except Exception:
         pass
     try:

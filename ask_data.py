@@ -10,11 +10,11 @@ import numpy as np
 import pandas as pd
 import ollama
 import llm_cache
-from ask_checks import (CHECKED_COLUMNS, DROPPED, NO_YEAR, FILTER_COLUMNS, NO_CSAT_AVERAGE, UNASKED_FILTER, UNCLEAR_LENGTH, UNCLEAR_STATUS,
-                        UNCLEAR_TIME, WRONG_HAPPIEST, WRONG_STATUS, WRONG_TIME, NotAnswered, all_conditions, calculation, columns_in, compared_values, happiest_order,
-                        has_plain_csat, may_mean_a_count, months_without_year, name_words, named_filters, named_values, needs_plain_csat, only_plain_words,
+from ask_checks import (CHECKED_COLUMNS, CLOCK, DATE_COLUMNS, DROPPED, NO_YEAR, FILTER_COLUMNS, NO_CSAT_AVERAGE, UNASKED_FILTER, UNCLEAR_LENGTH, UNCLEAR_STATUS,
+                        UNCLEAR_TIME, WRONG_HAPPIEST, WRONG_STATUS, WRONG_TIME, NotAnswered, all_conditions, calculation, columns_in, compared_values, fix_dates, happiest_order,
+                        has_plain_csat, is_date_filter, may_mean_a_count, months_without_year, name_words, names_day_range, named_filters, named_values, needs_plain_csat, no_date_asked, only_plain_words,
                         question_problem, ranks_by_csat, ranks_by_made_up_score, sql_times, status_filters,
-                        status_meaning, take_apart, time_column, understood, uses_time, wanted_times)
+                        status_meaning, take_apart, time_column, understood, uses_clock, uses_time, wanted_times)
 from prompts import DATA_RULE, TEXT_TO_SQL_SYSTEM, clean_for_prompt
 from config import KNOWN_VALUES, OLLAMA_MODEL, TICKETS_DB
 from llm_log import LLMCall
@@ -234,8 +234,10 @@ def _names_in(question):
 
 
 def _question_note(question):
-    """(note for the LLM, problem): the names in the question, and what a status word in it means."""
+    """(note for the LLM, problem): the names in the question, a range of days, and what a status word in it means."""
     note, problem = _names_in(question)
+    if not problem and names_day_range(question):  # without it Qwen refused "from 1 to 15 October 2026" (LL-40)
+        note += "- A range of days: created_at >= the first day AND created_at < the day after the last day, each written as 'YYYY-MM-DD'\n"
     meaning = status_meaning(question)
     if problem or not meaning:
         return note, problem
@@ -449,6 +451,7 @@ def _rows(sql):
 def _unasked_filters(question, sql):
     """(columns, the SQL without them): what this query filters on although the question does not ask for it.
     In a time query status and SLA always count; any other filter only if code understands every word of the question (LL-39, number 18).
+    A date filter counts if the question surely asks for no date (LL-40, number 19).
     Columns None: the SQL can't be taken apart. A filter that does not change the answer is no problem.
     shortcut: a filter inside CASE WHEN (a percentage) is not seen; look there too when users report it."""
     unasked = FILTER_COLUMNS - named_filters(question) if uses_time(sql) else set()
@@ -460,13 +463,21 @@ def _unasked_filters(question, sql):
         named = {column for _, ways in _named(question) for column, _, _ in ways}
         others = (set(CHECKED_COLUMNS) | FILTER_COLUMNS) - named_filters(question) - named - unasked
     time_only, unasked = unasked, unasked | others
+    dates = DATE_COLUMNS if query.parts and no_date_asked(question, _all_name_words()) else set()
+    stored = {c.lower() for c in run_query("SELECT * FROM tickets LIMIT 1").columns} if dates else set()
     found, keep = set(), []
     for part in query.parts:
         columns = columns_in(part)
+        sides = re.split(r"\bor\b", part, flags=re.I)
+        if columns & dates and any(map(is_date_filter, sides)):
+            if not all(map(is_date_filter, sides)) or columns & stored - DATE_COLUMNS:
+                return None, sql  # removing the date would also remove another condition
+            found |= columns & dates
+            continue
         # "Compliance tickets": too general for named_values, but it is a word of the value
         if not columns & unasked or not columns & time_only and _replaces(question, set(), part):
             keep.append(part)
-        elif re.search(r"\bor\b", part, re.I) and any(not columns_in(p) & unasked for p in re.split(r"\bor\b", part, flags=re.I)):
+        elif re.search(r"\bor\b", part, re.I) and any(not columns_in(p) & unasked for p in sides):
             return None, sql  # one side is a filter that was asked for
         else:
             found |= columns & unasked
@@ -540,7 +551,8 @@ def _same_question(question, first, second):
     elif calculation(first, times) != calculation(second, times):
         return False
     stored = {c.lower() for c in run_query("SELECT * FROM tickets LIMIT 1").columns}
-    a, b = ([p for p in q.parts if not columns_in(p) & fixed] for q in (a, b))
+    no_date = no_date_asked(question, _all_name_words())  # then a second try may drop a range that changed nothing
+    a, b = ([p for p in q.parts if not columns_in(p) & fixed and not (no_date and is_date_filter(p))] for q in (a, b))
     replaced = [p for p in a if any(not _exists(c, c.value) for c in compared_values(p))]
     if replaced:  # a value that does not exist: one filter for each may be new, and each other one must still be there
         for part in (p for p in a if p not in replaced):
@@ -597,6 +609,9 @@ def _check_sql(question, sql):
         return sql, (csat_line if csat else "") + (_check_meaning(question, sql)[0] if happiest_order(question) else ""), "unsafe"
     if not is_safe_sql(sql):
         return sql, "", "unsafe"
+    if uses_clock(sql):
+        return sql, "", NotAnswered(CLOCK)
+    sql = fix_dates(question, sql)
     missing, changes = [], {}
     for c in compared_values(sql):
         if not c.value.strip() or _exists(c, c.value):  # status != '' asks for no name
