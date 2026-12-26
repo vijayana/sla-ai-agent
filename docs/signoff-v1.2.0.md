@@ -38,7 +38,7 @@ Changes since 1.1.0: the Breach Risk tab, dates checked by code, and open ticket
 | 9 | Breach Risk | Look back, 20 October 2026, 12:00 | 5 tickets; INC-20260164 and INC-20260165 Likely to breach, and both breached | 5 tickets | OK |
 | 10 | Weekly Brief | All data | 300 tickets, 53 breached, 82.3% compliance; most breaches: Customer Operations (11) | 300 tickets, 53 breached, 82.3%; Customer Operations (11) | OK |
 
-LLM Health after these checks: Error Rate not reported yet.
+LLM Health after these checks: Error Rate 0.0%, 383 LLM calls, median response 1.2 s (screenshot, 26 Dec 2026, 13:26). The counts cover all calls in the staging log, not only these ten checks.
 
 Breach prediction: the limits for November were written down before its results were opened, once. Of the tickets that reached 75% of the target, 15 of 33 breached (45%, limit 40%); at 90%, 15 of 18 (83%, limit 65%). All tickets are made up.
 
