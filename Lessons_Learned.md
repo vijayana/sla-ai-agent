@@ -503,13 +503,16 @@ Cause: The robot, not the app. It reads a table with the "Download as CSV" butto
 Fix: `pilot_sim.py` hovers and clicks again, three times at most. In the same slow test: 0 of 112 failed, and 7 needed the second hover.
 Scores: set 1 28 of 30, set 2 26 of 30, 0 wrong. "Fastest P1 fix in mins" (T28) was right with the real AI. The sets were not run again after the robot fix.
 
-## List for version 1.1.0
+Result: 1.1.0 released and signed off as Go on 26 Dec 2026, for demo and made-up tickets (`docs/signoff-v1.1.0.md`).
+Lesson: Follow the order in `docs/MOP.md`: the simulated pilot first, then both evals. This time the evals ran first. A fault in the pilot would have meant running them again.
+
+## List for version 1.1.0 (done)
 
 There is no 1.0.4: number 18 goes into 1.1.0 together with loading your own ticket file, so both evals and the sign-off are done once. Roadmap: `docs/MOP.md`, Release and rollout.
 
-1. **Number 18 below: a filter nobody asked for.** Built (LL-39), waiting for the evals. "Active hardware tickets" and "network backlog" showed 0 instead of 1.
+1. **Number 18 below: a filter nobody asked for.** **Fixed in 1.1.0 (LL-39).** "Active hardware tickets" and "network backlog" showed 0 instead of 1.
 
-The other open numbers below come after it, each when its sign appears.
+The other open numbers below come later, each when its sign appears. Number 19 comes first: before anyone uses real tickets.
 
 ## Known limits of 1.0.2: numbers 1 and 16 are fixed in 1.0.3, the others are for later
 
@@ -528,7 +531,7 @@ Refused in the simulated pilots of 25 Dec 2026 (1.0.2 and 1.0.3), although the d
 | 5 | T21 (set 2) | "how many P2 tickets did amina get" | 8 | "Not found: no client is called 'P2 - High'". The message is wrong too: P2 is a priority |
 | 6 | T22 (set 2) | "how abt kenji", after T21 | 6 | "I can't answer that safely". It should ask for the full question, as it does for other follow-ups |
 | 7 | S26 (set 2) | "how many tickets from crestview in sep" | 9 | "I can't answer that safely". The full name is Crestview Financial. Cause not checked |
-| 8 | T28 (set 2) | "fastest P1 fix in mins" | 59 | The AI left out some tickets because of their status. **Fix built for 1.1.0 (LL-39)** |
+| 8 | T28 (set 2) | "fastest P1 fix in mins" | 59 | The AI left out some tickets because of their status. **Fixed in 1.1.0 (LL-39)** |
 
 Sign that it is time to fix one of these: pilot users report the same refusal twice.
 
@@ -550,6 +553,7 @@ Found while reviewing LL-38 (25 Dec 2026), for later:
 |---|---|---|
 | 16 | **Fixed in 1.0.3 (LL-38).** The hint about a status word can make Qwen drop another condition: "active network tickets" showed 6 instead of 1. The part of number 3 without a status word is still open | - |
 | 17 | A tie for first place can show one name only | A user acts on a "most" answer that was a tie |
-| 18 | Qwen can add a filter nobody asked for, also when the question is not about times. "Active hardware tickets" and "network backlog" show 0 instead of 1: the SQL also filters on teams, channels or SLA results. 1.0.1 shows 0 for both too. The check for unasked filters (LL-37) looks only at time questions. **Accepted as a known limit for 1.0.3. Fix built for 1.1.0 (LL-39)** | Q38 or Q39 fails |
+| 18 | Qwen can add a filter nobody asked for, also when the question is not about times. "Active hardware tickets" and "network backlog" show 0 instead of 1: the SQL also filters on teams, channels or SLA results. 1.0.1 shows 0 for both too. The check for unasked filters (LL-37) looks only at time questions. **Accepted as a known limit for 1.0.3. Fixed in 1.1.0 (LL-39)** | Q38 or Q39 fails |
+| 19 | Qwen can add a date range nobody asked for, such as `BETWEEN '2026-09-01' AND '2026-11-30'` in Q38 and Q39. The times on the last day come after `'2026-11-30'`, so that day is left out. The demo has no ticket on that day, so its answers are right. Your own tickets can have one. Found on 26 Dec 2026 while reading the saved SQL | Before anyone uses real tickets |
 
-Numbers 1, 2, 3 and 8 are also on the sign-off page `docs/signoff-v1.0.2.md`, and numbers 2, 3, 8, 17 and 18 on `docs/signoff-v1.0.3.md`.
+Numbers 1, 2, 3 and 8 are also on the sign-off page `docs/signoff-v1.0.2.md`, numbers 2, 3, 8, 17 and 18 on `docs/signoff-v1.0.3.md`, and numbers 2, 3, 17 and 19 on `docs/signoff-v1.1.0.md`.
