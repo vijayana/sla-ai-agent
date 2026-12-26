@@ -26,6 +26,13 @@ def test_explain_breach_skips_missing_targets():
     assert explain_breach(row) == "No clear delay found - check queue / handoff notes."
 
 
+def test_explain_breach_without_a_first_response():
+    row = pd.Series({"actual_response_mins": None, "response_sla_target_mins": 30, "response_sla_status": "Breached", "status": "In Progress"})
+    assert explain_breach(row) == "No first response yet (target 30 mins)"
+    assert explain_breach(row.drop("response_sla_target_mins")) == "No first response yet"
+    assert "first response" not in explain_breach(pd.concat([row.drop("response_sla_status"), pd.Series({"response_sla_status": "At Risk"})]))
+
+
 def test_explain_breach_why_signals():
     row = pd.Series({"assigned_team": "Ops", "channel": "Phone", "status": "Pending Vendor"})
     ctx = {"is_weekend": True, "weekend_rate": 50, "weekday_rate": 20,

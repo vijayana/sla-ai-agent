@@ -35,7 +35,7 @@ LISTS = {"Priority": config.KNOWN_VALUES["priority"], "Category": config.KNOWN_V
          "Response SLA Status": config.KNOWN_VALUES["resolution_sla_status"],
          "Resolution SLA Status": config.KNOWN_VALUES["resolution_sla_status"],
          "Overall SLA Compliance": ["Breached", "Compliant", "Pending"]}
-BLANK_WHILE_OPEN = {"Resolved At", "Actual Resolution (Mins)"}
+BLANK_WHILE_OPEN = {"First Response At", "Actual Response (Mins)", "Resolved At", "Actual Resolution (Mins)"}
 FINISHED = {"Resolved", "Closed"}
 
 

@@ -217,7 +217,8 @@ with tab3:
         if selected:
             row = breached_df[breached_df["ticket_id"].astype(str) == selected].iloc[0]
             st.info(row["Explanation"])
-            st.write(f"Created: {row.get('created_at')} | First Response: {row.get('first_response_at')} | Resolved: {row.get('resolved_at')}")
+            first, end = ("not yet" if pd.isna(row.get(c)) else row.get(c) for c in ("first_response_at", "resolved_at"))
+            st.write(f"Created: {row.get('created_at')} | First Response: {first} | Resolved: {end}")
             st.write(f"Team: {row.get('assigned_team')} | Agent: {row.get('assigned_agent')} | Client: {row.get('client_account')}")
 
 # ================= TAB 4 - WEEKLY EXECUTIVE BRIEF =================
