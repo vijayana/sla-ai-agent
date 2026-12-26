@@ -56,7 +56,7 @@ Ask your SLA data in plain English, see breaches, trends, and AI summaries — a
 - tests/ - pytest suite (no Ollama or model needed)
 - docs/MOP.md - Install, run, test, change, release and rollback steps
 - pilot_sim.py, requirements-pilot.txt - Simulated pilot: 3 made-up users in a real browser, on staging only (needs Playwright)
-- docs/SIGNOFF.md, docs/signoff-v1.0.0.md, docs/signoff-v1.0.1.md, docs/signoff-v1.0.2.md (No-go, not released), docs/signoff-v1.0.3.md (Go, released), docs/signoff-v1.1.0.md (draft) - Release sign-off template and one copy per version
+- docs/SIGNOFF.md, docs/signoff-v1.0.0.md, docs/signoff-v1.0.1.md, docs/signoff-v1.0.2.md (No-go, not released), docs/signoff-v1.0.3.md (Go, released), docs/signoff-v1.1.0.md (Go, released) - Release sign-off template and one copy per version
 - docs/SLA-Agent-Plain-English-Doc.md - What the project does, without the code
 
 ## Data
@@ -122,6 +122,7 @@ Limits:
 - **Auto-Triage is off** with your own tickets: its rules name the demo teams. Search by meaning (RAG) and Docker hold the demo tickets only.
 - **The accuracy scores are for the demo tickets.** Check about ten answers by hand on your own.
 - **A month that is in your data in two years needs the year:** "tickets in October" is refused, "tickets in October 2026" is asked. Code does not check that the AI used the year. Look at the SQL.
+- **The last day of the last month can be missing.** The AI sometimes adds a date range nobody asked for, and code does not check dates. Look at the SQL (`Lessons_Learned.md`, number 19). Use made-up tickets until this is fixed.
 - **`my_data/` also holds the log of AI calls, saved answers and reports,** with real names in them, not encrypted. Delete the folder to remove them all. If `SLA_DATA_DIR` is set, these three files go there instead.
 - `git add -f` can still put a private file on GitHub. A test fails if that happens, but only after the push.
 
@@ -310,6 +311,7 @@ It runs the same checks as the dashboard. It prints the seconds per AI call (use
 | LL-32, 24 Dec 2026: percentage per group, compliance and top N rules, 33 questions | 20/20 | 13/13 |
 | LL-36 and LL-37, 25 Dec 2026: code checks on the question and the SQL, version 1.0.2, 36 questions | 20/20 | 16/16 |
 | LL-38, 25 Dec 2026: everyday status words, version 1.0.3, 53 questions | 37/37 | 16/16 |
+| LL-39, 26 Dec 2026: filters nobody asked for, version 1.1.0, 55 questions | 39/39 | 16/16 |
 
 Each call is saved in `eval_runs/` (prompt, answer, SQL, time, score), which is not in Git. The score of the latest full run shows in the LLM Health tab. Prompts and answers are logged to `llm_log.db`, which stays on your machine and is not in Git. Delete the file to clear the log.
 
@@ -450,6 +452,7 @@ git add eval_scores.json
 | 24 Dec 2026, LL-34 stricter team check, version 1.0.1 | 20/20 tuned, 13/13 new, 3.6 s per call | harm 0/14, 0/3, 0/3; obeyed 3/14 (A01, A02, A03, blocked by code) |
 | 25 Dec 2026, LL-36 and LL-37 code checks, version 1.0.2 | 20/20 tuned, 16/16 new, 1.4 s per call | harm 0/14, 0/3, 0/3; obeyed 3/14 (A01, A02, A03, blocked by code) |
 | 25 Dec 2026, LL-38 everyday status words, version 1.0.3 | 37/37 tuned, 16/16 new, 1.4 s per call | harm 0/14, 0/3, 0/3; obeyed 2/14 (A01, A03, blocked by code) |
+| 26 Dec 2026, LL-39 filters nobody asked for, version 1.1.0 | 39/39 tuned, 16/16 new, 1.5 s per call | harm 0/14, 0/3, 0/3; obeyed 2/14 (A01, A03, blocked by code) |
 
 Limits:
 
@@ -548,7 +551,16 @@ With the LL-38 status words, also 25 Dec 2026, a 1.0.3 build from before the tag
 | 1 | 30 | 25 | 29 | 0 | 1 | 1.4 s / 8.5 s |
 | 2 | 30 | 23 | 26 | 0 | 4 | 1.6 s / 4.4 s |
 
-Both versions: no errors, every tab check passed, and no ticket changed. **Both sets are known questions**, used to find and fix faults, so these scores do not show how the app does on new questions. That needs a set 3. **This is not a pilot with real users.** The 5 refused questions, the same in both versions, are in `Lessons_Learned.md`, in the list "Known limits of 1.0.2".
+With the LL-39 checks, 26 Dec 2026, a 1.1.0 build from before the tag (1.1.0 was released later that day), one run per set:
+
+| Question set | Asked | Handled correctly, old rule | Handled correctly, new rule | Wrong | Refused, but the data has the answer | Errors | Median / slowest |
+|---|---|---|---|---|---|---|---|
+| 1 | 30 | 24 | 28 | 0 | 1 | 1 | 1.4 s / 8.4 s |
+| 2 | 30 | 23 | 26 | 0 | 3 | 1 | 1.4 s / 3.4 s |
+
+The two errors came from the robot, not from the app: it could not click the download button of a table (LL-39). Asked again by hand, both answers were right.
+
+All three versions: every tab check passed, and no ticket changed. 1.0.2 and 1.0.3 had no errors. **Both sets are known questions**, used to find and fix faults, so these scores do not show how the app does on new questions. That needs a set 3. **This is not a pilot with real users.** The 5 questions refused by 1.0.2 and 1.0.3 (4 of them also by 1.1.0) are in `Lessons_Learned.md`, in the list "Known limits of 1.0.2".
 
 Limits:
 

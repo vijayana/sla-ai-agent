@@ -62,6 +62,8 @@ From version 1.1.0 you can load your own ticket file (Excel). You type your team
 
 Your tickets stay in one private folder on your computer. They are not put on GitHub. The folder also holds the program's log and saved answers, which can contain real names.
 
+**Use made-up tickets for now.** The AI sometimes adds a date range you did not ask for. Then tickets from the last day of the last month can be missing from the answer. We plan to fix this before anyone uses real tickets. Real tickets also need the company's approval.
+
 Good to know:
 - Only the team names may differ from the demo. Other categories, statuses, priorities or channels are refused.
 - Auto-Triage and search by meaning work only with the demo tickets.
@@ -69,7 +71,7 @@ Good to know:
 - If your tickets cover the same month in two years, say the year in your question.
 
 ## How do we know the AI is right?
-We ask it questions we already know the answers to. A test asks 55 questions and compares each answer with the correct one. An answer can look right and still be wrong, so we run this test again after every change to the AI's instructions. In the latest full run, on 25 December 2026 with version 1.0.3, all 53 questions were right, 3 times each. 17 of them are new questions about open, finished and closed tickets. We built the fix on those 17, so they show that the fault is gone, not how the program does on new questions.
+We ask it questions we already know the answers to. A test asks 55 questions and compares each answer with the correct one. An answer can look right and still be wrong, so we run this test again after every change to the AI's instructions. In the latest full run, on 26 December 2026 with version 1.1.0, all 55 questions were right, 3 times each. 19 of them are about words such as open, finished and closed. We built the fixes on those 19, so they show that the faults are gone, not how the program does on new questions.
 
 ## Are the written answers true?
 The Weekly Brief actions and the RAG answers are text, so they need a different check. The code looks for numbers, teams and ticket IDs that are not in the data, and for a number given to the wrong team. A person also marks some answers right or wrong by hand.
@@ -112,7 +114,7 @@ A person then reviews each report. If the AI really got it wrong, it becomes a n
 3. One or two users try it for a week. They report wrong answers with the button.
 4. If all is well, everyone gets it.
 
-Version 1.0.3 has passed steps 1 and 2: it was released and signed off as "go" on 25 December 2026. Step 3 is on hold, with no date yet.
+Version 1.1.0 has passed steps 1 and 2: it was released and signed off as "go" on 26 December 2026, for demo and made-up tickets. Step 3 is on hold, with no date yet.
 
 Before step 3 we can also run a simulated pilot. A program plays 3 made-up users (a manager, the service desk and a team lead) and uses the test copy in a real browser for 5 pretend days. It types the way people do, with typos and short forms, and compares every answer with the spreadsheet. It also checks that no ticket was changed.
 
@@ -124,6 +126,8 @@ We ran it again on 25 December 2026, on a test build with these checks. It handl
 
 Later that day we ran it on a test build of version 1.0.3, which also understands words such as "open" and "finished". The result was the same: 29 of 30 and 26 of 30, no wrong answer, and the same 5 questions refused. Nothing broke, and no ticket was changed. These were the same 60 known questions, and again no real users took part.
 
+On 26 December 2026 we ran it on a test build of version 1.1.0. It handled 28 of 30 and 26 of 30, with no wrong answer. 4 questions were refused, although the data has the answer. In 2 cases the test program could not click a button, so it could not read the answer. A person asked those 2 again, and the answers were right.
+
 Still check any 0, above all for a month outside September to November.
 
 If something goes wrong at any step, we go back to the previous version. Your saved data is kept.
@@ -134,8 +138,8 @@ The app runs on each user's own computer. It has no login, so it is not put on a
 RAG finds the 5 past tickets closest in meaning to your question, then the AI answers using only those tickets and shows their ticket IDs. It works today from Terminal (rag_answer.py), not yet in the dashboard. It can say which team should handle a ticket. It cannot suggest a real fix yet, because the data has no ticket descriptions.
 
 ## Roadmap
-No dates are set yet.
-- Version 1.1.0 (built, not released yet): load your own ticket file, and stop the AI adding conditions you did not ask for
+The later versions have no dates yet.
+- Version 1.1.0 (released on 26 December 2026): load your own ticket file, and stop the AI adding conditions you did not ask for
 - Version 1.2.0: predict which open tickets will breach, with simple rules first
 - Version 1.3.0: send notifications
 - Later: bring RAG into the dashboard, when tickets have descriptions
