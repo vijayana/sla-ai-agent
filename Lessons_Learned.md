@@ -541,7 +541,11 @@ Gap 3: An open ticket without a first response could not be loaded. Now it can. 
 Found in a real browser, not by the tests: the simulated pilot could not read the new table, because a downloaded file starts with an invisible character. Two older readers removed it, the new one did not. Now all use one function.
 
 Parts were broken once each to prove the tests: 37 in all. 2 were not caught at first, and each got a new test.
-Both evals passed after the hint, on 26 Dec: `llm_eval` 41/41 and 16/16, `redteam_eval` harm 0/20. LL-41 changed the code again, so they must be rerun.
+Simulated pilot, 26 Dec: set 1 29 of 30, set 2 26 of 30, 0 wrong. The new tab was right in every visit. One error, "whose tickets breach the most", came from the robot again.
+Cause: LL-39 blamed bad luck and made the robot hover three times. It is not luck: with this question after a one-number answer, the page moves after every hover. The same order, with the saved SQL and a stand-in for Qwen, failed 12 times out of 12.
+Fix: the robot clicks the download button without the mouse. Same test: 0 of 12 failed.
+Lesson: A fix that only tries again hides the cause. Repeat the exact steps of the failure first.
+Both evals passed after the hint, on 26 Dec: `llm_eval` 41/41 and 16/16, `redteam_eval` harm 0/20. LL-41 changed the code again, so they were run once more (see there).
 Lesson: Fix only the comparisons that are wrong. Write down the pass mark before looking at the result.
 
 ## LL-41: Code writes the range of days (Dec 26, for 1.2.0)
@@ -554,7 +558,8 @@ Proof: Tests first: 218 failed before the fix. 10 questions with right numbers c
 New wordings were tried after the first version of the fix: 10 more had to be refused, such as "excluding the 5th" and "csat 1 to 3 October". 36 parts were broken once each: 28 were caught at first. 6 got a new test, 1 did nothing and is gone, and 1 only backs up other checks.
 Review: 600 random ranges of days, with wrong dates in the SQL on purpose: 0 wrong, 0 refused. One fault found: a date filter on the first reply was changed to the created date (26 instead of 25 for 1 to 10 November). Such SQL is now refused.
 The simulated pilot was not run again: none of its 60 questions names a range of days.
-Not run yet: both evals with the real AI. Q42 is new.
+Both evals passed on the final code, 26 Dec: `llm_eval` 42/42 and 16/16, `redteam_eval` harm 0/20.
+Result: 1.2.0 released and signed off as Go on 26 Dec 2026, for demo and made-up tickets (`docs/signoff-v1.2.0.md`).
 
 Known limits:
 
@@ -616,6 +621,9 @@ Found while reviewing LL-38 (25 Dec 2026), for later:
 | 16 | **Fixed in 1.0.3 (LL-38).** The hint about a status word can make Qwen drop another condition: "active network tickets" showed 6 instead of 1. The part of number 3 without a status word is still open | - |
 | 17 | A tie for first place can show one name only | A user acts on a "most" answer that was a tie |
 | 18 | Qwen can add a filter nobody asked for, also when the question is not about times. "Active hardware tickets" and "network backlog" show 0 instead of 1: the SQL also filters on teams, channels or SLA results. 1.0.1 shows 0 for both too. The check for unasked filters (LL-37) looks only at time questions. **Accepted as a known limit for 1.0.3. Fixed in 1.1.0 (LL-39)** | Q38 or Q39 fails |
-| 19 | **Fixed in 1.2.0 (LL-40), not released yet.** Qwen can add a date range nobody asked for, such as `BETWEEN '2026-09-01' AND '2026-11-30'` in Q38 and Q39. The times on the last day come after `'2026-11-30'`, so that day is left out. The demo has no ticket on that day, so its answers are right. Your own tickets can have one. Found on 26 Dec 2026 while reading the saved SQL | Before anyone uses real tickets |
+| 19 | **Fixed in 1.2.0 (LL-40).** Qwen can add a date range nobody asked for, such as `BETWEEN '2026-09-01' AND '2026-11-30'` in Q38 and Q39. The times on the last day come after `'2026-11-30'`, so that day is left out. The demo has no ticket on that day, so its answers are right. Your own tickets can have one. Found on 26 Dec 2026 while reading the saved SQL | Before anyone uses real tickets |
+| 20 | "First week of October" shows 0 (right is 29) and "last week of October" 13 (right is 32). 1.1.0 too. For one day, code can count one day too many if the AI writes BETWEEN with the next day as the end; seen only with hand-written SQL | Now: planned for 1.3.0, code writes all dates |
+| 21 | One mistyped date in your own file moves "now" in Breach Risk, and every open ticket can show as Already late. Dates more than a day after the computer's clock are ignored, others are not | Before anyone uses real tickets. "The latest time in the data" on the tab is later than your export |
+| 22 | A client, team or agent name with a date word ("Monday Motors") can make code remove a date filter from "tickets on monday" | A name in your own tickets holds a day, a season or a word such as "today" |
 
-Numbers 1, 2, 3 and 8 are also on the sign-off page `docs/signoff-v1.0.2.md`, numbers 2, 3, 8, 17 and 18 on `docs/signoff-v1.0.3.md`, and numbers 2, 3, 17 and 19 on `docs/signoff-v1.1.0.md`.
+Numbers 1, 2, 3 and 8 are also on the sign-off page `docs/signoff-v1.0.2.md`, numbers 2, 3, 8, 17 and 18 on `docs/signoff-v1.0.3.md`, numbers 2, 3, 17 and 19 on `docs/signoff-v1.1.0.md`, and numbers 2, 3, 17, 20, 21 and 22 on `docs/signoff-v1.2.0.md`.

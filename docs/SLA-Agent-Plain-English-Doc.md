@@ -76,7 +76,7 @@ From version 1.1.0 you can load your own ticket file (Excel). You type your team
 
 Your tickets stay in one private folder on your computer. They are not put on GitHub. The folder also holds the program's log and saved answers, which can contain real names.
 
-**Use made-up tickets for now.** Version 1.2.0 fixes the lost last day of a date range, but it is not released yet. Real tickets also need the company's approval, and we must first know how the real ticket system counts time.
+**Use made-up tickets for now.** Version 1.2.0 fixed the lost last day of a date range. But one mistyped date in your file can still make every open ticket look late in Breach Risk. Real tickets also need the company's approval, and we must first know how the real ticket system counts time.
 
 Good to know:
 - Only the team names may differ from the demo. Other categories, statuses, priorities or channels are refused.
@@ -85,7 +85,7 @@ Good to know:
 - If your tickets cover the same month in two years, say the year in your question.
 
 ## How do we know the AI is right?
-We ask it questions we already know the answers to. A test asks 58 questions and compares each answer with the correct one. An answer can look right and still be wrong, so we run this test again after every change to the AI's instructions. In the latest full run, on 26 December 2026, all 57 questions of that time were right, 3 times each. After that run the program was changed again and 1 question was added, so the test must be run again before version 1.2.0 is released. 19 of them are about words such as open, finished and closed. We built the fixes on those 19, so they show that the faults are gone, not how the program does on new questions.
+We ask it questions we already know the answers to. A test asks 58 questions and compares each answer with the correct one. An answer can look right and still be wrong, so we run this test again after every change to the AI's instructions. In the latest full run, on 26 December 2026 with version 1.2.0, all 58 questions were right, 3 times each. 19 of them are about words such as open, finished and closed. We built the fixes on those 19, so they show that the faults are gone, not how the program does on new questions.
 
 ## Are the written answers true?
 The Weekly Brief actions and the RAG answers are text, so they need a different check. The code looks for numbers, teams and ticket IDs that are not in the data, and for a number given to the wrong team. A person also marks some answers right or wrong by hand.
@@ -128,7 +128,7 @@ A person then reviews each report. If the AI really got it wrong, it becomes a n
 3. One or two users try it for a week. They report wrong answers with the button.
 4. If all is well, everyone gets it.
 
-Version 1.1.0 has passed steps 1 and 2: it was released and signed off as "go" on 26 December 2026, for demo and made-up tickets. Step 3 is on hold, with no date yet.
+Version 1.2.0 has passed steps 1 and 2: it was released and signed off as "go" on 26 December 2026, for demo and made-up tickets. Step 3 is on hold, with no date yet.
 
 Before step 3 we can also run a simulated pilot. A program plays 3 made-up users (a manager, the service desk and a team lead) and uses the test copy in a real browser for 5 pretend days. It types the way people do, with typos and short forms, and compares every answer with the spreadsheet. It also checks that no ticket was changed.
 
@@ -142,6 +142,8 @@ Later that day we ran it on a test build of version 1.0.3, which also understand
 
 On 26 December 2026 we ran it on a test build of version 1.1.0. It handled 28 of 30 and 26 of 30, with no wrong answer. 4 questions were refused, although the data has the answer. In 2 cases the test program could not click a button, so it could not read the answer. A person asked those 2 again, and the answers were right.
 
+Later that day we ran it on a test build of version 1.2.0. It handled 29 of 30 and 26 of 30, with no wrong answer. The same 4 questions were refused, and the test program failed once. A person asked that question again, and the answer was right. The new Breach Risk tab was right every time. These were again the same 60 known questions, and no real users took part.
+
 Still check any 0, above all for a month outside September to November.
 
 If something goes wrong at any step, we go back to the previous version. Your saved data is kept.
@@ -154,7 +156,7 @@ RAG finds the 5 past tickets closest in meaning to your question, then the AI an
 ## Roadmap
 The later versions have no dates yet.
 - Version 1.1.0 (released on 26 December 2026): load your own ticket file, and stop the AI adding conditions you did not ask for
-- Version 1.2.0 (not released): predict which open tickets will breach, with simple rules, and correct dates
+- Version 1.2.0 (released on 26 December 2026): predict which open tickets will breach, with simple rules, and correct dates
 - Version 1.3.0: the program writes all dates itself, also for one day, a week or a month
 - Version 1.4.0: send notifications
 - Later: bring RAG into the dashboard, when tickets have descriptions
