@@ -255,7 +255,8 @@ with tab_risk:
         st.info("No tickets were open at that time.")
     else:
         st.dataframe(at_risk, width='stretch', hide_index=True)
-    late_open_note(breached)
+    if when == last_time:  # the number is about now
+        late_open_note(breached)
     st.subheader("How often is this right?")
     result = score(df, when)
     if not result["finished"]:

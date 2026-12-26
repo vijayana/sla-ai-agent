@@ -217,6 +217,11 @@ def trial_plan():
             {"user": "Team lead", "day": 2, "ask": ["T04"], "report": True, "repeat": ["T08"], "tabs": TABS[3:]}]
 
 
+def named_rows(text):
+    """A downloaded table as one dict per row. The file starts with an invisible byte order mark."""
+    return list(csv.DictReader(io.StringIO(text.lstrip("\ufeff"))))
+
+
 def risk_numbers(df):
     """What the Breach Risk tab must show under Now, worked out here and not with the app's rule:
     ({open ticket: prediction}, the share that breached of the finished tickets that reached 75% and 90%)."""
@@ -318,7 +323,7 @@ def repeat_verdict(first, again):
 
 def data_changes(table, df):
     """What is different between the ticket table on the Dashboard (CSV text) and the spreadsheet."""
-    now = {r["ticket_id"]: r["status"] for r in csv.DictReader(io.StringIO(table.lstrip("\ufeff")))}
+    now = {r["ticket_id"]: r["status"] for r in named_rows(table)}
     before = dict(zip(df["ticket_id"], df["status"]))
     return [f"{t}: was {before.get(t, 'not there')}, now {now.get(t, 'gone')}"
             for t in sorted(before.keys() | now.keys()) if before.get(t) != now.get(t)]
@@ -681,7 +686,7 @@ def use_tab(page, tab, user, df):
         return [("Team for a VPN ticket", "Infrastructure Team", team, team == "Infrastructure Team")]
     if tab == "Breach Risk":
         wanted, shares = risk_numbers(df)
-        rows = list(csv.DictReader(io.StringIO(download_table(page))))
+        rows = named_rows(download_table(page))
         shown, body = {r["Ticket"]: r["Prediction"] for r in rows}, panel(page).inner_text()
         return [("Open tickets with the right prediction", len(wanted), sum(wanted.get(k) == v for k, v in shown.items()), shown == wanted),
                 ("Tickets without a reason", 0, sum(not r["Reason"] for r in rows), all(r["Reason"] for r in rows))] + [

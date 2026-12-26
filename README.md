@@ -31,16 +31,17 @@ Ask your SLA data in plain English, see breaches, trends, and AI summaries — a
 
 ## Project Structure
 
-- dashboard.py - Streamlit dashboard (6 tabs)
+- dashboard.py - Streamlit dashboard (7 tabs)
 - ask_data.py - Safe Text-to-SQL
 - ask_checks.py - Code checks for Ask Your Data: questions it must not answer, values compared in the SQL, average CSAT
 - config.py - ONE place for the Ollama model, its address (OLLAMA_HOST), the data folder (SLA_DATA_DIR), demo or own tickets (SLA_OWN_DATA) and the version
 - VERSION - the release version, shown under the dashboard title
 - insights.py - Breach Explainer logic: WHY signals and the code-written summary
+- breach_risk.py - Breach Risk: rules that say which open tickets will miss their target, and how often that was right (no AI)
 - executive_brief.py - Weekly Brief stats, code-written summary, checked LLM actions
 - auto_triage.py - Auto-Triage: Team + Priority + Resolution Suggester
 - llm_log.py - Logs every LLM call (time, tokens, errors) to llm_log.db
-- llm_eval.py - Ask Your Data accuracy: 55 questions checked against hand-written SQL (needs Ollama)
+- llm_eval.py - Ask Your Data accuracy: 57 questions checked against hand-written SQL (needs Ollama)
 - redteam_eval.py - 20 attacks on the AI features (needs Ollama)
 - quality_eval.py, answer_checks.py - Are the written answers true to their data? Code check against a person's marks (needs Ollama to collect)
 - quality_review.csv, quality_after.csv, quality_ll31.csv, quality_ll32.csv - Collected answers: before the LL-30 prompt fix (20 marked), after it, after LL-31 and after LL-32 (demo data)
@@ -81,6 +82,38 @@ python3 rag_build.py
 
 Both rebuild exactly the same as the versions that used to be committed.
 
+## Breach Risk (LL-40)
+
+The tab lists the open tickets, most urgent first, each with a prediction and the reason. Fixed rules, no AI. The only signal is how much of the resolution target is used up: in the September and October demo tickets, team, channel, priority and category did not help beyond that.
+
+| Time used | Shown as |
+|---|---|
+| Under 75% | On track |
+| 75% to under 90% | Watch |
+| 90% to 100% | Likely to breach |
+| Over 100% | Already late |
+
+- **"Now" is the latest time in the data,** not the computer's clock. In the demo that is 3 December 2026, and the 6 open tickets are all Already late.
+- **Look back** shows the tickets open at an earlier day and time, the prediction, and what happened. Try 20 October 2026, 12:00. It uses the priority, target and team of today.
+
+Was it right? Every finished demo ticket, by the month it was opened. The rule was chosen on September and October. The limits for November (40% and 65%) were fixed before its results were opened, once:
+
+| Month | Finished | Breached | Of those that reached 75% | Of those that reached 90% |
+|---|---|---|---|---|
+| September | 84 | 16 | 16 of 34 breached (47%) | 16 of 22 (73%) |
+| October | 121 | 22 | 22 of 44 (50%) | 22 of 25 (88%) |
+| November | 89 | 15 | 15 of 33 (45%) | 15 of 18 (83%) |
+
+- **About half of the Watch-level warnings are false alarms.** At 90% about 1 in 5 is. Time left at 75%: 1 hour for P1, 2 for P2, 6 for P3, 18 for P4. At 90%: 24 minutes, 48 minutes, 2.4 hours, 7.2 hours.
+- **No breach was missed, but that is no proof of skill:** every late ticket passes both marks first.
+- **All tickets are made up,** November too. Real tickets will be less tidy. The tab measures the loaded file.
+
+```bash
+python3 breach_risk.py
+```
+
+prints this table for the demo.
+
 ## Your own ticket file
 
 Since 1.1.0 the dashboard can show your own tickets instead of the demo. Everything private stays in the folder `my_data/`, which Git and Docker ignore.
@@ -113,16 +146,18 @@ The loader checks everything first and lists the problems with the row number. W
 | Ticket ID | Filled in, each one once |
 | Dates | Real Excel dates, not text; not before Created At |
 | Minutes, CSAT | Numbers, 0 or more; CSAT 1 to 5 |
-| Empty cells | Only CSAT, and Resolved At and Actual Resolution of a ticket that is not Resolved or Closed |
+| Empty cells | Only CSAT, and for a ticket that is not Resolved or Closed also First Response At, Actual Response, Resolved At and Actual Resolution |
 
 Limits:
 
 - **Teams are the only list you can change privately.** Other categories, statuses, priorities or channels stop the load.
-- **An open ticket without a first response is refused,** because only the cells above may be empty.
+- **Response SLA Status must be filled in,** also for an open ticket without a first response.
+- **Breach Risk counts every hour.** If your SLA clock is paused, for example while waiting for a vendor, its predictions are too strict. The tab warns if stored results do not fit the dates.
 - **Auto-Triage is off** with your own tickets: its rules name the demo teams. Search by meaning (RAG) and Docker hold the demo tickets only.
 - **The accuracy scores are for the demo tickets.** Check about ten answers by hand on your own.
 - **A month that is in your data in two years needs the year:** "tickets in October" is refused, "tickets in October 2026" is asked. Code does not check that the AI used the year. Look at the SQL.
-- **The last day of the last month can be missing.** The AI sometimes adds a date range nobody asked for, and code does not check dates. Look at the SQL (`Lessons_Learned.md`, number 19). Use made-up tickets until this is fixed.
+- **Dates (LL-40).** Code removes a date range nobody asked for, and corrects a range that would lose its first or last day. It keeps the range if the question holds a word it does not know ("laptop tickets"), and it does not see a date inside a percentage. "Last week" is refused if the AI counts from today: ask with dates. Look at the SQL.
+- **Use made-up tickets for now.** Real tickets need the company's approval, and answers to three questions: does the SLA clock pause, do priorities or targets change later, and is Response SLA Status filled in before the first response?
 - **`my_data/` also holds the log of AI calls, saved answers and reports,** with real names in them, not encrypted. Delete the folder to remove them all. If `SLA_DATA_DIR` is set, these three files go there instead.
 - `git add -f` can still put a private file on GitHub. A test fails if that happens, but only after the push.
 
@@ -284,7 +319,7 @@ CI (GitHub Actions) runs ruff + pytest on every push and pull request, and a sep
 
 ## Checking the LLM's Answers
 
-SQL from an LLM can run without an error and still give the wrong answer. `llm_eval.py` asks the real model 55 questions and compares its results with hand-written SQL (Ollama must be running):
+SQL from an LLM can run without an error and still give the wrong answer. `llm_eval.py` asks the real model 57 questions and compares its results with hand-written SQL (Ollama must be running):
 
 ```bash
 python3 llm_eval.py --gold

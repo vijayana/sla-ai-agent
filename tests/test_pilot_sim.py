@@ -114,6 +114,10 @@ def test_cells(text, value):
     assert sim.parse_cell(text) == value
 
 
+def test_named_rows_lose_the_byte_order_mark():
+    assert sim.named_rows("\ufeffTicket,Prediction\nA,Watch\n") == [{"Ticket": "A", "Prediction": "Watch"}]
+
+
 def test_csv_loses_its_header_and_byte_order_mark():
     assert sim.parse_csv('\ufeffteam,n\n"Cloud Ops, EU",8\nIAM Support,10\n') == [["Cloud Ops, EU", 8.0], ["IAM Support", 10.0]]
 

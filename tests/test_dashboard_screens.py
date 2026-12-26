@@ -256,6 +256,8 @@ def test_both_tabs_name_the_late_open_tickets(at):
     change(at, "UPDATE tickets SET resolution_sla_status = 'At Risk' WHERE ticket_id = 'INC-4'")
     note = "1 more open ticket is past the resolution target and not in the 1 breached"
     assert texts(at.caption).count(note) == 2
+    look_back(at, "2026-11-23")
+    assert texts(at.caption).count(note) == 1  # the Dashboard only
 
 
 @pytest.mark.parametrize("stored", ["At Risk", "Breached"])

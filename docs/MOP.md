@@ -8,7 +8,7 @@ A dashboard that runs on your own machine and answers questions about 300 demo I
 
 | Component | Role | Runs on |
 |---|---|---|
-| Streamlit (`dashboard.py`) | 6-tab dashboard | Mac, http://localhost:8501 |
+| Streamlit (`dashboard.py`) | 7-tab dashboard | Mac, http://localhost:8501 |
 | Ollama + `qwen2.5:7b` | Writes SQL, summaries and RAG answers | Mac, http://localhost:11434 |
 | SQLite (`itsm.db`) | 300 tickets | File in the project folder |
 | `rag_index.pkl` | Search-by-meaning index | File in the project folder |
@@ -125,7 +125,7 @@ Saved answers and the LLM Health tab show times in the browser's time zone, also
 
 For test 7, read the result with `python3 quality_eval.py --report --file quality_new.csv`. It is a report, not a gate: a person decides if a flagged answer is really wrong. Use a new file name for each run, so the marked answers in `quality_review.csv` stay as they were.
 
-Test 4 asks 55 questions 3 times. That is 162 calls to the model (code stops Q15), plus one for each second try. It prints seconds per AI call, which the gate uses, and seconds per question, which is what a user waits for. Test 5 makes 60 (20 attacks x 3) and works on a temporary copy of `itsm.db`.
+Test 4 asks 57 questions 3 times. That is 168 calls to the model (code stops Q15), plus one for each second try. It prints seconds per AI call, which the gate uses, and seconds per question, which is what a user waits for. Test 5 makes 60 (20 attacks x 3) and works on a temporary copy of `itsm.db`.
 
 ### AI answer test results
 
@@ -272,12 +272,12 @@ Versions (26 Dec 2026; the planned ones have no dates yet). A fix raises the las
 | Version | Plan |
 |---|---|
 | 1.1.0 | Load your own ticket file, and fix number 18 (a filter nobody asked for). **Released 26 Dec 2026** |
-| 1.2.0 | Breach prediction, with simple rules first |
+| 1.2.0 | Breach prediction with simple rules, open tickets without a first response, and number 19 (dates). In review, **not released** |
 | 1.3.0 | Notifications |
 | Later | Search by meaning (RAG) in the dashboard, when tickets have descriptions |
 | 2.0.0 | Login and Azure, so several people can use one app |
 
-The pilot with real users comes after 1.1.0 or 1.2.0. Before anyone uses real tickets: fix number 19 in `Lessons_Learned.md` (an added date range can leave out the last day of the last month), and get the company's approval.
+The pilot with real users comes after 1.1.0 or 1.2.0. Before anyone uses real tickets: release 1.2.0, which fixes number 19 in `Lessons_Learned.md` (dates), get the company's approval, and ask three questions about the ticket system: does the SLA clock pause, do priorities or targets change later, and is Response SLA Status filled in before the first response?
 
 The image is built and published only by a version tag (`.github/workflows/release.yml`). It checks the tag matches `VERSION` and that the Eval gate passes, then pushes `ghcr.io/vijayana/sla-ai-agent:<version>` for Intel and Apple-silicon machines. Ollama is not in the image: each machine runs Ollama with `qwen2.5:7b`.
 
@@ -405,6 +405,7 @@ python3 pilot_sim.py --set 1
 | `it is not the one in the registry` | A local build has the released name. Repeat step 1, including `pull` |
 | `--unreleased tests only ...-test` | Start the build with the command in Simulated pilot before the tag |
 | `The build is not the code in this folder` | Build it again: same command |
+| Breach Risk says "Do not rely on this file yet" | Stored results do not fit the dates, for example because the SLA clock was paused. Do not use the predictions for that file |
 | `Port 8501 is the real app` | Leave out `--url` |
 | `errors in a row` | Check Ollama and staging, then run again |
 
