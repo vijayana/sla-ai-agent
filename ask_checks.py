@@ -516,6 +516,19 @@ def _names_day(q, day):
                           rf"|(?<!\d){day}|(?<![\d./-])(0?{int(d)}[./-]0?{m}|0?{m}[./-]0?{int(d)})(?!\d)", q))
 
 
+_DAY = r"(?:the\s+)?\d{1,2}(?:st|nd|rd|th)?"
+_DAY_MONTH, _MONTH_DAY = rf"{_DAY}(?:\s+of)?\s+{_MONTH.pattern}\b\.?", rf"{_MONTH.pattern}\b\.?\s+{_DAY}"
+_FULL_DAY = rf"(?:\d{{4}}-\d\d-\d\d|(?:{_DAY_MONTH}|{_MONTH_DAY})(?:,?\s+\d{{4}})?)"
+_TO = r"\s*(?:to|until|till|through|-|–|(?P<and{}>and))\s*"
+_DAY_RANGE = re.compile(rf"(?<![\w./-])(?P<on>on\s+)?(?:{_FULL_DAY}{_TO.format(1)}{_FULL_DAY}|{_DAY}{_TO.format(2)}{_DAY_MONTH}|{_MONTH_DAY}{_TO.format(3)}{_DAY})(?!\w)")
+
+
+def names_day_range(question):
+    """Does the question name a range of days: "1 to 15 October", "2026-10-01 to 2026-10-15"? Not months, and not
+    "on the 1st and 5th": those are two days."""
+    return any(not (m["on"] and (m["and1"] or m["and2"] or m["and3"])) for m in _DAY_RANGE.finditer(question.lower()))
+
+
 _PLAIN_DATE = r"['\"](\d{4}-(?:0[1-9]|1[0-2])-\d\d)(?:[ T]00:00(?::00(?:\.0+)?)?)?['\"]"
 _ONE_DATE = rf"(?:{_PLAIN_DATE}|date(?:time)?\(\s*{_PLAIN_DATE}\s*\))"
 _DATE_COMPARED = re.compile(

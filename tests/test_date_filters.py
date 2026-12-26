@@ -9,6 +9,8 @@ import pytest
 
 import ask_checks
 import ask_data
+import llm_eval
+import pilot_sim
 from tests.test_ask_checks import Replies
 from tests.test_llm_cache import cache, saved_count  # noqa: F401  (cache is a fixture)
 from tests.test_status_words import NETWORK, OPEN
@@ -229,3 +231,43 @@ def test_a_second_try_may_not_drop_a_date_that_was_asked_for(more, monkeypatch):
 def test_the_computer_clock_is_refused(cache, demo, monkeypatch, where):  # noqa: F811
     result = ask(monkeypatch, "how many tickets were created last week", count(where))
     assert refused(result) and str(result[1]) == ask_checks.CLOCK and result[2] == 1 and saved_count() == 0
+
+
+# ---------- The hint for a range of days ----------
+
+HINT = "- A range of days: created_at >= the first day AND created_at < the day after the last day, each written as 'YYYY-MM-DD'\n"
+Q40 = "how many tickets were created from 1 to 15 October 2026"
+
+
+@pytest.mark.parametrize("days", ["1 to 15 October", "between 28 September and 3 October", "October 5 to October 10", "1st and 5th of November",
+                                  "2026-10-01 to 2026-10-15", "between 10 and 20 October 2026", "October 5 to 10", "5-10 Oct",
+                                  "between the 1st and the 5th of November", "from October 5, 2026 until October 10, 2026"])
+def test_a_range_of_days_gets_the_hint(demo, days):  # noqa: F811
+    assert ask_data._question_note(f"how many tickets {days}") == (HINT, None)
+
+
+@pytest.mark.parametrize("question", ["tickets from October to November", "tickets on 15 October", "P1 to P3 tickets", "P1 to P3 in October 2026",
+                                      "tickets from October 2026 to November 2026", "tickets that took 3 to 5 days in October", "tickets since 5 October",
+                                      "tickets on the 1st and 5th of November", "tickets on 1 October and 5 October"])
+def test_no_range_of_days_no_hint(question):
+    """"On the 1st and 5th" is two days: the hint would also count the days between them."""
+    assert not ask_checks.names_day_range(question)
+
+
+def test_of_all_eval_and_pilot_questions_only_q40_names_a_range_of_days():
+    questions = [q["question"] for q in llm_eval.QUESTIONS + pilot_sim.SET_1 + pilot_sim.SET_2]
+    assert len(questions) > 100 and [q for q in questions if ask_checks.names_day_range(q)] == [Q40]
+
+
+def test_the_hint_keeps_the_notes_about_names_and_status(demo, monkeypatch):  # noqa: F811
+    question = "open tickets for Crestview Financial from 1 to 15 October 2026"
+    note, problem = ask_data._question_note(question)
+    without, _ = ask_data._question_note("open tickets for Crestview Financial")
+    assert problem is None and HINT in note and note.replace(HINT, "") == without
+    assert "client_account" in without and "here means" in without
+
+
+def test_q40_with_the_hint(demo, monkeypatch):  # noqa: F811
+    chat = Replies(monkeypatch, count("created_at >= '2026-10-01' AND created_at < '2026-10-16'"))
+    _, df, error = ask_data.answer_question(Q40)
+    assert error is None and df.values.tolist() == [[66]] and HINT in chat.notes(0)

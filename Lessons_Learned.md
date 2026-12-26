@@ -523,6 +523,19 @@ Proof: Tests first: 120 failed before the fix. On 161 saved question and SQL pai
 Found in the review: `(category = 'Network & Connectivity' OR created_at >= '2026-11-01')` was removed completely, so "how many network tickets" gave 300 instead of 40. Now a date mixed with another condition in one part, with OR or in brackets with AND, is refused. Two dates with OR are still removed.
 Known limits: An unknown word keeps the range. A date inside a percentage is not seen. `IN ('2026-10-15')`, a date written before the column, and `DATE(created_at) >= '2026-10-01 00:00:00'` written by the AI are not corrected; none is in the saved runs.
 
+Found by the eval: Q40, "how many tickets were created from 1 to 15 October 2026", failed 3 of 3.
+Cause: Qwen returned CANNOT_ANSWER. The prompt explains months, but not a range of days.
+Fix: One line in the note to the AI, only if the question names a range of days (`ask_checks.names_day_range`). Three hints were tried with the real AI on 8 date questions:
+
+| Hint | Right | Wrong number |
+|---|---|---|
+| None | 3 of 8 | not noted |
+| **A (used)** | 7 of 8, 1 refused | 0 |
+| B | 6 of 8 | 2 |
+| C | 7 of 8 | not noted |
+
+Known limit: "how many P2 tickets were created between 10 and 20 October 2026" is still refused.
+
 Gap 3: An open ticket without a first response could not be loaded. Now it can. Breach Explainer says "No first response yet".
 
 Found in a real browser, not by the tests: the simulated pilot could not read the new table, because a downloaded file starts with an invisible character. Two older readers removed it, the new one did not. Now all use one function.

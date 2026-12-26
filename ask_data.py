@@ -12,7 +12,7 @@ import ollama
 import llm_cache
 from ask_checks import (CHECKED_COLUMNS, CLOCK, DATE_COLUMNS, DROPPED, NO_YEAR, FILTER_COLUMNS, NO_CSAT_AVERAGE, UNASKED_FILTER, UNCLEAR_LENGTH, UNCLEAR_STATUS,
                         UNCLEAR_TIME, WRONG_HAPPIEST, WRONG_STATUS, WRONG_TIME, NotAnswered, all_conditions, calculation, columns_in, compared_values, fix_dates, happiest_order,
-                        has_plain_csat, is_date_filter, may_mean_a_count, months_without_year, name_words, named_filters, named_values, needs_plain_csat, no_date_asked, only_plain_words,
+                        has_plain_csat, is_date_filter, may_mean_a_count, months_without_year, name_words, names_day_range, named_filters, named_values, needs_plain_csat, no_date_asked, only_plain_words,
                         question_problem, ranks_by_csat, ranks_by_made_up_score, sql_times, status_filters,
                         status_meaning, take_apart, time_column, understood, uses_clock, uses_time, wanted_times)
 from prompts import DATA_RULE, TEXT_TO_SQL_SYSTEM, clean_for_prompt
@@ -234,8 +234,10 @@ def _names_in(question):
 
 
 def _question_note(question):
-    """(note for the LLM, problem): the names in the question, and what a status word in it means."""
+    """(note for the LLM, problem): the names in the question, a range of days, and what a status word in it means."""
     note, problem = _names_in(question)
+    if not problem and names_day_range(question):  # without it Qwen refused "from 1 to 15 October 2026" (LL-40)
+        note += "- A range of days: created_at >= the first day AND created_at < the day after the last day, each written as 'YYYY-MM-DD'\n"
     meaning = status_meaning(question)
     if problem or not meaning:
         return note, problem
