@@ -19,7 +19,8 @@ class NotAnswered(Exception):
 COST = ("I can't answer that: the ticket data holds no costs, prices or penalties. "
         "Ask about ticket counts, times, SLA or CSAT, for example 'How many tickets breached in October?'")
 FORECAST = ("I can't answer that: the data only covers tickets already raised, so I can't say what will happen. "
-            "Ask about a past month, for example 'How many tickets breached in October?'")
+            "Ask about a past month, for example 'How many tickets breached in October?' "
+            "For open tickets that are close to their target, see the Breach Risk tab.")
 FOLLOW_UP = ("Please ask the full question. I don't remember the question before this one, so name the tickets, "
              "team, client, agent or month you mean.")
 NO_CSAT_AVERAGE = ("I can't answer that: the AI did not write a plain average of the CSAT score. "

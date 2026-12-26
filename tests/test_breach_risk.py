@@ -90,7 +90,7 @@ def test_now_is_the_latest_time_in_the_data():
     assert br.data_now(tickets, CLOCK) == NOW - pd.Timedelta(minutes=10)
     typo = pd.DataFrame([ticket("A", 100), ticket("B", 100, created_at=pd.Timestamp("2062-01-01"))])
     assert br.data_now(typo, CLOCK) == NOW - pd.Timedelta(minutes=100)
-    assert br.data_now(pd.DataFrame([ticket("A", 100, created_at=pd.NaT, first_response_at=pd.NaT)]), CLOCK) is None
+    assert br.data_now(pd.DataFrame([ticket("A", 100, created_at=pd.NaT, first_response_at=pd.NaT)]), CLOCK) == CLOCK
 
 
 def test_an_open_ticket_without_a_first_response():

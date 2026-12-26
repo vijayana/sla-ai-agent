@@ -43,7 +43,7 @@ MAX_ERRORS_IN_A_ROW = 3  # then the app or Ollama is down, and more questions wo
 USERS = ["Manager", "Service desk", "Team lead"]
 DAYS = [1, 2, 3, 4, 5]
 TYPES = ["normal", "follow-up", "must refuse"]
-TABS = ["Dashboard", "Breach Explainer", "Weekly Brief", "Auto-Triage (Rule-Based)", "LLM Health"]
+TABS = ["Dashboard", "Breach Explainer", "Weekly Brief", "Auto-Triage (Rule-Based)", "LLM Health", "Breach Risk"]  # the trial skips the third: it asks the AI
 PERIODS = {"Manager": ("All data", None), "Service desk": ("Last 7 days", 7), "Team lead": ("Last 30 days", 30)}
 
 
@@ -206,7 +206,8 @@ def full_plan(number=1):
             ask = [q["id"] for q in SETS[number] if q["user"] == user and q["day"] == day]
             plan.append({"user": user, "day": day, "ask": ask, "report": day == 5 and bool(ask),
                          "repeat": [REPEATS[number][user, day]] if (user, day) in REPEATS[number] else [],
-                         "tabs": [TABS[(day - 1 + n) % len(TABS)]]})
+                         # Six tabs in five days: two on the last day
+                         "tabs": [TABS[(day - 1 + n) % len(TABS)]] + ([TABS[(day + n) % len(TABS)]] if day == DAYS[-1] else [])})
     return plan
 
 
@@ -214,6 +215,20 @@ def trial_plan():
     """3 questions: a table, one that must be refused, and the table again. No Weekly Brief, it asks the AI."""
     return [{"user": "Team lead", "day": 1, "ask": ["T08"], "report": False, "repeat": [], "tabs": TABS[:2]},
             {"user": "Team lead", "day": 2, "ask": ["T04"], "report": True, "repeat": ["T08"], "tabs": TABS[3:]}]
+
+
+def risk_numbers(df):
+    """What the Breach Risk tab must show under Now, worked out here and not with the app's rule:
+    ({open ticket: prediction}, the share that breached of the finished tickets that reached 75% and 90%)."""
+    now = max(pd.to_datetime(df[c]).max() for c in ("created_at", "first_response_at", "resolved_at"))
+    done = df["status"].isin(["Resolved", "Closed"])
+    used = (now - df["created_at"]) / pd.Timedelta(minutes=1) / df["resolution_sla_target_mins"]
+    level = used.map(lambda u: "Already late" if u > 1 else "Likely to breach" if u >= 0.9 else "Watch" if u >= 0.75 else "On track")
+    shares = []
+    for mark in (75, 90):
+        reached = df[done & (df["actual_resolution_mins"] * 100 >= mark * df["resolution_sla_target_mins"])]
+        shares.append(f"{reached.late.sum()} of {len(reached)} ({100 * reached.late.mean():.0f}%)")
+    return dict(zip(df.ticket_id[~done], level[~done])), shares
 
 
 def expected_answers(df, questions=SET_1):
@@ -664,6 +679,13 @@ def use_tab(page, tab, user, df):
         panel(page).get_by_text("Suggested Resolution").wait_for(timeout=15_000)
         team = metrics(page).get("Suggested Team")
         return [("Team for a VPN ticket", "Infrastructure Team", team, team == "Infrastructure Team")]
+    if tab == "Breach Risk":
+        wanted, shares = risk_numbers(df)
+        rows = list(csv.DictReader(io.StringIO(download_table(page))))
+        shown, body = {r["Ticket"]: r["Prediction"] for r in rows}, panel(page).inner_text()
+        return [("Open tickets with the right prediction", len(wanted), sum(wanted.get(k) == v for k, v in shown.items()), shown == wanted),
+                ("Tickets without a reason", 0, sum(not r["Reason"] for r in rows), all(r["Reason"] for r in rows))] + [
+                (f"Right after {mark}%", s, "found" if s in body else "not found", s in body) for mark, s in zip((75, 90), shares)]
     rate = metrics(page).get("Error Rate", "-")  # every call in staging's log, also from before this run
     value = parse_cell(rate)
     return [("Error Rate", "under 5%", rate, isinstance(value, float) and value < 5)]

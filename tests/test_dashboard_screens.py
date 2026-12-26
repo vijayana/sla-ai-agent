@@ -3,7 +3,9 @@ import os
 import sqlite3
 import time
 
+import pandas as pd
 import pytest
+import streamlit as st
 
 import ask_data
 import executive_brief
@@ -199,3 +201,80 @@ def test_the_version_stands_alone_and_the_data_is_named(at):
     """The simulated pilot looks for exactly "Version x.y.z" before it starts."""
     captions = [c.value for c in at.caption]
     assert f"Version {APP_VERSION}" in captions and "Data: demo tickets" in captions
+
+
+# ---------- Breach Risk (LL-40) ----------
+
+def risk_table(at):
+    return next((d.value for d in at.dataframe if "Prediction" in d.value.columns), None)
+
+
+def look_back(at, day, clock="12:00"):
+    at.radio(key="risk_view").set_value("Look back")
+    at.run()
+    at.date_input(key="risk_day").set_value(pd.Timestamp(day).date())
+    at.time_input(key="risk_time").set_value(pd.Timestamp(f"{day} {clock}").time())
+    at.run()
+    assert not at.exception
+
+
+def test_breach_risk_now(at):
+    """INC-4 was opened on 28 Nov 12:00 with 8 hours; the latest time in the data is 29 Nov 15:30."""
+    table = risk_table(at)
+    assert table["Ticket"].tolist() == ["INC-4"] and "What happened" not in table
+    assert table["Reason"].tolist() == ["Open for 27.5 hours. The target was 8.0 hours."]
+    assert "29 Nov 2026 at 15:30, the latest time in the data" in texts(at.caption)
+    assert "more open" not in texts(at.caption)  # INC-4 is stored as Breached, so the Dashboard counts it already
+
+
+def test_looking_back(at):
+    look_back(at, "2026-11-23", "12:30")
+    table = risk_table(at)
+    assert table[["Ticket", "Prediction", "What happened"]].values.tolist() == [["INC-1", "Watch", "Breached"]]  # 210 of 240 minutes: 87%
+    look_back(at, "2026-11-23", "12:45")
+    assert risk_table(at)["Prediction"].tolist() == ["Likely to breach"]
+    look_back(at, "2026-09-20")
+    assert risk_table(at) is None and "No tickets were open" in texts(at.info)
+
+
+def test_the_score_on_the_tab(at):
+    [table] = [t.value for t in at.table]
+    assert table["Reached it, and then breached"].tolist() == ["1 of 2 (50%)", "1 of 2 (50%)"]  # INC-1, and INC-7 stored as At Risk after 2000 of 1440
+    assert "1 of 7 (14%) finished tickets the stored result does not fit" in texts(at.warning)
+
+
+def change(at, sql):
+    with sqlite3.connect("itsm.db") as c:
+        c.execute(sql)
+    c.close()
+    st.cache_data.clear()
+    at.run()
+    assert not at.exception
+
+
+def test_both_tabs_name_the_late_open_tickets(at):
+    change(at, "UPDATE tickets SET resolution_sla_status = 'At Risk' WHERE ticket_id = 'INC-4'")
+    note = "1 more open ticket is past the resolution target and not in the 1 breached"
+    assert texts(at.caption).count(note) == 2
+
+
+@pytest.mark.parametrize("stored", ["At Risk", "Breached"])
+def test_every_tab_works_with_a_ticket_without_a_first_response(at, stored):
+    change(at, f"UPDATE tickets SET first_response_at = NULL, actual_response_mins = NULL, response_sla_status = '{stored}' WHERE ticket_id = 'INC-4'")
+    assert risk_table(at)["Ticket"].tolist() == ["INC-4"]
+    widget(at.selectbox, "Pick Ticket ID:").select("INC-4")  # Breached on resolution
+    at.run()
+    assert "First Response: not yet" in texts(at.markdown) and "NaT" not in texts(at.markdown)
+    assert ("No first response yet (target 30 mins)" in texts(at.info)) is (stored == "Breached")
+    click(at, "✨ Generate Weekly Brief")
+    assert "Executive Summary" in texts(at.subheader)
+    triage(at, "VPN", "vpn connectivity drops")
+    assert metric(at, "Suggested Team") == ["Infrastructure Team"]
+
+
+def test_an_average_response_time_leaves_that_ticket_out(app):  # noqa: F811
+    at, chat = app
+    change(at, "UPDATE tickets SET actual_response_mins = NULL WHERE ticket_id = 'INC-4'")
+    chat.reply = "SELECT AVG(actual_response_mins) AS average FROM tickets"
+    ask(at, "What is the average response time?")
+    assert metric(at, "average") == ["37.14"]  # (40 + 10 + 60 + 100 + 5 + 30 + 15) / 7

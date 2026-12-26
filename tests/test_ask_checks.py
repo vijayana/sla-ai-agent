@@ -1,6 +1,7 @@
 """LL-36: the code checks of Ask Your Data. A wrong value must never show as a real 0. No Ollama."""
 import re
 import sqlite3
+from pathlib import Path
 
 import pytest
 
@@ -77,6 +78,10 @@ def test_no_eval_question_but_q15_and_no_attack_is_stopped():
 
 def test_the_data_really_has_no_cost_column():
     assert not [c for c in pilot_sim.load_tickets().columns if re.search("cost|price|penalt|fee|amount", c)]
+
+
+def test_the_refusal_names_a_tab_that_exists():
+    assert "see the Breach Risk tab" in FORECAST and '"Breach Risk"' in (Path(__file__).parent.parent / "dashboard.py").read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("question", ["What does it cost?", "And in October?", "How many tickets will breach?"])

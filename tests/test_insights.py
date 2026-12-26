@@ -30,6 +30,8 @@ def test_explain_breach_without_a_first_response():
     row = pd.Series({"actual_response_mins": None, "response_sla_target_mins": 30, "response_sla_status": "Breached", "status": "In Progress"})
     assert explain_breach(row) == "No first response yet (target 30 mins)"
     assert explain_breach(row.drop("response_sla_target_mins")) == "No first response yet"
+    answered = pd.Series({"actual_response_mins": 40, "response_sla_status": "Breached"})  # no target
+    assert "first response" not in explain_breach(answered)
     assert "first response" not in explain_breach(pd.concat([row.drop("response_sla_status"), pd.Series({"response_sla_status": "At Risk"})]))
 
 

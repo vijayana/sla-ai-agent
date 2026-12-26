@@ -3,8 +3,10 @@ import ast
 import re
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
+import breach_risk
 import llm_eval
 import pilot_sim as sim
 
@@ -67,6 +69,15 @@ def test_every_question_has_one_clear_answer(expected):
 def test_brief_numbers_match_the_known_periods(tickets):
     assert sim.brief_numbers(tickets, None) == (300, 53)
     assert sim.brief_numbers(tickets, 7) == (21, 5)  # quality_ll32.csv, brief-7d
+
+
+def test_the_breach_risk_numbers_match_the_app(tickets):
+    df = tickets.assign(**{c: pd.to_datetime(tickets[c]) for c in ("created_at", "first_response_at", "resolved_at")})
+    now = breach_risk.data_now(df, pd.Timestamp("2026-12-26"))
+    shown, result = breach_risk.risk(df, now, now), breach_risk.score(df, now)
+    wanted, shares = sim.risk_numbers(tickets)
+    assert wanted == dict(zip(shown["Ticket"], shown["Prediction"])) and set(wanted.values()) == {"Already late"} and len(wanted) == 6
+    assert shares == [breach_risk.share(m["breached"], m["reached"]) for m in result["marks"].values()]
 
 
 def test_every_user_uses_every_tab_and_reports_once():

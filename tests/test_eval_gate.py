@@ -191,6 +191,7 @@ def test_committed_score_file_holds_no_prompts_answers_or_data():
 ENTRY_POINTS = ["dashboard.py", "rag_answer.py", "llm_eval.py", "redteam_eval.py", "quality_eval.py"]
 NOT_FINGERPRINTED = {
     "dashboard.py": "UI only: calls functions from fingerprinted files",
+    "breach_risk.py": "rules without AI, shown on its own tab; tests/test_breach_risk.py checks its numbers",
     "llm_log.py": "logs calls; does not change prompts or answers",
     "auto_triage.py": "rule-based keyword matching for the Auto-Triage tab; feeds no prompt",
     "feedback.py": "stores wrong-answer reports in feedback.db; feeds no prompt",

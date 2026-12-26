@@ -21,10 +21,10 @@ DATES = ["created_at", "first_response_at", "resolved_at"]
 
 def data_now(tickets, clock):
     """The latest time in the data: a ticket file is a snapshot. Times more than a day after the computer's clock are typing
-    errors (one day, because the file may come from another time zone). None without any time."""
+    errors (one day, because the file may come from another time zone). The clock itself if there is no time at all."""
     times = pd.concat([tickets[c] for c in DATES]).dropna()
     times = times[times <= clock + pd.Timedelta(days=1)]
-    return times.max() if len(times) else None
+    return times.max() if len(times) else clock
 
 
 def _level(minutes, target):
