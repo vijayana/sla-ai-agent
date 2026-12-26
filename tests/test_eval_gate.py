@@ -109,7 +109,7 @@ def test_tuned_below_all_fails():
     scores = good()
     scores["llm_eval"]["failed"] = ["Q06"]
     [problem] = gate.check(scores)
-    assert "tuned 38/39, need 39/39 (failed Q06)" in problem
+    assert "tuned 40/41, need 41/41 (failed Q06)" in problem
 
 
 def test_failed_list_not_recorded_fails():

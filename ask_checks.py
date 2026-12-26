@@ -1,6 +1,7 @@
 # ask_checks.py - Code checks for Ask Your Data (LL-36, LL-37, LL-38). Text only: no database, no LLM.
 # ask_data.py uses them before the LLM is asked and before its SQL runs.
 import re
+from datetime import date, timedelta
 from typing import NamedTuple
 
 # A text value compared with one of these must exist, or the answer is a false 0. Value: how the user reads it
@@ -32,6 +33,8 @@ NO_YEAR = ("I can't answer that: the data holds '{}' in more than one year. "
            "Say the year too, for example 'October 2026'")
 UNCLEAR_TIME = ("I can't answer that: it is not clear if you mean the time to the first reply or the time to resolve. "
                 "Say which one, for example 'took more than 3 days to resolve'")
+CLOCK = ("I can't answer that: the AI counted from today's date, and the ticket data can be older than that. "
+         "Ask with exact dates, for example 'tickets from 1 to 15 November 2026'")
 UNCLEAR_LENGTH = ("I can't answer that: I can't read for certain which length of time you mean. "
                   "Say it with a number and 'more than' or 'less than', for example 'took more than 3 days to resolve'")
 WRONG_TIME = ("I can't answer that: the AI did not compare the tickets with the time in your question. "
@@ -470,6 +473,82 @@ def understood(question, names):
     if meaning:
         q = q.replace(meaning[0], " ")
     return only_plain_words(_STATUS_WORDS.sub(" ", _SLA_WORDS.sub(" ", q)), names)
+
+
+# ---------- Dates (LL-40) ----------
+
+DATE_COLUMNS = {"created_at", "first_response_at", "resolved_at"}
+# Not plain, but no reason for a date filter either. With any other unknown word the filter stays: "octber", "recent"
+_NOT_A_DATE = set("""csat score scores rating ratings satisfaction percentage percentages percent pct rate rates share id ids top bottom there still
+through meaning answer name number just happiest unhappiest happy unhappy busiest closed resolved finished completed done breaches sla""".split())
+_PER_PERIOD = re.compile(r"\b(per|by|each|every|which|what|a)\s+(day|week|month|quarter|year)\b")
+_PERIOD = re.compile(rf"\b(day|week|month|quarter|year)s?\b|\b{_MONTH.pattern}\b|\d")
+
+
+def no_date_asked(question, names):
+    """Is it certain that the question asks for no date or period? Any doubt gives False, and the filter stays."""
+    q = " ".join(question.lower().split())
+    if not understood(q, names | _NOT_A_DATE):
+        return False
+    q = _AMOUNT.sub(lambda m: m[0] if _NOT_A_LENGTH.search(q[:m.start()]) or re.match(r"\s+(ago|old)\b", q[m.end():]) else "#", q)
+    return not _PERIOD.search(re.sub(r"\bp[1-4]\b|\btop \d+\b", "#", _PER_PERIOD.sub("#", q)))
+
+
+def is_date_filter(part):
+    """Does this condition limit one date column? Not "has an end" (IS NOT NULL) and not a length of time."""
+    code = plain_sql(part)[0]
+    return len(columns_in(part) & DATE_COLUMNS) == 1 and not re.search(r"\bis (not )?null\b|\bjulianday\b|_mins\b", code)
+
+
+def uses_clock(sql):
+    """Does the SQL ask what day it is today? A date function without a date does so too."""
+    code, values = plain_sql(sql)
+    return (any(v[1:-1].strip().lower() == "now" for v in values)
+            or bool(re.search(r"\bcurrent_(date|time|timestamp)\b|\b(date|time|datetime|julianday|unixepoch)\(\s*\)|\bstrftime\(\s*:\d+:\s*\)", code)))
+
+
+def _names_day(q, day):
+    """Is this day itself in the question: "1 November", "Nov 1st", "1 to 15 November", "2026-11-01", "1/11"?"""
+    year, month, d = day.split("-")
+    name, n, m = _MONTHS[int(month) - 1] + r"[a-z]*", rf"0?{int(d)}(?:st|nd|rd|th)?", int(month)
+    return bool(re.search(rf"(?<!\d){n}(\s*(to|and|until|till|-)\s*(the\s+)?\d+[a-z]*)?(\s+of)?\s+{name}\b|\b{name}\.?\s+(the\s+)?{n}(?!\w)"
+                          rf"|(?<!\d){day}|(?<![\d./-])(0?{int(d)}[./-]0?{m}|0?{m}[./-]0?{int(d)})(?!\d)", q))
+
+
+_PLAIN_DATE = r"['\"](\d{4}-(?:0[1-9]|1[0-2])-\d\d)(?:[ T]00:00(?::00(?:\.0+)?)?)?['\"]"
+_ONE_DATE = rf"(?:{_PLAIN_DATE}|date(?:time)?\(\s*{_PLAIN_DATE}\s*\))"
+_DATE_COMPARED = re.compile(
+    rf"(?<![\w.])((?:\w+\.)?(?:{'|'.join(sorted(DATE_COLUMNS))}))\s*"
+    rf"(?:(not\s+)?between\s+('[^']*'|\"[^\"]*\"|date(?:time)?\(\s*'[^']*'\s*\))\s+and\s+{_ONE_DATE}|(<=|==?|>(?!=))\s*{_ONE_DATE})", re.I)
+
+
+def fix_dates(question, sql):
+    """Whole days: '2026-10-31' is 00:00 on that day, so "<= '2026-10-31'" loses the 31st. Only <=, = , > and the end of
+    BETWEEN are wrong with a plain date; >=, < and dates with another time stay as they are.
+    The first of a month that the question does not name is the edge of a whole month, not a day that was asked for.
+    shortcut: not IN, not the date written first, not DATE('x', '+1 month'); add them when the AI writes them."""
+    q = " ".join(question.lower().split())
+
+    def fix(m):
+        try:
+            date.fromisoformat(m[4] or m[5] or m[7] or m[8])
+        except ValueError:  # 31 November
+            return m[0]
+        column, no, start, sign = m[1], m[2], m[3], m[6]
+        day = m[4] or m[5] or m[7] or m[8]
+        named = _names_day(q, day)
+        edge = day.endswith("-01") and not named
+        if sign and sign.startswith("="):
+            return f"DATE({column}) = '{day}'"
+        if sign == ">":  # "after 5 October" and "in October" written as > 30 September; not "from 5 October" or "the last 3 days"
+            month_end = (date.fromisoformat(day) + timedelta(days=1)).day == 1
+            leave_out = not edge and (re.search(r"\b(after|later than)\b", q) or month_end and not named)
+            return f"DATE({column}) > '{day}'" if leave_out else f"{column} >= '{day}'"
+        out = edge or named and not start and re.search(r"\b(before|earlier than|prior to)\b", q)
+        end = f"{column} < '{day}'" if out else f"DATE({column}) <= '{day}'"
+        return f"{'NOT ' if no else ''}({column} >= {start} AND {end})" if start else end
+
+    return _DATE_COMPARED.sub(fix, sql)
 
 
 _CASE = re.compile(r"\bcase when (.+?) then 1(?:\.0)?(?: else (?:0(?:\.0)?|null))? end\b", re.I)
