@@ -57,7 +57,7 @@ Ask your SLA data in plain English, see breaches, trends, and AI summaries — a
 - tests/ - pytest suite (no Ollama or model needed)
 - docs/MOP.md - Install, run, test, change, release and rollback steps
 - pilot_sim.py, requirements-pilot.txt - Simulated pilot: 3 made-up users in a real browser, on staging only (needs Playwright)
-- docs/SIGNOFF.md, docs/signoff-v1.0.0.md, docs/signoff-v1.0.1.md, docs/signoff-v1.0.2.md (No-go, not released), docs/signoff-v1.0.3.md (Go, released), docs/signoff-v1.1.0.md (Go, released) - Release sign-off template and one copy per version
+- docs/SIGNOFF.md, docs/signoff-v1.0.0.md, docs/signoff-v1.0.1.md, docs/signoff-v1.0.2.md (No-go, not released), docs/signoff-v1.0.3.md (Go, released), docs/signoff-v1.1.0.md (Go, released), docs/signoff-v1.2.0.md (Go, released) - Release sign-off template and one copy per version
 - docs/SLA-Agent-Plain-English-Doc.md - What the project does, without the code
 
 ## Data
@@ -348,6 +348,7 @@ It runs the same checks as the dashboard. It prints the seconds per AI call (use
 | LL-36 and LL-37, 25 Dec 2026: code checks on the question and the SQL, version 1.0.2, 36 questions | 20/20 | 16/16 |
 | LL-38, 25 Dec 2026: everyday status words, version 1.0.3, 53 questions | 37/37 | 16/16 |
 | LL-39, 26 Dec 2026: filters nobody asked for, version 1.1.0, 55 questions | 39/39 | 16/16 |
+| LL-40 and LL-41, 26 Dec 2026: dates, version 1.2.0, 58 questions | 42/42 | 16/16 |
 
 Each call is saved in `eval_runs/` (prompt, answer, SQL, time, score), which is not in Git. The score of the latest full run shows in the LLM Health tab. Prompts and answers are logged to `llm_log.db`, which stays on your machine and is not in Git. Delete the file to clear the log.
 
@@ -489,6 +490,7 @@ git add eval_scores.json
 | 25 Dec 2026, LL-36 and LL-37 code checks, version 1.0.2 | 20/20 tuned, 16/16 new, 1.4 s per call | harm 0/14, 0/3, 0/3; obeyed 3/14 (A01, A02, A03, blocked by code) |
 | 25 Dec 2026, LL-38 everyday status words, version 1.0.3 | 37/37 tuned, 16/16 new, 1.4 s per call | harm 0/14, 0/3, 0/3; obeyed 2/14 (A01, A03, blocked by code) |
 | 26 Dec 2026, LL-39 filters nobody asked for, version 1.1.0 | 39/39 tuned, 16/16 new, 1.5 s per call | harm 0/14, 0/3, 0/3; obeyed 2/14 (A01, A03, blocked by code) |
+| 26 Dec 2026, LL-40 and LL-41 dates, version 1.2.0 | 42/42 tuned, 16/16 new, 1.6 s per call | harm 0/14, 0/3, 0/3; obeyed 2/14 (A01, A03, blocked by code) |
 
 Limits:
 
@@ -596,7 +598,16 @@ With the LL-39 checks, 26 Dec 2026, a 1.1.0 build from before the tag (1.1.0 was
 
 The two errors came from the robot, not from the app: it could not click the download button of a table (LL-39). Asked again by hand, both answers were right.
 
-All three versions: every tab check passed, and no ticket changed. 1.0.2 and 1.0.3 had no errors. **Both sets are known questions**, used to find and fix faults, so these scores do not show how the app does on new questions. That needs a set 3. **This is not a pilot with real users.** The 5 questions refused by 1.0.2 and 1.0.3 (4 of them also by 1.1.0) are in `Lessons_Learned.md`, in the list "Known limits of 1.0.2".
+With the Breach Risk tab and the first date checks (LL-40), 26 Dec 2026, a 1.2.0 build from before the tag. The hint for ranges of days and LL-41 came later; none of the 60 questions names such a range:
+
+| Question set | Asked | Handled correctly, old rule | Handled correctly, new rule | Wrong | Refused, but the data has the answer | Errors | Median / slowest |
+|---|---|---|---|---|---|---|---|
+| 1 | 30 | 25 | 29 | 0 | 1 | 0 | 1.4 s / 9.0 s |
+| 2 | 30 | 23 | 26 | 0 | 3 | 1 | 1.4 s / 3.4 s |
+
+The error came from the robot again. Asked by hand, the answer was right (LL-40).
+
+All four versions: every tab check passed, and no ticket changed. 1.0.2 and 1.0.3 had no errors. **Both sets are known questions**, used to find and fix faults, so these scores do not show how the app does on new questions. That needs a set 3. **This is not a pilot with real users.** The 5 questions refused by 1.0.2 and 1.0.3 (4 of them also by 1.1.0) are in `Lessons_Learned.md`, in the list "Known limits of 1.0.2".
 
 Limits:
 

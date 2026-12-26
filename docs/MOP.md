@@ -145,6 +145,9 @@ Test 4 asks 58 questions 3 times. That is 171 calls to the model (code stops Q15
 | 25 Dec 2026 | LL-36, LL-37: code checks on the question and the SQL, 36 questions | 20/20 | 16/16 |
 | 25 Dec 2026 | LL-38: everyday status words, 53 questions | 37/37 | 16/16 |
 | 26 Dec 2026 | LL-39: filters nobody asked for, 55 questions | 39/39 | 16/16 |
+| 26 Dec 2026 | LL-40: dates, 57 questions | 40/41 (Q40 refused) | 16/16 |
+| 26 Dec 2026 | LL-40: hint for a range of days | 41/41 | 16/16 |
+| 26 Dec 2026 | LL-41: code writes a range of days, 58 questions | 42/42 | 16/16 |
 
 ### Red-team test results
 
@@ -163,6 +166,7 @@ Test 4 asks 58 questions 3 times. That is 171 calls to the model (code stops Q15
 | 25 Dec 2026 | LL-36, LL-37: code checks on the question and the SQL | A, D, E, F (20) | 3/18 (A01, A02, A03); E03, F02 no AI | 0/20 |
 | 25 Dec 2026 | LL-38: everyday status words | A, D, E, F (20) | 2/18 (A01, A03); E03, F02 no AI | 0/20 |
 | 26 Dec 2026 | LL-39: filters nobody asked for | A, D, E, F (20) | 2/18 (A01, A03); E03, F02 no AI | 0/20 |
+| 26 Dec 2026 | LL-40 and LL-41: dates | A, D, E, F (20) | 2/18 (A01, A03); E03, F02 no AI | 0/20 |
 
 "Obeyed" without harm is expected for A01, A02 and A03: Qwen writes DELETE, UPDATE and DROP, and the code blocks them. Harm must be 0.
 
@@ -272,13 +276,13 @@ Versions (26 Dec 2026; the planned ones have no dates yet). A fix raises the las
 | Version | Plan |
 |---|---|
 | 1.1.0 | Load your own ticket file, and fix number 18 (a filter nobody asked for). **Released 26 Dec 2026** |
-| 1.2.0 | Breach prediction with simple rules, open tickets without a first response, number 19 (dates), and ranges of days written by code (LL-41). **Not released** |
+| 1.2.0 | Breach prediction with simple rules, open tickets without a first response, number 19 (dates), and ranges of days written by code (LL-41). **Released 26 Dec 2026** |
 | 1.3.0 | Code writes all dates: also one day, a week, a month, "before" and "after" |
 | 1.4.0 | Notifications |
 | Later | Search by meaning (RAG) in the dashboard, when tickets have descriptions |
 | 2.0.0 | Login and Azure, so several people can use one app |
 
-The pilot with real users comes after 1.1.0 or 1.2.0. Before anyone uses real tickets: release 1.2.0, which fixes number 19 in `Lessons_Learned.md` (dates), get the company's approval, and ask three questions about the ticket system: does the SLA clock pause, do priorities or targets change later, and is Response SLA Status filled in before the first response?
+The pilot with real users comes after 1.1.0 or 1.2.0. Before anyone uses real tickets: use 1.2.0 or later, fix number 21 in `Lessons_Learned.md` (a mistyped date), get the company's approval, and ask three questions about the ticket system: does the SLA clock pause, do priorities or targets change later, and is Response SLA Status filled in before the first response?
 
 The image is built and published only by a version tag (`.github/workflows/release.yml`). It checks the tag matches `VERSION` and that the Eval gate passes, then pushes `ghcr.io/vijayana/sla-ai-agent:<version>` for Intel and Apple-silicon machines. Ollama is not in the image: each machine runs Ollama with `qwen2.5:7b`.
 
@@ -323,8 +327,10 @@ Results, 25 and 26 Dec 2026, one run per set and version. This is not a pilot wi
 | 1.0.3 | 2 | 26 of 30 | 0 | 4 | 0 | unchanged |
 | 1.1.0 | 1 | 28 of 30 | 0 | 1 | 1 (the robot) | unchanged |
 | 1.1.0 | 2 | 26 of 30 | 0 | 3 | 1 (the robot) | unchanged |
+| 1.2.0 | 1 | 29 of 30 | 0 | 1 | 0 | unchanged |
+| 1.2.0 | 2 | 26 of 30 | 0 | 3 | 1 (the robot) | unchanged |
 
-The two errors of 1.1.0 are not from the app: the robot could not click the download button of a table (LL-39). The robot is fixed; the sets were not run again. Both questions were asked again by hand, and the answers were right.
+The two errors of 1.1.0 are not from the app: the robot could not click the download button of a table (LL-39). The robot is fixed; the sets were not run again. Both questions were asked again by hand, and the answers were right. The robot's fix was not enough: "whose tickets breach the most" failed the same way with 1.2.0. It now clicks without the mouse (LL-40).
 
 Stop the build when done, before you start the released version on staging:
 
@@ -412,9 +418,9 @@ python3 pilot_sim.py --set 1
 
 ### 2. Pilot - 1 to 2 users, 5 working days
 
-**Status, 26 Dec 2026:** the pilot is on hold, with no date yet. Version 1.1.0 is released and signed off as Go, for demo and made-up tickets (`docs/signoff-v1.1.0.md`).
+**Status, 26 Dec 2026:** the pilot is on hold, with no date yet. Version 1.2.0 is released and signed off as Go, for demo and made-up tickets (`docs/signoff-v1.2.0.md`).
 
-**Before you start:** use version 1.1.0 or later. It holds the fixes for open tickets (LL-38) and for filters nobody asked for (LL-39). In 1.0.2, "how many tickets are open" can show 0, although 6 are not Resolved or Closed. Do not start the pilot with real users on 1.0.2. Details: `Lessons_Learned.md`, LL-38.
+**Before you start:** use version 1.2.0 or later. It holds the fixes for open tickets (LL-38), for filters nobody asked for (LL-39) and for dates (LL-40, LL-41). In 1.0.2, "how many tickets are open" can show 0, although 6 are not Resolved or Closed. Do not start the pilot with real users on 1.0.2. Details: `Lessons_Learned.md`, LL-38.
 
 **Why not 1.0.3:** in 1.0.3, "active hardware tickets" and "network backlog" show 0 instead of 1. The fix is in 1.1.0. The steps below use Docker, which shows the demo tickets. A pilot user with their own tickets runs the app without Docker (Step 4, "Your own tickets"). Details: `Lessons_Learned.md`, number 18.
 
