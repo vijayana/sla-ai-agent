@@ -462,16 +462,20 @@ def _unasked_filters(question, sql):
         others = (set(CHECKED_COLUMNS) | FILTER_COLUMNS) - named_filters(question) - named - unasked
     time_only, unasked = unasked, unasked | others
     dates = DATE_COLUMNS if query.parts and no_date_asked(question, _all_name_words()) else set()
+    stored = {c.lower() for c in run_query("SELECT * FROM tickets LIMIT 1").columns} if dates else set()
     found, keep = set(), []
     for part in query.parts:
         columns = columns_in(part)
-        if columns & dates and is_date_filter(part):
+        sides = re.split(r"\bor\b", part, flags=re.I)
+        if columns & dates and any(map(is_date_filter, sides)):
+            if not all(map(is_date_filter, sides)) or columns & stored - DATE_COLUMNS:
+                return None, sql  # removing the date would also remove another condition
             found |= columns & dates
             continue
         # "Compliance tickets": too general for named_values, but it is a word of the value
         if not columns & unasked or not columns & time_only and _replaces(question, set(), part):
             keep.append(part)
-        elif re.search(r"\bor\b", part, re.I) and any(not columns_in(p) & unasked for p in re.split(r"\bor\b", part, flags=re.I)):
+        elif re.search(r"\bor\b", part, re.I) and any(not columns_in(p) & unasked for p in sides):
             return None, sql  # one side is a filter that was asked for
         else:
             found |= columns & unasked

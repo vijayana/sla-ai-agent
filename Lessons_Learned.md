@@ -520,6 +520,7 @@ Fix: Code removes a date range if the question surely asks for none, and correct
 A first plan was wrong: `DATE(created_at)` everywhere gives 119 or 123 for October, not 122. The reviewer found it. `>=` and `<` were right and stay. The first of a month that the question does not name is the edge of a month, not a day.
 A second one too: "the last 3 days" as `> '2026-11-26'` was right, and a stricter `>` lost a day. An older test caught it. Now a day is left out only with "after", or if it is the last of a month that is not named.
 Proof: Tests first: 120 failed before the fix. On 161 saved question and SQL pairs, 4 answers changed. All 4 were wrong before: a month filter nobody asked for, in Q09 and Q10.
+Found in the review: `(category = 'Network & Connectivity' OR created_at >= '2026-11-01')` was removed completely, so "how many network tickets" gave 300 instead of 40. Now a date mixed with another condition in one part, with OR or in brackets with AND, is refused. Two dates with OR are still removed.
 Known limits: An unknown word keeps the range. A date inside a percentage is not seen. `IN ('2026-10-15')`, a date written before the column, and `DATE(created_at) >= '2026-10-01 00:00:00'` written by the AI are not corrected; none is in the saved runs.
 
 Gap 3: An open ticket without a first response could not be loaded. Now it can. Breach Explainer says "No first response yet".

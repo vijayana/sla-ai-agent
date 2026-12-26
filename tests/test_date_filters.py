@@ -190,6 +190,21 @@ def test_a_condition_that_is_no_date_range_stays(demo, monkeypatch):  # noqa: F8
     assert ask_data._unasked_filters("how many tickets", done) == (set(), done)
 
 
+@pytest.mark.parametrize("where", [
+    f"({NETWORK} OR created_at >= '2026-11-01')", f"(created_at >= '2026-11-01' OR {NETWORK})", f"{NETWORK} OR created_at >= '2026-11-01'",
+    f"({NETWORK} AND created_at >= '2026-11-01')", "(csat_score_1_5 = 1 AND created_at >= '2026-11-01')",
+    f"{NETWORK} AND (created_at >= '2026-11-01' OR resolved_at IS NULL)"])
+def test_a_date_mixed_with_another_condition_is_refused(demo, monkeypatch, where):  # noqa: F811
+    """Removing the whole part would also remove the category: 300 instead of 40."""
+    rows, error, calls = ask(monkeypatch, "how many network tickets", count(where))
+    assert (rows, str(error), calls) == (None, ask_checks.UNASKED_FILTER, 1)
+
+
+@pytest.mark.parametrize("dates", ["(created_at < '2026-10-01' OR created_at >= '2026-11-01')", "(created_at < '2026-10-01' OR resolved_at >= '2026-11-01')"])
+def test_two_dates_with_or_are_removed(demo, monkeypatch, dates):  # noqa: F811
+    assert ask(monkeypatch, "how many network tickets", count(f"{NETWORK} AND {dates}")) == ([[40]], None, 1)
+
+
 @pytest.mark.parametrize("extra,told", [("created_at >= '2026-11-01'", True), (WHOLE_RANGE, False)])
 def test_a_second_try_may_drop_the_range(more, monkeypatch, extra, told):
     """Told to, if the range loses tickets. The whole range loses none, but dropping it is no reason to refuse."""
