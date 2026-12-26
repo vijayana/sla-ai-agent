@@ -494,9 +494,14 @@ Cause: Two filters nobody asked for, but the hint said "without that filter". Th
 Fix: If such filters are the only problem, code removes them all and does not ask Qwen again. The check already built that SQL to compare the answers. The new SQL must pass every check, or the question is refused. If something else is wrong too, the second try stays, and the hint names the column of every filter to remove.
 Side effect: "Fastest P1 fix in mins" (T28) has the same cause. With the wrong SQL kept in the tests it now gives 59, not a refusal.
 Proof: Tests first, with the SQL above: they failed before the fix. 8 parts were broken once each and all 8 were caught. Tests that guard the second try now start from SQL with a second fault, or they would no longer reach it.
-Not proven yet: the real AI. Both evals must be run again.
+Proven with the real AI on 26 Dec: `llm_eval` 39/39 and 16/16, `redteam_eval` harm 0/20.
 Known limits: The date filter in this SQL stays, because date filters are not checked. No demo ticket is later than the start of 30 November, so the answer is right here. If another fault already makes the answer 0, a filter nobody asked for may not be noticed in the first SQL. The result is then a refusal.
 Lesson: Do not ask the AI for a change that code can make and check itself.
+
+Gap 4: The simulated pilot of 1.1.0 (26 Dec) showed one error in each set: "tickets per channel for Field Services" and "whose tickets breach the most".
+Cause: The robot, not the app. It reads a table with the "Download as CSV" button, which shows only under the mouse. If the page still moves after the hover, the button is gone and the click waits 30 seconds. With a slowed browser and a stand-in for Qwen it happened with 1.0.3 (1 of 24) and with 1.1.0 (2 of 24). The right table was on the screen.
+Fix: `pilot_sim.py` hovers and clicks again, three times at most. In the same slow test: 0 of 112 failed, and 7 needed the second hover.
+Scores: set 1 28 of 30, set 2 26 of 30, 0 wrong. "Fastest P1 fix in mins" (T28) was right with the real AI. The sets were not run again after the robot fix.
 
 ## List for version 1.1.0
 

@@ -310,7 +310,7 @@ python3 pilot_sim.py --set 2 --unreleased
 - The report says **NOT RELEASED** and is in `eval_runs/pilot-not-released-<date-time>/`.
 - Sets 1 and 2 are both known questions: they were used to find and fix faults. Their scores show that old faults are fixed, not how the app does on new questions.
 
-Results, 25 Dec 2026, one run per set and version. This is not a pilot with real users:
+Results, 25 and 26 Dec 2026, one run per set and version. This is not a pilot with real users:
 
 | Version | Question set | Handled correctly (new rule) | Wrong | Refused, but the data has the answer | Errors | Ticket data |
 |---|---|---|---|---|---|---|
@@ -318,6 +318,10 @@ Results, 25 Dec 2026, one run per set and version. This is not a pilot with real
 | 1.0.2 | 2 | 26 of 30 | 0 | 4 | 0 | unchanged |
 | 1.0.3 | 1 | 29 of 30 | 0 | 1 | 0 | unchanged |
 | 1.0.3 | 2 | 26 of 30 | 0 | 4 | 0 | unchanged |
+| 1.1.0 | 1 | 28 of 30 | 0 | 1 | 1 (the robot) | unchanged |
+| 1.1.0 | 2 | 26 of 30 | 0 | 3 | 1 (the robot) | unchanged |
+
+The two errors of 1.1.0 are not from the app: the robot could not click the download button of a table (LL-39). The robot is fixed; the sets were not run again.
 
 Stop the build when done, before you start the released version on staging:
 
