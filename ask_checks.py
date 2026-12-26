@@ -36,6 +36,16 @@ UNCLEAR_TIME = ("I can't answer that: it is not clear if you mean the time to th
                 "Say which one, for example 'took more than 3 days to resolve'")
 CLOCK = ("I can't answer that: the AI counted from today's date, and the ticket data can be older than that. "
          "Ask with exact dates, for example 'tickets from 1 to 15 November 2026'")
+UNCLEAR_DAYS = ("I can't answer that: I can't read for certain which days you mean. "
+                "Ask about one range of days and no other date, for example 'tickets created from 1 to 15 October 2026'")
+BAD_DAYS = ("I can't answer that: one of the days does not exist, or the first day is after the last. "
+            "Check the days and give the year, for example 'from 1 to 15 October 2026'")
+WHICH_YEAR = ("I can't answer that: no ticket in the data shows which year you mean. "
+              "Say the year too, for example 'from 1 to 15 October 2026'")
+WHICH_DATE = ("I can't answer that: it is not clear if you mean the day a ticket was created or the day it was resolved. "
+              "Ask for one, for example 'tickets created from 1 to 15 October 2026' or 'tickets resolved from 1 to 15 October 2026'")
+DAYS_NOT_SET = ("I can't answer that: the AI wrote a query that I can't limit to your days for certain. "
+                "Ask in a simpler way, for example 'how many tickets were created from 1 to 15 October 2026'")
 UNCLEAR_LENGTH = ("I can't answer that: I can't read for certain which length of time you mean. "
                   "Say it with a number and 'more than' or 'less than', for example 'took more than 3 days to resolve'")
 WRONG_TIME = ("I can't answer that: the AI did not compare the tickets with the time in your question. "
@@ -520,13 +530,104 @@ _DAY = r"(?:the\s+)?\d{1,2}(?:st|nd|rd|th)?"
 _DAY_MONTH, _MONTH_DAY = rf"{_DAY}(?:\s+of)?\s+{_MONTH.pattern}\b\.?", rf"{_MONTH.pattern}\b\.?\s+{_DAY}"
 _FULL_DAY = rf"(?:\d{{4}}-\d\d-\d\d|(?:{_DAY_MONTH}|{_MONTH_DAY})(?:,?\s+\d{{4}})?)"
 _TO = r"\s*(?:to|until|till|through|-|–|(?P<and{}>and))\s*"
-_DAY_RANGE = re.compile(rf"(?<![\w./-])(?P<on>on\s+)?(?:{_FULL_DAY}{_TO.format(1)}{_FULL_DAY}|{_DAY}{_TO.format(2)}{_DAY_MONTH}|{_MONTH_DAY}{_TO.format(3)}{_DAY})(?!\w)")
+_DAY_RANGE = re.compile(rf"(?<![\w./-])(?P<on>on\s+)?(?:(?P<a1>{_FULL_DAY}){_TO.format(1)}(?P<b1>{_FULL_DAY})"
+                        rf"|(?P<a2>{_DAY}){_TO.format(2)}(?P<b2>{_DAY_MONTH})|(?P<a3>{_MONTH_DAY}){_TO.format(3)}(?P<b3>{_DAY}))(?!\w)")
 
 
 def names_day_range(question):
     """Does the question name a range of days: "1 to 15 October", "2026-10-01 to 2026-10-15"? Not months, and not
     "on the 1st and 5th": those are two days."""
     return any(not (m["on"] and (m["and1"] or m["and2"] or m["and3"])) for m in _DAY_RANGE.finditer(question.lower()))
+
+
+# ---------- A range of days: code reads it and writes the filter (LL-41) ----------
+
+_WAS_FINISHED = re.compile(r"\b(resolved|solved|closed|finished|completed|done|fixed|resolutions|closures)\b|(?<!to )\b(resolve|solve|close|finish|complete|fix)\b(?! to\b)")
+_WAS_CREATED = re.compile(r"\b(created?|raised?|logged|opened|submitted|reported|registered|arrived|received|new|(came|come|coming) in)\b")
+_DID_OPEN = re.compile(r"\bdid( \w+){1,3} open\b")
+# Not a word for created or resolved that code is sure of, or an event with a date that is not in the data
+_OTHER_EVENT = re.compile(r"\b(responded|replied|answered|acknowledged|handled|cleared|ended|concluded|wrapped up|sorted out|dealt with"
+                          r"|escalated|reopened|updated|cancell?ed|due)\b")
+_THEN = r"from|between|during|in|on|for|the|any|of|days?|dates?|period"
+_LINK = rf"(?:(?:{_THEN}|those|ones?|created|raised|opened|logged|yet|been|resolved|solved|closed|finished|completed|done|fixed|tickets?)\s+)*$"
+# Just before the range: not these days
+_NOT_THESE = re.compile(rf"(?:{_NOT}|\b(?:except|excluding|exclude|besides|other than|without|outside|before|after|since|until|till|by|up to))\s+{_LINK}")
+# Or open during these days, which is not the same as created then
+_OPEN_THEN = re.compile(rf"\b(?:open|active|outstanding|pending|ongoing|in progress|waiting|vendor)\s+(?:(?:{_THEN})\s+)*$")
+_A_SCORE = re.compile(r"\b(csat|scores?|ratings?|prio|priority)\s+(of\s+)?$")  # "csat 1 to 3 October"
+_MORE_DAYS = r"(?:,|and|or|&|to|-|until|till)\s*(?:the\s+)?"
+_WEEKDAY = r"(?:mon|tues|wednes|thurs|fri|satur|sun)days?"
+_OTHER_DATE = re.compile(
+    rf"\d\w*\s*{_MORE_DAYS}#|#\s*{_MORE_DAYS}\d|#\s*,?\s*'?\d|\b(19|20)\d\d\b|\d/\d|\b\d{{1,2}}(:\d\d|\s*[ap]\.?m\b)|\b{_WEEKDAY}\b"
+    r"|\b(yesterday|today|tonight|weekends?|weekdays?|working|business|quarters?|q[1-4]|mornings?|afternoons?|evenings?|nights?|noon|midnight)\b"
+    r"|\b(last|past|previous|prior|this|next|first|second|same|other)\s+(\d+\s+)?(days?|weeks?|months?|years?|periods?)\b|\b(week|day) \d|\b(each|every) year\b"
+    r"|\b\d{1,2}(st|nd|rd|th)\b|\bo['\u2019]?clock\b"
+    r"|\b(ago|older|newer|earlier|later|vs|versus|compared?|excluded)\b")
+
+
+def asked_days(question):
+    """(column, first, last) of the one range of days in the question. A day is (year or None, month, day).
+    Raises NotAnswered in any doubt: a wrong guess is a believable wrong number."""
+    q = " ".join(question.lower().split())
+    found = list(_DAY_RANGE.finditer(q))
+    if len(found) != 1:
+        raise NotAnswered(UNCLEAR_DAYS)
+    m = found[0]
+    before, after = q[:m.start()], q[m.end():]
+    if (m["and1"] or m["and2"] or m["and3"]) and not re.search(r"\bbetween\s+$", before):  # "1 October and 5 October": two days?
+        raise NotAnswered(UNCLEAR_DAYS)
+    year = re.match(r",?\s+(?:(?:of|in)\s+)?((?:19|20)\d\d)(?![\w-])", after)
+    rest = f"{before}#{after[year.end():] if year else after}"
+    if _NOT_THESE.search(before) or _A_SCORE.search(before) or _OPEN_THEN.search(_DID_OPEN.sub("#", before)) or _OTHER_DATE.search(rest) or _MONTH_NAMED.search(rest):
+        raise NotAnswered(UNCLEAR_DAYS)
+    words = _NOT_FINISHED.sub(" ", rest)
+    finished, created = bool(_WAS_FINISHED.search(words)), bool(_WAS_CREATED.search(words) or _DID_OPEN.search(words))
+    if finished and created or _OTHER_EVENT.search(words):
+        raise NotAnswered(WHICH_DATE)
+
+    def read(text):
+        if iso := re.fullmatch(r"(\d{4})-(\d\d)-(\d\d)", text):
+            return [int(n) for n in iso.groups()]
+        name, y = _MONTH.search(text), re.search(r"\d{4}", text)
+        return [int(y[0]) if y else None, _MONTHS.index(name[0][:3]) + 1 if name else None, int(re.search(r"(?<!\d)\d{1,2}(?!\d)", text)[0])]
+
+    first, last = read(m["a1"] or m["a2"] or m["a3"]), read(m["b1"] or m["b2"] or m["b3"])
+    if year:
+        last[0] = last[0] or int(year[1])
+    for i in (0, 1):  # "1 to 15 October 2026": the year and the month are said once
+        first[i], last[i] = last[i] if first[i] is None else first[i], first[i] if last[i] is None else last[i]
+    return "resolved_at" if finished else "created_at", tuple(first), tuple(last)
+
+
+def limit_to_days(sql, column, first, last, stored):
+    """The SQL with this range as its only date filter; everything else stays. None if that is not certain.
+    stored: the column names of the table."""
+    query = take_apart(sql)
+    if query is None:
+        return None
+    outside = _JULIANDAY.sub(" ", plain_sql(f"{query.before} {query.after}")[0])  # a length of time is no date
+    other = DATE_COLUMNS - {column}
+    if columns_in(outside) & DATE_COLUMNS and re.search(r"[<>=]|\b(case|iif|filter|between|in|like|glob)\b", outside):
+        return None
+    if columns_in(outside if "group by" in outside else _JULIANDAY.sub(" ", plain_sql(query.after)[0])) & other:
+        return None  # grouped or sorted by another date than the one that was asked for
+    renamed, keep = set(re.findall(r"\bas (\w+)", outside)) - stored, []
+    for part in query.parts:
+        code, values = plain_sql(part)
+        if columns_in(part) & DATE_COLUMNS and all(map(is_date_filter, re.split(r"\bor\b", part, flags=re.I))):
+            if "first_response_at" in columns_in(part):  # the day of the first reply was meant: code can't tell that from the question
+                return None
+            of_day = r"\btime\(|\bsubstr(ing)?\((?!\s*\w+\s*,\s*[169]\s*[,)])"  # a time of day; 1, 6 and 9 are where year, month and day start
+            if columns_in(part) & (stored - DATE_COLUMNS) or re.search(of_day, code) or any(re.search(r"%(?![YmdF])[A-Za-z]", v) for v in values):
+                return None
+            continue
+        ended = re.fullmatch(r"\(*(\w+) is (not )?null\)*", code)
+        if (columns_in(_JULIANDAY.sub(" ", code)) & DATE_COLUMNS and not (ended and (ended[2] or ended[1] != column))
+                or columns_in(part) & renamed or any(re.search(r"\d{4}-\d\d", v) for v in values)):
+            return None
+        keep.append(f"({part})" if len(query.parts) == 1 and re.search(r"\bor\b", code) else part)
+    keep.append(f"DATE({column}) BETWEEN '{first}' AND '{last}'")
+    return f"{query.before} WHERE {' AND '.join(keep)} {query.after}".strip()
 
 
 _PLAIN_DATE = r"['\"](\d{4}-(?:0[1-9]|1[0-2])-\d\d)(?:[ T]00:00(?::00(?:\.0+)?)?)?['\"]"

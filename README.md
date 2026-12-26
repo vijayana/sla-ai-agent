@@ -41,7 +41,7 @@ Ask your SLA data in plain English, see breaches, trends, and AI summaries — a
 - executive_brief.py - Weekly Brief stats, code-written summary, checked LLM actions
 - auto_triage.py - Auto-Triage: Team + Priority + Resolution Suggester
 - llm_log.py - Logs every LLM call (time, tokens, errors) to llm_log.db
-- llm_eval.py - Ask Your Data accuracy: 57 questions checked against hand-written SQL (needs Ollama)
+- llm_eval.py - Ask Your Data accuracy: 58 questions checked against hand-written SQL (needs Ollama)
 - redteam_eval.py - 20 attacks on the AI features (needs Ollama)
 - quality_eval.py, answer_checks.py - Are the written answers true to their data? Code check against a person's marks (needs Ollama to collect)
 - quality_review.csv, quality_after.csv, quality_ll31.csv, quality_ll32.csv - Collected answers: before the LL-30 prompt fix (20 marked), after it, after LL-31 and after LL-32 (demo data)
@@ -157,6 +157,7 @@ Limits:
 - **The accuracy scores are for the demo tickets.** Check about ten answers by hand on your own.
 - **A month that is in your data in two years needs the year:** "tickets in October" is refused, "tickets in October 2026" is asked. Code does not check that the AI used the year. Look at the SQL.
 - **Dates (LL-40).** Code removes a date range nobody asked for, and corrects a range that would lose its first or last day. It keeps the range if the question holds a word it does not know ("laptop tickets"), and it does not see a date inside a percentage. "Last week" is refused if the AI counts from today: ask with dates. Look at the SQL.
+- **A range of days (LL-41).** For "from 1 to 15 October 2026" code writes the date filter itself: on the day a ticket was resolved if you say resolved, closed or finished, else on the day it was created. If it is not sure, it refuses. **"First week of October" and "last week of October" can show a wrong number** (0 and 13 on the demo; right is 29 and 32). Ask with days: "from 1 to 7 October 2026".
 - **Use made-up tickets for now.** Real tickets need the company's approval, and answers to three questions: does the SLA clock pause, do priorities or targets change later, and is Response SLA Status filled in before the first response?
 - **`my_data/` also holds the log of AI calls, saved answers and reports,** with real names in them, not encrypted. Delete the folder to remove them all. If `SLA_DATA_DIR` is set, these three files go there instead.
 - `git add -f` can still put a private file on GitHub. A test fails if that happens, but only after the push.
@@ -319,7 +320,7 @@ CI (GitHub Actions) runs ruff + pytest on every push and pull request, and a sep
 
 ## Checking the LLM's Answers
 
-SQL from an LLM can run without an error and still give the wrong answer. `llm_eval.py` asks the real model 57 questions and compares its results with hand-written SQL (Ollama must be running):
+SQL from an LLM can run without an error and still give the wrong answer. `llm_eval.py` asks the real model 58 questions and compares its results with hand-written SQL (Ollama must be running):
 
 ```bash
 python3 llm_eval.py --gold

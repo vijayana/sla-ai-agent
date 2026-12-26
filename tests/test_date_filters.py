@@ -254,9 +254,9 @@ def test_no_range_of_days_no_hint(question):
     assert not ask_checks.names_day_range(question)
 
 
-def test_of_all_eval_and_pilot_questions_only_q40_names_a_range_of_days():
+def test_of_all_eval_and_pilot_questions_only_q40_and_q42_name_a_range_of_days():
     questions = [q["question"] for q in llm_eval.QUESTIONS + pilot_sim.SET_1 + pilot_sim.SET_2]
-    assert len(questions) > 100 and [q for q in questions if ask_checks.names_day_range(q)] == [Q40]
+    assert len(questions) > 100 and [q for q in questions if ask_checks.names_day_range(q)] == [Q40, "how many tickets were resolved from 1 to 15 October 2026"]
 
 
 def test_the_hint_keeps_the_notes_about_names_and_status(demo, monkeypatch):  # noqa: F811

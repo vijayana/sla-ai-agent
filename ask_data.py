@@ -1,18 +1,20 @@
 # ask_data.py - Safe Text-to-SQL logic
+import calendar
 import difflib
 import itertools
 import sqlite3
 import numbers
 import re
 import time
+from datetime import date
 from pathlib import Path
 import numpy as np
 import pandas as pd
 import ollama
 import llm_cache
-from ask_checks import (CHECKED_COLUMNS, CLOCK, DATE_COLUMNS, DROPPED, NO_YEAR, FILTER_COLUMNS, NO_CSAT_AVERAGE, UNASKED_FILTER, UNCLEAR_LENGTH, UNCLEAR_STATUS,
-                        UNCLEAR_TIME, WRONG_HAPPIEST, WRONG_STATUS, WRONG_TIME, NotAnswered, all_conditions, calculation, columns_in, compared_values, fix_dates, happiest_order,
-                        has_plain_csat, is_date_filter, may_mean_a_count, months_without_year, name_words, names_day_range, named_filters, named_values, needs_plain_csat, no_date_asked, only_plain_words,
+from ask_checks import (BAD_DAYS, CHECKED_COLUMNS, CLOCK, DATE_COLUMNS, DAYS_NOT_SET, DROPPED, NO_YEAR, FILTER_COLUMNS, NO_CSAT_AVERAGE, UNASKED_FILTER, UNCLEAR_LENGTH, UNCLEAR_STATUS,
+                        UNCLEAR_TIME, WHICH_YEAR, WRONG_HAPPIEST, WRONG_STATUS, WRONG_TIME, NotAnswered, all_conditions, asked_days, calculation, columns_in, compared_values, fix_dates, happiest_order,
+                        has_plain_csat, is_date_filter, limit_to_days, may_mean_a_count, months_without_year, name_words, names_day_range, named_filters, named_values, needs_plain_csat, no_date_asked, only_plain_words,
                         question_problem, ranks_by_csat, ranks_by_made_up_score, sql_times, status_filters,
                         status_meaning, take_apart, time_column, understood, uses_clock, uses_time, wanted_times)
 from prompts import DATA_RULE, TEXT_TO_SQL_SYSTEM, clean_for_prompt
@@ -150,6 +152,32 @@ def _month_without_year(question):
                      params=(number,)).iat[0, 0] > 1:
             return NotAnswered(NO_YEAR.format(name))
     return None
+
+
+def _asked_days(question):
+    """(column, first, last) if the question names a range of days, else None (LL-41). Raises NotAnswered in any doubt.
+    Without a year: the only year in which the tickets hold that month."""
+    if not names_day_range(question):
+        return None
+    for column in ("assigned_agent", "client_account"):  # a client called "Closed Monday Ltd" says nothing about dates
+        for name in sorted(_showable(column), key=len, reverse=True):
+            if len(name.split()) > 1:
+                question = re.sub(rf"(?<!\w){re.escape(name)}(?!\w)", "it", question, flags=re.I)
+    column, *days = asked_days(question)
+    found = []
+    for year, month, day in days:
+        if year is None:
+            years = run_query(f"SELECT DISTINCT strftime('%Y', {column}) FROM tickets WHERE strftime('%m', {column}) = ?", params=(f"{month:02d}",))
+            if len(years) != 1:
+                raise NotAnswered(NO_YEAR.format(calendar.month_name[month]) if len(years) else WHICH_YEAR)
+            year = int(years.iat[0, 0])
+        try:
+            found.append(date(year, month, day))
+        except ValueError:  # 31 November, or month 13
+            raise NotAnswered(BAD_DAYS) from None
+    if found[0] > found[1]:
+        raise NotAnswered(BAD_DAYS)
+    return column, *map(str, found)
 
 
 def _sql_prompt(question, schema, note=""):
@@ -609,6 +637,15 @@ def _check_sql(question, sql):
         return sql, (csat_line if csat else "") + (_check_meaning(question, sql)[0] if happiest_order(question) else ""), "unsafe"
     if not is_safe_sql(sql):
         return sql, "", "unsafe"
+    try:
+        if days := _asked_days(question):  # code writes this filter, whatever dates the AI wrote (LL-41)
+            stored = {c.lower() for c in run_query("SELECT * FROM tickets LIMIT 1").columns}
+            limited = limit_to_days(sql, *days, stored)
+            if limited is None:
+                return sql, "", NotAnswered(DAYS_NOT_SET)
+            sql = limited
+    except NotAnswered as e:
+        return sql, "", e
     if uses_clock(sql):
         return sql, "", NotAnswered(CLOCK)
     sql = fix_dates(question, sql)
@@ -652,6 +689,7 @@ def checked_sql(question, schema, feature="text_to_sql", refresh=False, cache_in
     try:
         if problem := _month_without_year(question):
             return "", problem
+        _asked_days(question)  # refuse before the AI is asked
         note, problem = _question_note(question)
         if problem:
             return "", problem
@@ -674,7 +712,7 @@ def checked_sql(question, schema, feature="text_to_sql", refresh=False, cache_in
         if again == "CANNOT_ANSWER" or (second is None and sql != "CANNOT_ANSWER" and not _same_question(question, sql, again)):
             return again, problem
         return again, second
-    except QueryTimeout as e:
+    except (QueryTimeout, NotAnswered) as e:
         return "", e
 
 

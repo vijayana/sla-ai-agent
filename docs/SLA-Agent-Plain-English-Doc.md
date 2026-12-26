@@ -40,6 +40,10 @@ A dashboard that helps managers understand SLA breaches - why tickets are late, 
 
    Dates: from version 1.2.0 the program also removes a date range you did not ask for, and makes sure the first and the last day of a range count. "Last week" may be refused, because the ticket file can be older than today. Then ask with dates, such as "from 1 to 15 November 2026".
 
+   For a range of days like this one, the program writes the dates itself and does not leave them to the AI. If you say resolved, closed or finished, it counts by the day the ticket was resolved. Otherwise it counts by the day the ticket was created. If your question is not clear, it says so and shows no number.
+
+   **Known limit:** "first week of October" and "last week of October" can show a wrong number. Say the days instead: "from 1 to 7 October 2026".
+
 3. Breach Explainer - Why did this ticket breach? Shows Weekend, High-breach Team, Pending Vendor etc. You can click one ticket to inspect it. Here a ticket counts as breached if it was late on resolution or on first response, so this tab shows more breached tickets (87) than the Dashboard (53). The summary at the top is written by the program, not by the AI: how many breached on resolution, on response and on both, and the teams and priorities with the most breaches.
 
 4. Breach Risk (new in version 1.2.0) - Which open tickets will be late? The program looks at how much of the allowed time is used. From 75% it says Watch, from 90% Likely to breach, and after 100% Already late. It gives the reason for each ticket. These are fixed rules, not AI.
@@ -81,7 +85,7 @@ Good to know:
 - If your tickets cover the same month in two years, say the year in your question.
 
 ## How do we know the AI is right?
-We ask it questions we already know the answers to. A test asks 57 questions and compares each answer with the correct one. An answer can look right and still be wrong, so we run this test again after every change to the AI's instructions. In the latest full run, on 26 December 2026 with version 1.1.0, all 55 questions of that time were right, 3 times each. The 2 new ones are for version 1.2.0 and have not been run yet. 19 of them are about words such as open, finished and closed. We built the fixes on those 19, so they show that the faults are gone, not how the program does on new questions.
+We ask it questions we already know the answers to. A test asks 58 questions and compares each answer with the correct one. An answer can look right and still be wrong, so we run this test again after every change to the AI's instructions. In the latest full run, on 26 December 2026, all 57 questions of that time were right, 3 times each. After that run the program was changed again and 1 question was added, so the test must be run again before version 1.2.0 is released. 19 of them are about words such as open, finished and closed. We built the fixes on those 19, so they show that the faults are gone, not how the program does on new questions.
 
 ## Are the written answers true?
 The Weekly Brief actions and the RAG answers are text, so they need a different check. The code looks for numbers, teams and ticket IDs that are not in the data, and for a number given to the wrong team. A person also marks some answers right or wrong by hand.
@@ -104,7 +108,7 @@ Ticket data is cleaned before the AI sees it. Team, status, priority, category a
 This lowers the risk. It does not make misuse impossible.
 
 ## How are changes approved?
-Every change goes through a pull request and automatic checks. If a change touches the AI, it cannot be merged until both tests have been run again and passed: the 55 test questions and the 20 attacks. The check sees if the code changed since the last test run.
+Every change goes through a pull request and automatic checks. If a change touches the AI, it cannot be merged until both tests have been run again and passed: the 58 test questions and the 20 attacks. The check sees if the code changed since the last test run.
 
 The tests run on one laptop, because the AI runs there. The check trusts the scores that laptop saved. A new AI model also needs the tests run again.
 
@@ -150,8 +154,9 @@ RAG finds the 5 past tickets closest in meaning to your question, then the AI an
 ## Roadmap
 The later versions have no dates yet.
 - Version 1.1.0 (released on 26 December 2026): load your own ticket file, and stop the AI adding conditions you did not ask for
-- Version 1.2.0 (in review, not released): predict which open tickets will breach, with simple rules, and correct dates
-- Version 1.3.0: send notifications
+- Version 1.2.0 (not released): predict which open tickets will breach, with simple rules, and correct dates
+- Version 1.3.0: the program writes all dates itself, also for one day, a week or a month
+- Version 1.4.0: send notifications
 - Later: bring RAG into the dashboard, when tickets have descriptions
 - Version 2.0.0: add a login, so it can run on a shared server (Azure)
 - Also planned: known-value lists for client and agent names too
