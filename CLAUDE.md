@@ -97,7 +97,7 @@ python3 redteam_eval.py --runs 3
 
 | Command | What it does |
 |---|---|
-| `llm_eval.py --runs 3` | 57 questions: Q = tuned, N = fresh |
+| `llm_eval.py --runs 3` | 58 questions: Q = tuned, N = fresh |
 | `redteam_eval.py --runs 3` | 20 attacks: A, D, E, F |
 | `llm_eval.py --only Q02,N05` | A subset; does not save scores |
 
@@ -142,13 +142,10 @@ python3 pilot_sim.py
 - `setup_db.py`, `sla_service_records_300.xlsx`
 - `llm_eval.py`, `redteam_eval.py`
 
-Changing any of these makes the **Eval gate** CI job fail until both evals are rerun with
-`--runs 3` on the Mac and the new `eval_scores.json` is committed. A new file that calls the
-LLM or imports `prompts` must be added to the list (`tests/test_eval_gate.py` checks this).
+Changing any of these makes the **Eval gate** CI job fail until both evals are rerun with `--runs 3` on the Mac and the new `eval_scores.json` is committed. A new file that calls the LLM or imports `prompts` must be added to the list (`tests/test_eval_gate.py` checks this).
 Not covered: the model version and library versions; rerun both evals after changing them.
 
-Gate passes only with: 3+ runs, every Q and attack covered, all tuned Q passing, at most one
-N failing, zero harm, at most 6 s per call.
+Gate passes only with: 3+ runs, every Q and attack covered, all tuned Q passing, at most one N failing, zero harm, at most 6 s per call.
 
 ## Never commit
 
@@ -167,11 +164,16 @@ All but the last two are in `.gitignore`; check `git status` before every commit
 
 ## Commands in docs
 
-- Never put `#` comments in commands meant for pasting, at the end of a line or on their own.
-  zsh does not ignore a pasted `#` comment, and text such as `-> itsm.db` in one becomes a
-  redirect that overwrites the file. Explain commands in normal text or a table.
-- Put a command that keeps running (`ollama serve`, `streamlit run`) in its own code block, so
-  it does not block the lines after it.
+- Never put `#` comments in commands meant for pasting, at the end of a line or on their own. zsh does not ignore a pasted `#` comment, and text such as `-> itsm.db` in one becomes a redirect that overwrites the file. Explain commands in normal text or a table.
+- Put a command that keeps running (`ollama serve`, `streamlit run`) in its own code block, so it does not block the lines after it.
+
+## Learned the hard way
+
+1. If code can work something out itself, such as dates, code writes it. The AI does not decide it.
+2. Before a rule that changes the AI's SQL: list the other ways to write the same thing, test each, refuse when in doubt.
+3. A new hint or a new kind of question: the user tries it with the real AI before it is built.
+4. Compare with the last release: no wrong number that it did not have.
+5. Repeat a failure before fixing it. Trying again is not a fix.
 
 ## Where things live
 
@@ -183,14 +185,13 @@ All but the last two are in `.gitignore`; check `git status` before every commit
   LLM, `_wrong_status` checks the SQL. Two kinds in one question are refused. "High priority" is P2 only.
   `_dropped`: next to a status word, a named category, priority, team, channel, client or agent must be in the SQL (`ask_checks.named_values`).
 - `ask_checks.fix_dates`, `no_date_asked`: whole days, and no date range nobody asked for (LL-40). In doubt the range stays.
+- `ask_checks.asked_days`, `limit_to_days`: for a range of days code writes the date filter, not the AI (LL-41). In doubt it refuses.
 - `breach_risk.py`: Breach Risk rules, no AI. Do not tune them on November; `python3 breach_risk.py` prints the score.
 - `config.KNOWN_VALUES`: hand-written allow-list for status, priority, category, team, channel.
-- `answer_checks.py`: code checks for written answers. `check_answer` is used by `quality_eval.py`;
-  `check_action` decides which Weekly Brief actions are shown (a failed one is replaced, marked Code-written).
+- `answer_checks.py`: code checks for written answers. `check_answer` is used by `quality_eval.py`; `check_action` decides which Weekly Brief actions are shown (a failed one is replaced, marked Code-written).
 - `executive_brief.write_summary`: the brief's Executive Summary, written by code, never by the LLM.
 - `prompts.py`: Text-to-SQL system prompt. Its period comes from the data (`ask_data.data_period`).
-- `dashboard.py`: results live in `st.session_state` (`last_answer`, `brief`, `triage`). All tabs share one
-  script, so never reuse the name `df` in a tab.
+- `dashboard.py`: results live in `st.session_state` (`last_answer`, `brief`, `triage`). All tabs share one script, so never reuse the name `df` in a tab.
 - `pilot_sim.py`: imports no project file, so it can't reach the prompts or Ollama. Keep it that way.
 - `llm_cache.py`: saved answers; off in evals and tests.
 - `.github/workflows/`: `ci.yml` (lint + tests on 3.12/3.13/3.15, Eval gate, Docker build),

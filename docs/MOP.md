@@ -125,7 +125,7 @@ Saved answers and the LLM Health tab show times in the browser's time zone, also
 
 For test 7, read the result with `python3 quality_eval.py --report --file quality_new.csv`. It is a report, not a gate: a person decides if a flagged answer is really wrong. Use a new file name for each run, so the marked answers in `quality_review.csv` stay as they were.
 
-Test 4 asks 57 questions 3 times. That is 168 calls to the model (code stops Q15), plus one for each second try. It prints seconds per AI call, which the gate uses, and seconds per question, which is what a user waits for. Test 5 makes 60 (20 attacks x 3) and works on a temporary copy of `itsm.db`.
+Test 4 asks 58 questions 3 times. That is 171 calls to the model (code stops Q15), plus one for each second try. It prints seconds per AI call, which the gate uses, and seconds per question, which is what a user waits for. Test 5 makes 60 (20 attacks x 3) and works on a temporary copy of `itsm.db`.
 
 ### AI answer test results
 
@@ -253,7 +253,7 @@ Limits:
 | `itsm.db not found` | `python3 setup_db.py` |
 | `Not loaded. Nothing was changed` from `load_tickets.py` | Correct the rows it lists in your copy of the file. A new team: add it to `my_data/teams.txt` |
 | `This works on the demo data only` | Run the command without `SLA_OWN_DATA`. The evals and RAG use the demo |
-| `Say the year too` | Your tickets hold that month in more than one year. Ask for example for `October 2026` |
+| `Say the year too` | Your tickets hold that month in more than one year, or not at all. Ask for example for `October 2026` |
 | `rag_index.pkl` missing | `python3 rag_build.py` |
 | `unrecognized arguments: # ...` | zsh reads the note after `#` as input. Run the command without it |
 | Hugging Face error 429 | After the first download, run `export HF_HUB_OFFLINE=1` |
@@ -272,8 +272,9 @@ Versions (26 Dec 2026; the planned ones have no dates yet). A fix raises the las
 | Version | Plan |
 |---|---|
 | 1.1.0 | Load your own ticket file, and fix number 18 (a filter nobody asked for). **Released 26 Dec 2026** |
-| 1.2.0 | Breach prediction with simple rules, open tickets without a first response, and number 19 (dates). In review, **not released** |
-| 1.3.0 | Notifications |
+| 1.2.0 | Breach prediction with simple rules, open tickets without a first response, number 19 (dates), and ranges of days written by code (LL-41). **Not released** |
+| 1.3.0 | Code writes all dates: also one day, a week, a month, "before" and "after" |
+| 1.4.0 | Notifications |
 | Later | Search by meaning (RAG) in the dashboard, when tickets have descriptions |
 | 2.0.0 | Login and Azure, so several people can use one app |
 

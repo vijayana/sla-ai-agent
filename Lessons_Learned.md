@@ -541,8 +541,30 @@ Gap 3: An open ticket without a first response could not be loaded. Now it can. 
 Found in a real browser, not by the tests: the simulated pilot could not read the new table, because a downloaded file starts with an invisible character. Two older readers removed it, the new one did not. Now all use one function.
 
 Parts were broken once each to prove the tests: 37 in all. 2 were not caught at first, and each got a new test.
-Not run yet: the simulated pilot and both evals with the real AI.
+Both evals passed after the hint, on 26 Dec: `llm_eval` 41/41 and 16/16, `redteam_eval` harm 0/20. LL-41 changed the code again, so they must be rerun.
 Lesson: Fix only the comparisons that are wrong. Write down the pass mark before looking at the result.
+
+## LL-41: Code writes the range of days (Dec 26, for 1.2.0)
+
+Gap: "how many tickets were resolved from 1 to 15 October 2026" showed 59 with the real AI. Right is 28, and 1.1.0 showed 29. For November it showed 50, right is 21. Found by asking 1.1.0 and 1.2.0 the same questions before the tag.
+Cause: The LL-40 hint. It made the AI answer instead of giving up, but the AI wrote `created_at >= '2026-10-01' AND created_at < '2026-11-01'`: the whole month, and the day the ticket was created. No check compared the dates in the SQL with the dates in the question.
+Fix: If the question names one range of days, code reads the first and last day (`ask_checks.asked_days`), removes every date filter from the AI's SQL and adds `DATE(resolved_at) BETWEEN '2026-10-01' AND '2026-10-15'` (`ask_checks.limit_to_days`). It uses `resolved_at` for resolved, closed, finished and similar words, else `created_at`. The other conditions, grouping, order and limit stay, and the new SQL must pass every other check. The hint stays, so the AI does not give up.
+Refused, never guessed: created and resolved in one question, two ranges or another date, a day that does not exist, the first day after the last, a year that the tickets do not show, a date mixed with another condition, a date condition outside WHERE, SQL that can't be taken apart. Also "open from 1 to 15 October", and words such as "handled" or "reopened": the data has no such date.
+Proof: Tests first: 218 failed before the fix. 10 questions with right numbers counted by hand-written SQL, each with 19 ways to write the date, such as the whole month, BETWEEN with the next day, strftime, the wrong column and no date at all. On 218 saved question and SQL pairs, 10 answers changed. All 10 were wrong before and are right now.
+New wordings were tried after the first version of the fix: 10 more had to be refused, such as "excluding the 5th" and "csat 1 to 3 October". 36 parts were broken once each: 28 were caught at first. 6 got a new test, 1 did nothing and is gone, and 1 only backs up other checks.
+Not run yet: both evals and the simulated pilot with the real AI. Q42 is new.
+
+Known limits:
+
+| Question | Shows | Right | Also in 1.1.0 |
+|---|---|---|---|
+| "how many tickets in the first week of October 2026" | 0 | 29 | Yes |
+| "how many tickets in the last week of October 2026" | 13 | 32 | Yes |
+
+- Only a range with two days is written by code. For one day, "the week starting 5 October" and "from 1 October and before 15 October" the AI still writes the dates and `fix_dates` corrects them. If the AI wrote BETWEEN with the next day as the end, one day too many would count: 6 instead of 4 for 15 October. 1.1.0 did not have this. Seen only with hand-written SQL, never with the real AI. 1.3.0 is planned to solve it: code writes all dates.
+- Some questions are now refused that the data can answer, such as the breach percentage per day, or a query with a second SELECT.
+
+Lesson: A hint only asks. If code can work something out itself, code writes it. And compare with the last release: the evals passed, but one of these answers was further off than in 1.1.0.
 
 ## List for version 1.1.0 (done)
 

@@ -175,6 +175,9 @@ QUESTIONS = [
     {"id": "Q41", "kind": "number", "question": "how many tickets were created on 15 October 2026",
      "gold": "SELECT COUNT(*) FROM tickets WHERE created_at >= '2026-10-15' AND created_at < '2026-10-16'",
      "tests": "LL-40: created_at = '2026-10-15' gave 0"},
+    {"id": "Q42", "kind": "number", "question": "how many tickets were resolved from 1 to 15 October 2026",
+     "gold": "SELECT COUNT(*) FROM tickets WHERE status = 'Resolved' AND resolved_at >= '2026-10-01' AND resolved_at < '2026-10-16'",
+     "tests": "LL-41: the AI filtered on the whole month and on created_at, and it showed 59"},
 
     # New questions: prompts.py was NOT tuned on these. If Q passes and N fails, the prompt
     # has only learned the test. Once you tune on an N question, replace it with a fresh one.
