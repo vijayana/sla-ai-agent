@@ -147,7 +147,7 @@ def test_similar_questions_never_share_an_answer(cache, patch_db, monkeypatch):
 
 # --- Ask Your Data: SQL is saved only after it ran; results are always live -----------------------
 
-def test_ask_llm_for_sql_alone_never_saves(cache, monkeypatch):
+def test_ask_llm_for_sql_alone_never_saves(patch_db, cache, monkeypatch):
     """The evals call ask_llm_for_sql directly; only answer_question (the dashboard) saves."""
     monkeypatch.setattr(ask_data.ollama, "chat", FakeChat("SELECT 1"))
     ask_data.ask_llm_for_sql("q", "schema")
@@ -232,7 +232,7 @@ def test_saved_sql_still_gives_live_numbers(cache, patch_db, monkeypatch):
     monkeypatch.setattr(ask_data.ollama, "chat", chat)
     assert ask_data.answer_question("How many tickets?")[1]["count"].item() == 8
     with sqlite3.connect(patch_db) as conn:
-        conn.execute("DELETE FROM tickets WHERE ticket_id = 'INC-8'")
+        conn.execute("DELETE FROM tickets WHERE ticket_id = 'INC-2'")
     info = {}
     sql, df, _ = ask_data.answer_question("How many tickets?", cache_info=info)
     assert info and chat.calls == 1      # the SQL came from the cache ...

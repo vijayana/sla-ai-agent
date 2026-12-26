@@ -51,7 +51,7 @@ def test_bad_reply_without_exception_counts_as_failure(monkeypatch, payload, err
     assert (row["ok"], row["error"]) == (0, error)
 
 
-def test_real_ollama_response_type(monkeypatch):
+def test_real_ollama_response_type(patch_db, monkeypatch):
     from ollama import ChatResponse, Message
     res = ChatResponse(message=Message(role="assistant", content="SELECT 1"), prompt_eval_count=9, eval_count=4)
     monkeypatch.setattr(ask_data.ollama, "chat", lambda **k: res)

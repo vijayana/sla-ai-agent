@@ -20,3 +20,6 @@ VIVA_PREP_PRIVATE.md
 
 # Tests the released image from outside, so it is not part of it
 pilot_sim.py
+
+# Your own tickets
+my_data

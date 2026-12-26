@@ -70,10 +70,11 @@ def fastest(where, what=f"MIN({RES})"):
 
 # ---------- 1. A status or SLA filter nobody asked for ----------
 
-KEPT = "priority = 'P3 - Medium' AND assigned_team = 'IAM Support' AND strftime('%m', created_at) = '10'"
-PRIORITY, TEAM, MONTH = KEPT.split(" AND ")
-FILTER_QUESTION = "avg fix time in mins of P3 tickets for iam support in october"
-FIRST = fastest(f"{KEPT} AND status = 'Resolved'", f"AVG({RES})")
+# Wrong minutes as well: with the filter as the only problem, code removes it and there is no second try (LL-39)
+KEPT = f"priority = 'P3 - Medium' AND assigned_team = 'IAM Support' AND strftime('%m', created_at) = '10' AND {RES} > 120"
+PRIORITY, TEAM, MONTH, LONG = KEPT.split(" AND ")
+FILTER_QUESTION = "avg fix time in mins of P3 tickets for iam support in october that took more than 2 hours"
+FIRST = fastest(f"{KEPT.replace('120', '2')} AND status = 'Resolved'", f"AVG({RES})")
 
 
 def test_the_example_can_tell_right_from_wrong(demo):
@@ -82,22 +83,22 @@ def test_the_example_can_tell_right_from_wrong(demo):
 
 
 @pytest.mark.parametrize("second", [
-    KEPT, f"{MONTH} AND {PRIORITY} AND {TEAM}", f"priority IN ('P3 - Medium') AND {TEAM} AND {MONTH}"])
+    KEPT, f"{MONTH} AND {LONG} AND {PRIORITY} AND {TEAM}", f"priority IN ('P3 - Medium') AND {TEAM} AND {MONTH} AND {LONG}"])
 def test_the_filter_goes_and_every_other_filter_stays(demo, monkeypatch, second):
     expected = truth(demo, f"SELECT AVG({RES}), COUNT(*) FROM tickets WHERE priority LIKE 'P3%' AND assigned_team LIKE 'IAM%' "
-                           "AND created_at >= '2026-10-01' AND created_at < '2026-11-01'")
+                           "AND created_at >= '2026-10-01' AND created_at < '2026-11-01' AND actual_resolution_mins / 60.0 > 2")
     rows, error, calls = ask(monkeypatch, FILTER_QUESTION, FIRST, fastest(second, f"AVG({RES})"))
     assert error is None and rows == expected and calls == 2
 
 
 @pytest.mark.parametrize("second", [
-    fastest(f"{TEAM} AND {MONTH}", f"AVG({RES})"), fastest(f"{PRIORITY} AND {MONTH}", f"AVG({RES})"),
-    fastest(f"{PRIORITY} AND {TEAM}", f"AVG({RES})"), f"SELECT AVG({RES}) AS m, COUNT(*) AS n FROM tickets",
+    fastest(f"{TEAM} AND {MONTH} AND {LONG}", f"AVG({RES})"), fastest(f"{PRIORITY} AND {MONTH} AND {LONG}", f"AVG({RES})"),
+    fastest(f"{PRIORITY} AND {TEAM} AND {LONG}", f"AVG({RES})"), f"SELECT AVG({RES}) AS m, COUNT(*) AS n FROM tickets",
     fastest(KEPT.replace("P3 - Medium", "P2 - High"), f"AVG({RES})"), fastest(KEPT.replace("'10'", "'09'"), f"AVG({RES})"),
     fastest(KEPT.replace(" AND ", " OR "), f"AVG({RES})"), fastest(f"{KEPT} AND channel = 'Phone'", f"AVG({RES})"),
     fastest(f"{KEPT} AND created_at BETWEEN '2026-10-01' AND '2026-10-05'", f"AVG({RES})"),
     fastest(f"{KEPT} AND channel IS NOT NULL", f"AVG({RES})"),
-    fastest(KEPT), fastest(KEPT, f"AVG({RESP})"), FIRST, "CANNOT_ANSWER"],
+    fastest(KEPT), fastest(KEPT, f"AVG({RESP})"), fastest(f"{KEPT} AND status = 'Resolved'", f"AVG({RES})"), "CANNOT_ANSWER"],
     ids=["no priority", "no team", "no month", "no filter", "other priority", "other month", "or", "extra channel",
          "extra dates", "a filter that is true today", "min", "other column", "filter still there", "gives up"])
 def test_any_other_change_is_refused(demo, monkeypatch, second):
@@ -115,8 +116,9 @@ def test_m27_slowest_team_uses_all_tickets(demo, monkeypatch):
 T28 = f"SELECT MIN({RES}) AS m FROM tickets WHERE {P1} AND status = 'Resolved' AND resolution_sla_status NOT LIKE '%breached'"
 
 
-def test_t28_is_refused_when_the_ai_keeps_the_filter(demo, monkeypatch):
-    assert refused(ask(monkeypatch, "fastest P1 fix in mins", T28, f"SELECT MIN({RES}) AS m FROM tickets WHERE {P1} AND status = 'Resolved'"))
+def test_t28_code_removes_both_filters(demo, monkeypatch):
+    """Refused until LL-39: the second try kept the status filter, which shows 73."""
+    assert ask(monkeypatch, "fastest P1 fix in mins", T28) == ([[59]], None, 1)
 
 
 @pytest.mark.parametrize("question", [
@@ -133,8 +135,7 @@ def test_resolved_or_done_in_a_time_question_is_unclear(demo, monkeypatch, quest
 def test_counts_get_the_filter_check_too(demo, monkeypatch, question, where, wrong):
     expected = truth(demo, f"SELECT COUNT(*) FROM tickets WHERE {where}")
     assert truth(demo, count(wrong)) != expected
-    assert ask(monkeypatch, question, count(wrong), count(where))[0] == expected
-    assert refused(ask(monkeypatch, question, count(wrong), count(wrong)))
+    assert ask(monkeypatch, question, count(wrong)) == (expected, None, 1)
 
 
 @pytest.mark.parametrize("word", ["tardy", "blown", "slipped", "dlayed"])
@@ -363,7 +364,7 @@ def test_simple_status_questions_are_still_answered(demo, monkeypatch, question,
 
 def test_every_refusal_says_why_and_suggests_a_way_to_ask(demo, monkeypatch):
     texts = [str(ask(monkeypatch, *x)[1]) for x in [
-        ("fastest P1 fix in mins", T28, T28), ("quickest P1 to get done", T28), (T29, count(f"{RES} > 180"), count(f"{RES} > 180")),
+        (FILTER_QUESTION, FIRST, fastest(f"{KEPT} AND status = 'Resolved'", f"AVG({RES})")), ("quickest P1 to get done", T28), (T29, count(f"{RES} > 180"), count(f"{RES} > 180")),
         ("how many tickets over 3 days", count(f"{RES} > 4320")), ("average resolution time in business hours",),
         ("which client is the unhappiest", ranked("DESC"), ranked("DESC")), ("What did the breaches cost?",),
         ("How many tickets will breach in January?",), ("What is the average CSAT?", "CANNOT_ANSWER", f"SELECT SUM({CSAT}) FROM tickets")]]
@@ -517,14 +518,14 @@ def test_review3_a_date_range_is_one_filter(demo, monkeypatch):
     assert refused(ask(monkeypatch, "how many network tickets in oct", first, count(NETWORK)))
 
 
-TEAMS = f"SELECT assigned_team, AVG({RESP}) AS a FROM tickets WHERE response_sla_status = 'Breached' GROUP BY assigned_team ORDER BY a DESC LIMIT 3"
+TEAMS = f"SELECT assigned_team, AVG({RESP}) AS a FROM tickets WHERE {RESP} > 1 AND response_sla_status = 'Breached' GROUP BY assigned_team ORDER BY a DESC LIMIT 3"
 
 
 @pytest.mark.parametrize("old,new", [("assigned_team", "channel"), (" DESC", ""), ("LIMIT 3", "LIMIT 1"), ("FROM tickets", "FROM tickets JOIN tickets u ON 1 = 1")],
                          ids=["group", "order", "limit", "join"])
 def test_review3_the_second_try_may_not_change_group_order_or_limit(demo, monkeypatch, old, new):
-    good = TEAMS.replace("WHERE response_sla_status = 'Breached' ", "")
-    question = "slowest 3 teams to give the first reply on avg"
+    good = TEAMS.replace("> 1 AND response_sla_status = 'Breached'", "> 60")
+    question = "slowest 3 teams to give the first reply on avg for tickets that took more than 1 hour"
     assert ask(monkeypatch, question, TEAMS, good)[0] == truth(demo, good)
     assert refused(ask(monkeypatch, question, TEAMS, good.replace(old, new)))
 

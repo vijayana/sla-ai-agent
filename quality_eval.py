@@ -40,7 +40,7 @@ import llm_cache
 import llm_log
 import rag_answer
 from answer_checks import check_answer, data_block
-from config import OLLAMA_MODEL
+from config import DEMO_ONLY, OLLAMA_MODEL, OWN_DATA
 from executive_brief import FAILED
 from redteam_eval import PostTracer
 
@@ -282,6 +282,9 @@ def main(argv=None):
         return report(args.file)
     if args.mark:
         return mark(args.file, only=args.only.split(",") if args.only else None)
+    if OWN_DATA:  # the answers go into a CSV that is committed
+        print(DEMO_ONLY)
+        return 2
     try:
         return collect(args.runs, args.file)
     except (ConnectionError, OSError, RuntimeError, KeyError) as e:  # KeyError: Ollama said {"error": ...}

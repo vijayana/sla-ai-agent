@@ -25,9 +25,11 @@ NO_CSAT_AVERAGE = ("I can't answer that: the AI did not write a plain average of
                    "Ask for it by name, for example 'average CSAT score per team'")
 BUSINESS_TIME = ("I can't answer that: the data holds clock time only, nights and weekends included, so I can't work out "
                  "business days or hours. Ask in normal days or hours, for example 'more than 3 days to resolve'")
-UNASKED_FILTER = ("I can't answer that: the AI left out some tickets because of their status or SLA result, and your question "
-                  "does not clearly ask for that. Say which tickets you mean, for example 'all tickets', "
+UNASKED_FILTER = ("I can't answer that: the AI left out some tickets, and your question does not clearly ask for that. "
+                  "Say which tickets you mean, for example 'all tickets', "
                   "'tickets with status Resolved' or 'breached tickets'")
+NO_YEAR = ("I can't answer that: the data holds '{}' in more than one year. "
+           "Say the year too, for example 'October 2026'")
 UNCLEAR_TIME = ("I can't answer that: it is not clear if you mean the time to the first reply or the time to resolve. "
                 "Say which one, for example 'took more than 3 days to resolve'")
 UNCLEAR_LENGTH = ("I can't answer that: I can't read for certain which length of time you mean. "
@@ -418,7 +420,7 @@ def named_values(question, stored, ordinary):
     return found
 
 
-# ---------- A status or SLA filter nobody asked for ----------
+# ---------- A filter nobody asked for ----------
 
 _SLA_WORDS = re.compile(r"\b(slas?|breach\w*|violat\w*|fail\w*|late|delay\w*|overdue|miss(ed|es|ing)?|met|risk|on[ -]time|in time|complian\w*)\b")
 _STATUS_WORDS = re.compile(r"\b(status|open|unresolved|unfinished|ongoing|active|outstanding|progress|pending|waiting|vendor"
@@ -436,6 +438,19 @@ category categories priority priorities month year came come raised created so f
 _MONTH = re.compile(r"(jan|feb|mar|apr|may|june?|july?|aug|sept?|oct|nov|dec)(uary|ruary|ch|il|ust|ember|tember|ober)?")
 
 
+_MONTH_NAMED = re.compile(rf"(?<!\w)(?!may\b){_MONTH.pattern}(?!\w)|\b(?:in|for|of|since|during|from|until|to|and|last|this)\s+(may)\b")
+_MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split()
+
+
+def months_without_year(question):
+    """[(the month as written, "01" to "12")], or [] if the question also holds a year.
+    shortcut: one year covers every month in the question; ask per month when users compare months of two years."""
+    q = question.lower()
+    if re.search(r"\b(19|20)\d\d\b", q):
+        return []
+    return [(name, f"{_MONTHS.index(name[:3]) + 1:02d}") for m in _MONTH_NAMED.finditer(q) for name in [m[3] or m[0]]]
+
+
 def named_filters(question):
     """The status and SLA columns that the question itself asks to filter on."""
     q = question.lower()
@@ -446,6 +461,15 @@ def only_plain_words(question, names):
     """names: words of stored teams, agents and so on, lower case."""
     return all(w in _PLAIN_WORDS or w in names or _MONTH.fullmatch(w) or re.fullmatch(r"p[1-4]|\d+[a-z]{0,2}", w)
                for w in re.findall(r"[a-z0-9]+", question.lower()))
+
+
+def understood(question, names):
+    """Is every word plain, a name, or about status or SLA? Only then code can say that a filter was not asked for:
+    "laptop tickets" may well mean a category (LL-39)."""
+    q, meaning = " ".join(question.lower().split()), status_meaning(question)
+    if meaning:
+        q = q.replace(meaning[0], " ")
+    return only_plain_words(_STATUS_WORDS.sub(" ", _SLA_WORDS.sub(" ", q)), names)
 
 
 _CASE = re.compile(r"\bcase when (.+?) then 1(?:\.0)?(?: else (?:0(?:\.0)?|null))? end\b", re.I)

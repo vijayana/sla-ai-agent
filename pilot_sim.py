@@ -535,10 +535,16 @@ def metrics(page):
 
 def download_table(page):
     """The first table in the open tab, as CSV text with every row."""
-    panel(page).locator("[data-testid=stDataFrame]").first.hover()
-    with page.expect_download(timeout=15_000) as download:
-        panel(page).get_by_role("button", name="Download as CSV").first.click()
-    return Path(download.value.path()).read_text(encoding="utf-8")
+    for last in (False, False, True):  # the button shows only under the mouse; if the page moves after the hover, it is gone (LL-39)
+        page.mouse.move(0, 0)
+        panel(page).locator("[data-testid=stDataFrame]").first.hover()
+        try:
+            with page.expect_download(timeout=15_000) as download:
+                panel(page).get_by_role("button", name="Download as CSV").first.click(timeout=3_000)
+            return Path(download.value.path()).read_text(encoding="utf-8")
+        except Exception:
+            if last:
+                raise
 
 
 def check_data(browser, base, df):

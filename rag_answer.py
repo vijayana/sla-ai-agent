@@ -4,7 +4,7 @@ import requests
 
 import llm_cache
 
-from config import OLLAMA_MODEL, OLLAMA_URL
+from config import DEMO_ONLY, OLLAMA_MODEL, OLLAMA_URL, OWN_DATA
 from llm_log import LLMCall
 from prompts import DATA_RULE, clean_for_prompt
 from rag_common import MODEL_NAME, ROW_COLUMNS, grounding_warnings, load_index, majority, top_k
@@ -87,5 +87,8 @@ def main(query):
 
 
 if __name__ == "__main__":
+    if OWN_DATA:  # the search index holds the demo tickets
+        print(DEMO_ONLY)
+        sys.exit(2)
     llm_cache.enable()  # only the command line reuses answers; redteam_eval imports ask_llm with it off
     main(sys.argv[1] if len(sys.argv) > 1 else "How to handle high priority network issue?")

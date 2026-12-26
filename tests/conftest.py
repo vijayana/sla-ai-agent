@@ -1,8 +1,11 @@
 """Shared fixtures: a small synthetic tickets DB, so tests never touch itsm.db."""
+import os
 import sqlite3
 
 import pandas as pd
 import pytest
+
+os.environ.pop("SLA_OWN_DATA", None)  # before config is imported: tests always start on demo data
 
 ROWS = [
     # ticket_id, client, priority, category, team, agent, channel, status, created_at,

@@ -6,13 +6,13 @@ import sqlite3
 import plotly.express as px
 from zoneinfo import ZoneInfo
 
-from ask_data import MAX_ROWS, QueryTimeout, answer_question, forget_answer, single_value, should_chart
+from ask_data import MAX_ROWS, QueryTimeout, answer_question, data_period, forget_answer, single_value, should_chart
 from ask_checks import NotAnswered
 from insights import add_breach_explanations, write_breach_summary
 from executive_brief import get_weekly_stats, get_breach_breakdown, generate_brief_narrative, get_breached_tickets
 from auto_triage import CATEGORY_TO_TEAM, predict_triage, find_similar, get_suggestion
 from llm_log import load_cache_hits, load_calls, load_evals, response_seconds, summarize
-from config import APP_VERSION
+from config import APP_VERSION, OWN_DATA, OWN_DATA_PROBLEM, TICKETS_DB
 import llm_cache
 import feedback
 
@@ -20,7 +20,11 @@ llm_cache.enable()  # the dashboard reuses answers; the evals never do
 
 st.set_page_config(page_title="SLA AI Agent", layout="wide")
 st.title("📊 SLA AI Agent - Dashboard")
-st.caption(f"Version {APP_VERSION}")
+st.caption(f"Version {APP_VERSION}")  # on its own: pilot_sim.py looks for exactly this text
+st.caption(f"Data: {'your own ticket file' if OWN_DATA else 'demo tickets'}")
+if OWN_DATA_PROBLEM:
+    st.error(OWN_DATA_PROBLEM)
+    st.stop()
 # On a phone the six tabs wrap onto more lines; otherwise half of them are off the screen
 st.html("<style>@media (max-width: 640px) {[data-testid='stTabs'] [role='tablist'] {flex-wrap: wrap}}</style>")
 # Streamlit caps a filter at about 4 lines and scrolls the rest; without the cap every chosen value is visible
@@ -42,7 +46,7 @@ def saved_note(info, flag):
         st.caption(f"💾 Saved answer from {llm_cache.saved_label(info['saved_at'], browser_tz())}")
         st.button("Generate again", key=f"{flag}_btn", on_click=st.session_state.__setitem__, args=(flag, True))
 
-DB = "itsm.db"
+DB = TICKETS_DB
 
 @st.cache_data
 def load_data():
@@ -124,7 +128,7 @@ with tab1:
 with tab2:
     st.subheader("Ask your data in plain English")
     st.caption("Example: Which team breached most in September? | Show breach % by priority | Top 5 clients with most breaches")
-    st.caption("Table: tickets | Breach column: resolution_sla_status (Met, Breached, At Risk) | Date: created_at (2026-09 to 2026-11) | Team: assigned_team | Client: client_account")
+    st.caption(f"Table: tickets | Breach column: resolution_sla_status (Met, Breached, At Risk) | Date: created_at ({data_period()}) | Team: assigned_team | Client: client_account")
     with st.form("ask_form"):  # a form, so Enter submits the question
         q = st.text_input("Your question:", placeholder="Which team breached most in September?", key="ask_q")
         asked = st.form_submit_button("Ask", key="ask_btn")
@@ -291,45 +295,48 @@ with tab4:
 with tab5:
     # FIX 6: Honest labeling - rule-based, not AI predicts, similarity by category only
     st.header("🤖 Auto-Triage + Resolution Suggester (Rule-Based)")
-    st.write("Paste a new ticket — Rule-based triage predicts Team + Priority from keywords and suggests how to resolve it from similar past tickets.")
-    st.caption("⚠️ v1 is rule-based (keyword rules + category match), not LLM. Similarity is by category only.")
-    title = st.text_input("Ticket Title:", placeholder="e.g. Payment failed for invoice #1234")
-    desc = st.text_area("Description:", placeholder="e.g. Customer tried to pay, got error, payment deducted but invoice still unpaid...", height=100)
-    cats = sorted(df["category"].dropna().unique().tolist()) if "category" in df.columns else ["Billing & Account", "Technical Issue", "Access & Login"]
-    category = st.selectbox("Category:", cats, index=None, placeholder="Choose a category",
-                            help="Optional. With none chosen, the team comes from keywords in the ticket.")
-    if st.button("🚀 Triage This Ticket"):
-        st.session_state.pop("triage", None)
-        if not title or not desc:
-            st.warning("Please enter both Title and Description")
-        else:
-            team, priority, reason = predict_triage(title, desc, category or "")
-            # No category chosen: use the one the suggested team handles
-            used = category or next(c for c, t in CATEGORY_TO_TEAM.items() if t == team)
-            st.session_state["triage"] = {
-                "title": title, "team": team, "priority": priority, "reason": reason,
-                "suggestion": get_suggestion(used, team), "similar": find_similar(used, team, limit=3)}
+    if OWN_DATA:
+        st.info("Auto-Triage is not available with your own ticket file: its rules name the demo teams.")
+    else:
+        st.write("Paste a new ticket — Rule-based triage predicts Team + Priority from keywords and suggests how to resolve it from similar past tickets.")
+        st.caption("⚠️ v1 is rule-based (keyword rules + category match), not LLM. Similarity is by category only.")
+        title = st.text_input("Ticket Title:", placeholder="e.g. Payment failed for invoice #1234")
+        desc = st.text_area("Description:", placeholder="e.g. Customer tried to pay, got error, payment deducted but invoice still unpaid...", height=100)
+        cats = sorted(df["category"].dropna().unique().tolist()) if "category" in df.columns else ["Billing & Account", "Technical Issue", "Access & Login"]
+        category = st.selectbox("Category:", cats, index=None, placeholder="Choose a category",
+                                help="Optional. With none chosen, the team comes from keywords in the ticket.")
+        if st.button("🚀 Triage This Ticket"):
+            st.session_state.pop("triage", None)
+            if not title or not desc:
+                st.warning("Please enter both Title and Description")
+            else:
+                team, priority, reason = predict_triage(title, desc, category or "")
+                # No category chosen: use the one the suggested team handles
+                used = category or next(c for c, t in CATEGORY_TO_TEAM.items() if t == team)
+                st.session_state["triage"] = {
+                    "title": title, "team": team, "priority": priority, "reason": reason,
+                    "suggestion": get_suggestion(used, team), "similar": find_similar(used, team, limit=3)}
 
-    triage = st.session_state.get("triage")
-    if triage:
-        st.caption(f"Result for: {triage['title']}")
-        c1, c2 = st.columns(2)
-        c1.metric("Suggested Team", triage["team"])
-        c2.metric("Suggested Priority", triage["priority"])
-        st.write(f"**Reason for priority:** {triage['reason']}")
-        st.subheader("💡 Suggested Resolution")
-        st.success(triage["suggestion"])
-        st.subheader("📚 Top 3 Similar Past Tickets")
-        sim = triage["similar"]
-        if sim.empty:
-            st.info("No similar tickets found.")
-        else:
-            cols = [c for c in ["ticket_id", "category", "assigned_team", "priority", "status", "actual_resolution_mins", "resolution_sla_status"] if c in sim.columns]
-            st.dataframe(sim[cols], hide_index=True, width='stretch')
-            if "actual_resolution_mins" in sim.columns:
-                st.caption(f"Avg resolution for similar tickets: {round(sim['actual_resolution_mins'].mean(), 1)} mins")
-    st.divider()
-    st.caption("🗺️ RAG (search by meaning + LLM answer) already works from Terminal: python3 rag_answer.py 'laptop not working'. Next: bring it into this tab.")
+        triage = st.session_state.get("triage")
+        if triage:
+            st.caption(f"Result for: {triage['title']}")
+            c1, c2 = st.columns(2)
+            c1.metric("Suggested Team", triage["team"])
+            c2.metric("Suggested Priority", triage["priority"])
+            st.write(f"**Reason for priority:** {triage['reason']}")
+            st.subheader("💡 Suggested Resolution")
+            st.success(triage["suggestion"])
+            st.subheader("📚 Top 3 Similar Past Tickets")
+            sim = triage["similar"]
+            if sim.empty:
+                st.info("No similar tickets found.")
+            else:
+                cols = [c for c in ["ticket_id", "category", "assigned_team", "priority", "status", "actual_resolution_mins", "resolution_sla_status"] if c in sim.columns]
+                st.dataframe(sim[cols], hide_index=True, width='stretch')
+                if "actual_resolution_mins" in sim.columns:
+                    st.caption(f"Avg resolution for similar tickets: {round(sim['actual_resolution_mins'].mean(), 1)} mins")
+        st.divider()
+        st.caption("🗺️ RAG (search by meaning + LLM answer) already works from Terminal: python3 rag_answer.py 'laptop not working'. Next: bring it into this tab.")
 
 # ================= TAB 6 - LLM HEALTH =================
 with tab6:

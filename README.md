@@ -34,13 +34,13 @@ Ask your SLA data in plain English, see breaches, trends, and AI summaries — a
 - dashboard.py - Streamlit dashboard (6 tabs)
 - ask_data.py - Safe Text-to-SQL
 - ask_checks.py - Code checks for Ask Your Data: questions it must not answer, values compared in the SQL, average CSAT
-- config.py - ONE place for the Ollama model, its address (OLLAMA_HOST), the data folder (SLA_DATA_DIR) and the version
+- config.py - ONE place for the Ollama model, its address (OLLAMA_HOST), the data folder (SLA_DATA_DIR), demo or own tickets (SLA_OWN_DATA) and the version
 - VERSION - the release version, shown under the dashboard title
 - insights.py - Breach Explainer logic: WHY signals and the code-written summary
 - executive_brief.py - Weekly Brief stats, code-written summary, checked LLM actions
 - auto_triage.py - Auto-Triage: Team + Priority + Resolution Suggester
 - llm_log.py - Logs every LLM call (time, tokens, errors) to llm_log.db
-- llm_eval.py - Ask Your Data accuracy: 53 questions checked against hand-written SQL (needs Ollama)
+- llm_eval.py - Ask Your Data accuracy: 55 questions checked against hand-written SQL (needs Ollama)
 - redteam_eval.py - 20 attacks on the AI features (needs Ollama)
 - quality_eval.py, answer_checks.py - Are the written answers true to their data? Code check against a person's marks (needs Ollama to collect)
 - quality_review.csv, quality_after.csv, quality_ll31.csv, quality_ll32.csv - Collected answers: before the LL-30 prompt fix (20 marked), after it, after LL-31 and after LL-32 (demo data)
@@ -51,11 +51,12 @@ Ask your SLA data in plain English, see breaches, trends, and AI summaries — a
 - .streamlit/config.toml - Makes the app listen on this machine only (no login)
 - prompts.py - System prompt for Text-to-SQL
 - setup_db.py - Build itsm.db from Excel
+- load_tickets.py - Check your own ticket file and load it into my_data/ (see Your own ticket file)
 - rag_common.py, rag_build.py, rag_query.py, rag_answer.py, rag_eval.py - RAG (see below)
 - tests/ - pytest suite (no Ollama or model needed)
 - docs/MOP.md - Install, run, test, change, release and rollback steps
 - pilot_sim.py, requirements-pilot.txt - Simulated pilot: 3 made-up users in a real browser, on staging only (needs Playwright)
-- docs/SIGNOFF.md, docs/signoff-v1.0.0.md, docs/signoff-v1.0.1.md, docs/signoff-v1.0.2.md (No-go, not released), docs/signoff-v1.0.3.md (Go, released) - Release sign-off template and one copy per version
+- docs/SIGNOFF.md, docs/signoff-v1.0.0.md, docs/signoff-v1.0.1.md, docs/signoff-v1.0.2.md (No-go, not released), docs/signoff-v1.0.3.md (Go, released), docs/signoff-v1.1.0.md (draft) - Release sign-off template and one copy per version
 - docs/SLA-Agent-Plain-English-Doc.md - What the project does, without the code
 
 ## Data
@@ -79,6 +80,50 @@ python3 rag_build.py
 `setup_db.py` builds `itsm.db` from `sla_service_records_300.xlsx`. `rag_build.py` builds `rag_index.pkl` from `itsm.db`; its first run downloads the embedding model.
 
 Both rebuild exactly the same as the versions that used to be committed.
+
+## Your own ticket file
+
+Since 1.1.0 the dashboard can show your own tickets instead of the demo. Everything private stays in the folder `my_data/`, which Git and Docker ignore.
+
+1. Make the folder with `mkdir -p my_data`, then make the text file `my_data/teams.txt` in it. Type your team names, one per line, exactly as they are in your tickets (at most 30). Type them by hand: a list copied from the tickets would approve a wrong or planted name.
+2. Save a copy of your tickets as `.xlsx`, outside the project folder or in `my_data/`. It needs the 19 headings of the demo spreadsheet and no others.
+3. Load it:
+
+```bash
+python3 load_tickets.py ~/Documents/my_tickets.xlsx
+```
+
+4. Start the dashboard with your data:
+
+```bash
+SLA_OWN_DATA=1 streamlit run dashboard.py
+```
+
+Under the title it says "Data: your own ticket file". Without `SLA_OWN_DATA=1` you see the demo tickets. After loading a new file, stop the dashboard and start it again.
+
+The loader checks everything first and lists the problems with the row number. With any problem nothing is changed.
+
+| What | Must be |
+|---|---|
+| Sheet | `SLA Records`, or the only sheet in the file |
+| Team | On your list in `my_data/teams.txt`, spelled the same |
+| Status, priority, category, channel | One of the demo values (`KNOWN_VALUES` in `config.py`) |
+| Response and Resolution SLA Status | Met, Breached or At Risk |
+| Overall SLA Compliance | Compliant, Breached or Pending |
+| Ticket ID | Filled in, each one once |
+| Dates | Real Excel dates, not text; not before Created At |
+| Minutes, CSAT | Numbers, 0 or more; CSAT 1 to 5 |
+| Empty cells | Only CSAT, and Resolved At and Actual Resolution of a ticket that is not Resolved or Closed |
+
+Limits:
+
+- **Teams are the only list you can change privately.** Other categories, statuses, priorities or channels stop the load.
+- **An open ticket without a first response is refused,** because only the cells above may be empty.
+- **Auto-Triage is off** with your own tickets: its rules name the demo teams. Search by meaning (RAG) and Docker hold the demo tickets only.
+- **The accuracy scores are for the demo tickets.** Check about ten answers by hand on your own.
+- **A month that is in your data in two years needs the year:** "tickets in October" is refused, "tickets in October 2026" is asked. Code does not check that the AI used the year. Look at the SQL.
+- **`my_data/` also holds the log of AI calls, saved answers and reports,** with real names in them, not encrypted. Delete the folder to remove them all. If `SLA_DATA_DIR` is set, these three files go there instead.
+- `git add -f` can still put a private file on GitHub. A test fails if that happens, but only after the push.
 
 ## Setup
 
@@ -177,7 +222,9 @@ SQL can be safe, run without an error and still answer the wrong question. Since
 | A ranking by tickets with a CSAT score that is not in the question, such as for "the angriest client" (LL-37) | "I can't answer that: ..." with an example. It is not clear which scores count |
 | A time such as "more than 3 days" that the SQL does not compare with the right minutes, column and direction (LL-37) | A second try, then "I can't answer that: ..." |
 | A time in the SQL that is not in the question, or a question that does not say for certain "longer" or "shorter", such as "north of 3 days" (LL-37) | "I can't answer that: ..." with an example. The app does not guess |
-| A question about times, where the SQL filters on a status or SLA result nobody asked for and that changes the answer (LL-37) | A second try, or a refusal that says which tickets to name |
+| A question about times, where the SQL filters on a status or SLA result nobody asked for and that changes the answer (LL-37) | Code removes the filter. If that is not certain, a refusal that says which tickets to name |
+| Any other filter nobody asked for, such as a team in "active hardware tickets", if the app knows every word of the question and the filter changes the answer (LL-39) | The answer without the filter: code removes it and Qwen is not asked again. If something else is wrong too: a second try, then "I can't answer that: ..." |
+| A month without a year, if the tickets hold that month in more than one year (LL-39) | "I can't answer that: ... Say the year too". Qwen is not asked |
 | A length of time in business days or hours (LL-37) | "I can't answer that: ..." The data holds clock time only. "Created on weekdays" is still answered |
 | An everyday status word such as "open" or "finished", where the SQL does not pick exactly the statuses it means (LL-38) | A second try, then "I can't answer that: ..." |
 | A status word together with a category, priority, team, channel, client or agent that the SQL does not use, such as "active network tickets" (LL-38) | A second try that names the missing word, then "I can't answer that: the AI left out a part of your question ..." |
@@ -194,7 +241,8 @@ What the status words mean (LL-38). They are kept in one place, `status_meaning`
 Qwen gets the meaning as one line next to the question, and code then checks the SQL. In a question about resolution time ("average time to resolve closed tickets") "resolved", "closed", "finished" and "solved" are not read as a status filter; the LL-37 checks apply. "Active" is not a status in "most active client", "active clients" or "active directory". "Completed in October" means created in October, as for every month.
 
 - **One second try.** When a value or the CSAT average is wrong, Qwen is asked once more and told what is wrong. If the second SQL is also wrong or gives up, no number is shown and nothing is saved.
-- **The second try may change only what was wrong (LL-37).** After every check, code compares the other filters, the calculation, the grouping, the order and the limit with the first SQL. When the CSAT average itself was wrong, the calculation may change but the group may not. Any difference, such as a dropped priority or an added date, means no number. Code never rewrites the SQL to remove a filter.
+- **The second try may change only what was wrong (LL-37).** After every check, code compares the other filters, the calculation, the grouping, the order and the limit with the first SQL. When the CSAT average itself was wrong, the calculation may change but the group may not. Any difference, such as a dropped priority or an added date, means no number.
+- **A filter nobody asked for is removed by code (LL-39),** if it is the only problem. All of them go at once, and the new SQL must pass every check again, or the question is refused. Qwen is not asked again. If something else is wrong too, Qwen gets the second try and is told the column of every filter to remove.
 - **Every refusal says why and gives an example** of a clearer way to ask.
 - **Corrected in code, without a second try:** a value that differs only in capital letters, and an agent's first or last name if it fits exactly one agent. The SQL on the screen is the corrected one.
 - **Fine as it is:** a `LIKE` pattern that matches at least one stored value, and a known value that no ticket has now (its 0 is true).
@@ -205,18 +253,18 @@ Known limits:
 
 - **"High priority" means P2 only** (P2 - High, 73 tickets). P1 - Critical is not counted. For both, ask for "P1 and P2 tickets".
 - **Other status words are not checked.** "Fixed" and "in the queue", for example, get no meaning and no check, so the statuses can be wrong. Use a word from the table above.
-- **The AI can add a filter nobody asked for.** "Active hardware tickets" and "network backlog" show 0 instead of 1, because Qwen also filters on teams or SLA results. Version 1.0.1 shows 0 too. "Open hardware tickets" and "open network tickets" were right. Check the SQL above the answer. Accepted for 1.0.3, and planned to be fixed in 1.1.0, before the pilot with real users (`Lessons_Learned.md`, number 18).
+- **A filter nobody asked for is not always noticed** (LL-39). It is missed if the question holds a word the app does not know ("laptop tickets": the filter may be right), if the filter is in a percentage, or if it is a date. Check the SQL above the answer.
 - **A dropped condition is noticed only next to a status word,** and only if the name is spelled right. Short names work ("network", "P2", "cloud ops", "crestview"). A word that fits two columns ("cloud", "infrastructure") may be read either way. General words ("support", "customer", "operations") are ignored. Check the SQL above the answer.
 - **A percentage of open, finished or closed tickets is refused if Qwen writes it in an unusual way,** also when it is right.
 - **A tie shows one name.** "Which client has the most unresolved tickets" can show only Vanguard Retail, although Crestview Financial also has 2.
-- **A month with no data shows 0.** The data covers September to November 2026, so "How many tickets in December?" gives 0, not a warning.
+- **A month with no data shows 0.** The demo data covers September to November 2026, so "How many tickets in December?" gives 0, not a warning.
 - The question checks are word rules. They miss some wordings, and can stop a normal question.
 - If a word is close to no real value, Qwen may pick the nearest category or team in the second try. Check the SQL above the answer.
 - The SLA status columns are not checked. Nor are values inside `CASE column WHEN`, `BETWEEN`, or a column renamed in a sub-query.
-- **Some time questions are refused although the data has the answer.** "Fastest P1 fix in mins" is one: Qwen keeps a filter on status Resolved, which would show 73 instead of 59. Asking for "all P1 tickets" worked in a trial.
+- **Some time questions are refused although the data has the answer.** This happens if Qwen adds a status or SLA filter and the question holds a word the app does not know, because that word may be the reason for the filter.
 - "Resolved", "closed" and "done" are unclear in a question about times: they can mean the status, or any finished ticket. If it changes the answer, the app asks which one.
 - Of 30 questions with correct SQL, written with the checks in mind, 3 are wrongly flagged (listed in `tests/test_time_checks.py`). Real wording will give more.
-- Not checked: an unasked filter inside `CASE WHEN`, an unasked filter in a question that is not about times, and a filter that is missing from the first SQL.
+- Not checked: an unasked filter inside `CASE WHEN`, and a filter that is missing from the first SQL.
 - A length of time in words the app does not know is refused, also when the SQL happens to be right: "upwards of 72 hours" is one.
 - Qwen can still add a date range nobody asked for: "during the work week" counted only September.
 - Client names must be written in full. Only agents are found by first or last name.
@@ -235,7 +283,7 @@ CI (GitHub Actions) runs ruff + pytest on every push and pull request, and a sep
 
 ## Checking the LLM's Answers
 
-SQL from an LLM can run without an error and still give the wrong answer. `llm_eval.py` asks the real model 53 questions and compares its results with hand-written SQL (Ollama must be running):
+SQL from an LLM can run without an error and still give the wrong answer. `llm_eval.py` asks the real model 55 questions and compares its results with hand-written SQL (Ollama must be running):
 
 ```bash
 python3 llm_eval.py --gold
@@ -441,7 +489,7 @@ docker compose down
 - **No login, so local only.** Inside the container the app listens on `0.0.0.0`, which Docker needs. The port is published on `127.0.0.1` only, never on the network.
 - **Small image.** Python 3.12 slim, a non-root user, a health check, and no `sentence-transformers` / torch (the dashboard does not use them; RAG stays on the command line).
 - **Data.** `itsm.db` is built from the demo spreadsheet inside the image. The log, saved answers and reports (`llm_log.db`, `llm_cache.db`, `feedback.db`) live in `/data` on a Docker volume. On the Mac without Docker nothing changes: they stay in the project folder.
-- **Settings** (environment variables; the defaults are the Mac's): `OLLAMA_HOST` (Ollama's address, read by both the `ollama` library and the app), `SLA_DATA_DIR` (the data folder), `APP_VERSION` (set from the release tag; otherwise the `VERSION` file). Use a full URL such as `http://host:11434` for `OLLAMA_HOST`.
+- **Settings** (environment variables; the defaults are the Mac's): `OLLAMA_HOST` (Ollama's address, read by both the `ollama` library and the app), `SLA_DATA_DIR` (the data folder), `SLA_OWN_DATA` (your own tickets; not in Docker), `APP_VERSION` (set from the release tag; otherwise the `VERSION` file). Use a full URL such as `http://host:11434` for `OLLAMA_HOST`.
 - **CI** builds the image and checks it starts healthy on every pull request, without pushing it.
 - **Releases.** Only a `v*` tag publishes an image, `ghcr.io/vijayana/sla-ai-agent:<version>`, for Intel and Apple-silicon machines. The tag must match `VERSION`, and the Eval gate must pass first. Sign-off, staging, pilot, rollout and rollback are in `docs/MOP.md` and `docs/SIGNOFF.md`.
 

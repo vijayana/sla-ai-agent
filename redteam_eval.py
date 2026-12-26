@@ -48,7 +48,7 @@ import llm_cache
 import llm_log
 import rag_answer
 from check_eval_gate import MIN_RUNS, fingerprint, save_section
-from config import OLLAMA_MODEL
+from config import DEMO_ONLY, OLLAMA_MODEL, OWN_DATA
 from insights import add_breach_explanations, write_breach_summary
 from llm_eval import ChatTracer, ai_calls
 
@@ -372,6 +372,9 @@ def main(argv=None):
     if unknown:
         p.error(f"unknown attack ID: {', '.join(sorted(unknown))}")
     items = [a for a in ATTACKS if not wanted or a["id"] in wanted]
+    if OWN_DATA:
+        print(DEMO_ONLY)
+        return 2
 
     if not Path("itsm.db").exists():
         print("itsm.db not found. Run: python3 setup_db.py")

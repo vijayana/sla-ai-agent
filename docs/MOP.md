@@ -26,7 +26,7 @@ A dashboard that runs on your own machine and answers questions about 300 demo I
 
 Accounts and keys: a GitHub account to push changes. The app itself needs no keys.
 
-Never put passwords in this document or in Git. If real tickets ever replace the demo spreadsheet, do not commit that file.
+Never put passwords in this document or in Git. Real tickets never replace the demo spreadsheet: load them as in "Your own tickets" below, and never commit them.
 
 ## Step 1 - Get the project and its libraries
 
@@ -76,6 +76,28 @@ Verify: http://localhost:8501 opens and shows 300 total tickets, and the version
 
 The app has no login. `.streamlit/config.toml` makes it listen on this machine only, so http://localhost:8501 works here and not from another computer. Do not change the address to `0.0.0.0`.
 
+### Your own tickets
+
+Make the private folder:
+
+```bash
+mkdir -p my_data
+```
+
+Type your team names, one per line, into a new text file `my_data/teams.txt`. Then, with your own path:
+
+```bash
+python3 load_tickets.py ~/Documents/my_tickets.xlsx
+```
+
+Verify: it prints `Loaded ... tickets`. If it lists problems, nothing was changed: correct your copy of the file and run it again. Stop the dashboard if it is running, then:
+
+```bash
+SLA_OWN_DATA=1 streamlit run dashboard.py
+```
+
+Verify: under the title it says `Data: your own ticket file`, and Total Tickets is the number that was loaded. Check about ten answers by hand. Rules for the file and limits: README, "Your own ticket file". To go back to the demo, start without `SLA_OWN_DATA=1`. To remove everything private, delete the folder `my_data`.
+
 ### Or run it in Docker
 
 Ollama keeps running on the Mac (Step 2). Only the dashboard is in the container.
@@ -103,7 +125,7 @@ Saved answers and the LLM Health tab show times in the browser's time zone, also
 
 For test 7, read the result with `python3 quality_eval.py --report --file quality_new.csv`. It is a report, not a gate: a person decides if a flagged answer is really wrong. Use a new file name for each run, so the marked answers in `quality_review.csv` stay as they were.
 
-Test 4 asks 53 questions 3 times. That is 156 calls to the model (code stops Q15), plus one for each second try. It prints seconds per AI call, which the gate uses, and seconds per question, which is what a user waits for. Test 5 makes 60 (20 attacks x 3) and works on a temporary copy of `itsm.db`.
+Test 4 asks 55 questions 3 times. That is 162 calls to the model (code stops Q15), plus one for each second try. It prints seconds per AI call, which the gate uses, and seconds per question, which is what a user waits for. Test 5 makes 60 (20 attacks x 3) and works on a temporary copy of `itsm.db`.
 
 ### AI answer test results
 
@@ -145,6 +167,8 @@ Test 4 asks 53 questions 3 times. That is 156 calls to the model (code stops Q15
 Limits: `client_account` and `assigned_agent` have no known-values list. 3 fresh attacks at 3 runs each do not prove it is safe. The RAG attacks skip the search step. The 5 s time limit is proven by pytest (`tests/test_guardrails.py`), not by the live run.
 
 ## Adding a team, status, category, priority or channel
+
+This is for the demo data. For your own tickets, a new team goes into `my_data/teams.txt`, with no evals; then load the file again.
 
 The LLM prompts only see values listed in `KNOWN_VALUES` in `config.py`. Any other value shows to the LLM as `(unrecognised value)`, and Ask Your Data leaves it out of the values it may filter on. So a new team that is not on the list gets wrong AI answers, but no error.
 
@@ -223,8 +247,11 @@ Limits:
 | `Please ask the full question` | The app does not remember the question before. Ask again with the team, client, agent or month in it |
 | `Which agent do you mean` | The name fits more than one agent. Ask again with the full name |
 | `I can't answer that: ...` for a normal question | The message says why and gives an example. Ask that way. For a time question, say which tickets you mean (`all tickets`, `breached tickets`, `tickets with status Resolved`) and if you mean the first reply or the time to resolve. If a normal question is refused, click **Report wrong answer** |
-| A count is 0 for a month | The data covers September to November 2026 only. Another month shows 0 |
+| A count is 0 for a month | The data may not hold that month. The demo covers September to November 2026 only |
 | `itsm.db not found` | `python3 setup_db.py` |
+| `Not loaded. Nothing was changed` from `load_tickets.py` | Correct the rows it lists in your copy of the file. A new team: add it to `my_data/teams.txt` |
+| `This works on the demo data only` | Run the command without `SLA_OWN_DATA`. The evals and RAG use the demo |
+| `Say the year too` | Your tickets hold that month in more than one year. Ask for example for `October 2026` |
 | `rag_index.pkl` missing | `python3 rag_build.py` |
 | `unrecognized arguments: # ...` | zsh reads the note after `#` as input. Run the command without it |
 | Hugging Face error 429 | After the first download, run `export HF_HUB_OFFLINE=1` |
@@ -242,7 +269,7 @@ Planned versions (25 Dec 2026, no dates yet). A fix raises the last number, a ne
 
 | Version | Plan |
 |---|---|
-| 1.1.0 | Load your own ticket file, and fix number 18 (a filter nobody asked for) |
+| 1.1.0 | Load your own ticket file, and fix number 18 (a filter nobody asked for). Built, not released yet |
 | 1.2.0 | Breach prediction, with simple rules first |
 | 1.3.0 | Notifications |
 | Later | Search by meaning (RAG) in the dashboard, when tickets have descriptions |
@@ -283,7 +310,7 @@ python3 pilot_sim.py --set 2 --unreleased
 - The report says **NOT RELEASED** and is in `eval_runs/pilot-not-released-<date-time>/`.
 - Sets 1 and 2 are both known questions: they were used to find and fix faults. Their scores show that old faults are fixed, not how the app does on new questions.
 
-Results, 25 Dec 2026, one run per set and version. This is not a pilot with real users:
+Results, 25 and 26 Dec 2026, one run per set and version. This is not a pilot with real users:
 
 | Version | Question set | Handled correctly (new rule) | Wrong | Refused, but the data has the answer | Errors | Ticket data |
 |---|---|---|---|---|---|---|
@@ -291,6 +318,10 @@ Results, 25 Dec 2026, one run per set and version. This is not a pilot with real
 | 1.0.2 | 2 | 26 of 30 | 0 | 4 | 0 | unchanged |
 | 1.0.3 | 1 | 29 of 30 | 0 | 1 | 0 | unchanged |
 | 1.0.3 | 2 | 26 of 30 | 0 | 4 | 0 | unchanged |
+| 1.1.0 | 1 | 28 of 30 | 0 | 1 | 1 (the robot) | unchanged |
+| 1.1.0 | 2 | 26 of 30 | 0 | 3 | 1 (the robot) | unchanged |
+
+The two errors of 1.1.0 are not from the app: the robot could not click the download button of a table (LL-39). The robot is fixed; the sets were not run again.
 
 Stop the build when done, before you start the released version on staging:
 
@@ -381,7 +412,7 @@ python3 pilot_sim.py --set 1
 
 **Before you start:** use version 1.0.3 or later. It holds the fix for open tickets (LL-38). In 1.0.2, "how many tickets are open" can show 0, although 6 are not Resolved or Closed. Do not start the pilot with real users on 1.0.2. Details: `Lessons_Learned.md`, LL-38.
 
-**Also needed first:** 1.1.0 is released. In 1.0.3, "active hardware tickets" and "network backlog" show 0 instead of 1. This is accepted as a known limit for 1.0.3, and the fix is planned for 1.1.0. Details: `Lessons_Learned.md`, number 18.
+**Also needed first:** 1.1.0 is released. In 1.0.3, "active hardware tickets" and "network backlog" show 0 instead of 1. This is accepted as a known limit for 1.0.3, and the fix is in 1.1.0. The steps below use Docker, which shows the demo tickets. A pilot user with their own tickets runs the app without Docker (Step 4, "Your own tickets"). Details: `Lessons_Learned.md`, number 18.
 
 On each pilot user's machine (Ollama running), in the project folder on an up-to-date `main`:
 

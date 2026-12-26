@@ -25,3 +25,12 @@ rag_index.pkl
 .coverage
 coverage.xml
 eval_runs/
+
+# Your own tickets (LL-39): never on GitHub
+my_data/
+*.xlsx
+*.xls
+*.xlsm
+*.csv
+!sla_service_records_300.xlsx
+!quality_*.csv

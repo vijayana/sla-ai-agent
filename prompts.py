@@ -57,7 +57,7 @@ Rules:
 - For month: use strftime('%m', created_at) = '09' for Sep, '10' for Oct, '11' for Nov - DO NOT guess year 2023
 - For year: if user says month without year, do NOT add a year filter, only month filter
 - Filter text columns ONLY with the exact stored values listed above. If the user gives a short form or abbreviation, map it to the matching stored value.
-- The table holds only 2026-09 to 2026-11, so all tickets needs no date filter.
+- The table holds only {period}, so all tickets needs no date filter.
 - IMPORTANT: If the question asks which, top, per, for each or by (e.g. 'which team breached most', 'tickets by channel'), you MUST SELECT the group column AND COUNT(*) AS count, unless it asks for a percentage or average per group. Example: SELECT assigned_team, COUNT(*) AS count FROM tickets ... GROUP BY assigned_team ORDER BY count DESC
 - A plain 'how many' question without which, top, per, for each or by returns one number: SELECT COUNT(*) AS count FROM tickets WHERE ... with no GROUP BY
 """
