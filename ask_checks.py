@@ -615,6 +615,8 @@ def limit_to_days(sql, column, first, last, stored):
     for part in query.parts:
         code, values = plain_sql(part)
         if columns_in(part) & DATE_COLUMNS and all(map(is_date_filter, re.split(r"\bor\b", part, flags=re.I))):
+            if "first_response_at" in columns_in(part):  # the day of the first reply was meant: code can't tell that from the question
+                return None
             of_day = r"\btime\(|\bsubstr(ing)?\((?!\s*\w+\s*,\s*[169]\s*[,)])"  # a time of day; 1, 6 and 9 are where year, month and day start
             if columns_in(part) & (stored - DATE_COLUMNS) or re.search(of_day, code) or any(re.search(r"%(?![YmdF])[A-Za-z]", v) for v in values):
                 return None

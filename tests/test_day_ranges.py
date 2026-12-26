@@ -258,3 +258,13 @@ def test_a_question_without_a_range_is_not_changed(demo, monkeypatch):  # noqa: 
     sql = count("created_at >= '2026-10-01' AND created_at < '2026-11-01'")
     monkeypatch.setattr(ask_data, "limit_to_days", None)  # would fail if it were called
     assert ask(monkeypatch, "how many tickets in October 2026", sql) == ([[122]], None, 1)
+
+
+def test_a_day_of_the_first_reply_is_refused(demo, monkeypatch):  # noqa: F811
+    """Code would write created_at: 26 instead of 25 for 1 to 10 November. An average of tickets created then is still answered."""
+    sql = count("first_response_at >= '2026-11-01' AND first_response_at < '2026-11-11'")
+    result = ask(monkeypatch, "how many tickets got their first response from 1 to 10 November 2026", sql)
+    assert refused(result) and str(result[1]) == ask_checks.DAYS_NOT_SET
+    average = "SELECT AVG(actual_response_mins) AS m FROM tickets WHERE created_at >= '2026-11-01'"
+    rows, error, _ = ask(monkeypatch, "average first response time in minutes from 1 to 10 November 2026", average)
+    assert error is None and rows == truth(demo, "SELECT AVG(actual_response_mins) FROM tickets WHERE DATE(created_at) BETWEEN '2026-11-01' AND '2026-11-10'")

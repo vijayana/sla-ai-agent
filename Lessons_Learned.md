@@ -552,7 +552,9 @@ Fix: If the question names one range of days, code reads the first and last day 
 Refused, never guessed: created and resolved in one question, two ranges or another date, a day that does not exist, the first day after the last, a year that the tickets do not show, a date mixed with another condition, a date condition outside WHERE, SQL that can't be taken apart. Also "open from 1 to 15 October", and words such as "handled" or "reopened": the data has no such date.
 Proof: Tests first: 218 failed before the fix. 10 questions with right numbers counted by hand-written SQL, each with 19 ways to write the date, such as the whole month, BETWEEN with the next day, strftime, the wrong column and no date at all. On 218 saved question and SQL pairs, 10 answers changed. All 10 were wrong before and are right now.
 New wordings were tried after the first version of the fix: 10 more had to be refused, such as "excluding the 5th" and "csat 1 to 3 October". 36 parts were broken once each: 28 were caught at first. 6 got a new test, 1 did nothing and is gone, and 1 only backs up other checks.
-Not run yet: both evals and the simulated pilot with the real AI. Q42 is new.
+Review: 600 random ranges of days, with wrong dates in the SQL on purpose: 0 wrong, 0 refused. One fault found: a date filter on the first reply was changed to the created date (26 instead of 25 for 1 to 10 November). Such SQL is now refused.
+The simulated pilot was not run again: none of its 60 questions names a range of days.
+Not run yet: both evals with the real AI. Q42 is new.
 
 Known limits:
 
