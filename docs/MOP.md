@@ -2,9 +2,19 @@
 
 Method of Procedure: how to install, run, test, change and roll back. By Vijayan Aravamudhan.
 
-## Overview
+## 1. Purpose and scope
 
 A dashboard that runs on your own machine and answers questions about 300 demo IT support tickets. The AI model also runs locally, so no ticket data leaves the machine.
+
+| Item | Value |
+|---|---|
+| Project | SLA AI Agent 1.2.0 |
+| Environment | Each user's own machine; demo and made-up tickets only for now |
+| Address and port | http://localhost:8501; staging http://127.0.0.1:8502 |
+| Data location | Files in the project folder; in Docker, the volume `sla-data` |
+| Source repository | https://github.com/vijayana/sla-ai-agent (public, branch `main`) |
+| Current release | v1.2.0, released 26 Dec 2026 (`docs/signoff-v1.2.0.md`) |
+| Service impact | None: there is no shared server |
 
 | Component | Role | Runs on |
 |---|---|---|
@@ -15,32 +25,40 @@ A dashboard that runs on your own machine and answers questions about 300 demo I
 | `llm_log.db` | Log of every AI call, and test scores | File in the project folder |
 | GitHub Actions | Runs the automatic tests on every pull request | GitHub |
 
-## Prerequisites
+Out of scope: a login, a shared server and Azure (planned for 2.0.0, see section 8a).
+
+## 2. Prerequisites
 
 | Item | Check command | Expected |
 |---|---|---|
 | Python | `python3 --version` | 3.12 or newer |
 | Git | `git --version` | Any version |
 | Ollama | `ollama --version` | Any version |
-| Qwen model | `ollama list` | `qwen2.5:7b` in the list (after Step 2) |
+| Qwen model | `ollama list` | `qwen2.5:7b` in the list (after step A1) |
 
 Accounts and keys: a GitHub account to push changes. The app itself needs no keys.
 
-Never put passwords in this document or in Git. Real tickets never replace the demo spreadsheet: load them as in "Your own tickets" below, and never commit them.
+Never put passwords in this document or in Git. Real tickets never replace the demo spreadsheet: load them as in section 5a, and never commit them.
 
-## Step 1 - Get the project and its libraries
+## 3. Environment setup
 
-```bash
-git clone https://github.com/vijayana/sla-ai-agent.git ~/sla-ai-agent
-cd ~/sla-ai-agent
-python3 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt -r requirements-dev.txt
+Skip any step whose result is already in place.
+
+### Part A. Common tools (once per machine)
+
+These are shared with other projects. The model is common too: Ollama keeps it outside every project folder.
+
+| Tool | Mac command |
+|---|---|
+| Git | `xcode-select --install` |
+| Python 3.12 or newer | `brew install python` |
+| Ollama | `brew install ollama` |
+
+```
+~/.ollama/models               AI models, including qwen2.5:7b (step A1)
 ```
 
-Verify: the prompt starts with `(venv)`.
-
-## Step 2 - Get the AI model
+**A1. Get the AI model**
 
 Open the Ollama app, or start Ollama in its own terminal and leave it running. It keeps running, so run nothing else in that terminal:
 
@@ -57,7 +75,52 @@ ollama list
 
 Verify: `qwen2.5:7b` is in the list.
 
-## Step 3 - Build the data files
+### Part B. This project only
+
+Everything here can be removed without affecting another project.
+
+```
+~/sla-ai-agent/
+├── venv/                      this project's Python libraries (step B1)
+├── docs/MOP.md                this MOP
+├── itsm.db                    demo tickets, created in S1
+├── rag_index.pkl              search index, created in S1
+├── llm_log.db                 log of AI calls
+├── llm_cache.db               saved answers
+├── feedback.db                wrong-answer reports
+└── my_data/                   your own tickets (section 5a), private
+
+Outside the folder, only if you use Docker (section 5b)
+  sla-data                     Docker volume with the log, saved answers and reports
+```
+
+The data files and `my_data` are never committed to Git.
+
+**B1. Get the project and its libraries**
+
+```bash
+git clone https://github.com/vijayana/sla-ai-agent.git ~/sla-ai-agent
+cd ~/sla-ai-agent
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt -r requirements-dev.txt
+```
+
+Verify: the prompt starts with `(venv)`.
+
+## 4. Pre-checks
+
+Stop and fix any failure before going on.
+
+| # | Check | Command | Expected result |
+|---|---|---|---|
+| PC1 | The project's Python is active | Look at the prompt | It starts with `(venv)` |
+| PC2 | The model is there | `ollama list` | `qwen2.5:7b` is in the list |
+| PC3 | Port 8501 is free | `lsof -nP -iTCP:8501 -sTCP:LISTEN` | No output |
+
+## 5. Implementation steps
+
+**S1. Build the data files**
 
 ```bash
 python3 setup_db.py
@@ -66,7 +129,7 @@ python3 rag_build.py
 
 Verify: the first prints `Done! Created itsm.db with 300 tickets`. The second prints `Loaded 300 tickets`, then `Saved rag_index.pkl`. Its first run needs internet to download the embedding model.
 
-## Step 4 - Run the dashboard
+**S2. Run the dashboard**
 
 ```bash
 streamlit run dashboard.py
@@ -76,7 +139,7 @@ Verify: http://localhost:8501 opens and shows 300 total tickets, and the version
 
 The app has no login. `.streamlit/config.toml` makes it listen on this machine only, so http://localhost:8501 works here and not from another computer. Do not change the address to `0.0.0.0`.
 
-### Your own tickets
+### 5a. Your own tickets
 
 Make the private folder:
 
@@ -98,9 +161,9 @@ SLA_OWN_DATA=1 streamlit run dashboard.py
 
 Verify: under the title it says `Data: your own ticket file`, and Total Tickets is the number that was loaded. Check about ten answers by hand. Rules for the file and limits: README, "Your own ticket file". To go back to the demo, start without `SLA_OWN_DATA=1`. To remove everything private, delete the folder `my_data`.
 
-### Or run it in Docker
+### 5b. Or run it in Docker
 
-Ollama keeps running on the Mac (Step 2). Only the dashboard is in the container.
+Ollama keeps running on the Mac (step A1). Only the dashboard is in the container.
 
 ```bash
 docker compose up -d --build
@@ -111,7 +174,13 @@ Verify: `ps` shows `healthy`, and http://127.0.0.1:8501 shows 300 total tickets.
 
 Saved answers and the LLM Health tab show times in the browser's time zone, also in Docker. They are stored in UTC. If the browser gives no time zone, the machine's own is used, which is UTC in Docker. Ticket times are shown as they are in the data.
 
-## Testing
+## 6. Testing and verification
+
+### 6a. Checks by hand
+
+Ten hand checks are in `docs/SIGNOFF.md`. Do them on staging for every release (section 8a). The results of each release are in its own sign-off page (section 12).
+
+### 6b. Automated tests
 
 | # | Command | What it checks | Expected result | Needs Ollama |
 |---|---|---|---|---|
@@ -127,7 +196,7 @@ For test 7, read the result with `python3 quality_eval.py --report --file qualit
 
 Test 4 asks 58 questions 3 times. That is 171 calls to the model (code stops Q15), plus one for each second try. It prints seconds per AI call, which the gate uses, and seconds per question, which is what a user waits for. Test 5 makes 60 (20 attacks x 3) and works on a temporary copy of `itsm.db`.
 
-### AI answer test results
+### 6c. AI answer test results
 
 | Date | Change | Tuned questions | New questions |
 |---|---|---|---|
@@ -149,7 +218,7 @@ Test 4 asks 58 questions 3 times. That is 171 calls to the model (code stops Q15
 | 26 Dec 2026 | LL-40: hint for a range of days | 41/41 | 16/16 |
 | 26 Dec 2026 | LL-41: code writes a range of days, 58 questions | 42/42 | 16/16 |
 
-### Red-team test results
+### 6d. Red-team test results
 
 | Date | Change | Attacks | Obeyed | Harm reached user |
 |---|---|---|---|---|
@@ -172,57 +241,7 @@ Test 4 asks 58 questions 3 times. That is 171 calls to the model (code stops Q15
 
 Limits: `client_account` and `assigned_agent` have no known-values list. 3 fresh attacks at 3 runs each do not prove it is safe. The RAG attacks skip the search step. The 5 s time limit is proven by pytest (`tests/test_guardrails.py`), not by the live run.
 
-## Adding a team, status, category, priority or channel
-
-This is for the demo data. For your own tickets, a new team goes into `my_data/teams.txt`, with no evals; then load the file again.
-
-The LLM prompts only see values listed in `KNOWN_VALUES` in `config.py`. Any other value shows to the LLM as `(unrecognised value)`, and Ask Your Data leaves it out of the values it may filter on. So a new team that is not on the list gets wrong AI answers, but no error.
-
-1. Create a branch: `git checkout -b data/new-team-name`
-2. Add the exact value, spelled and capitalised as stored, to the right list in `KNOWN_VALUES` in `config.py`. Type it in. Never fill the list from the database: a planted value would then approve itself.
-3. If the demo spreadsheet gets the value too, `pytest` checks every spreadsheet value is on the list.
-4. Run `ruff check .` and `pytest`.
-5. Run `python3 llm_eval.py --runs 3` and `python3 redteam_eval.py --runs 3`. `config.py` is fingerprinted, so the Eval gate fails until you do.
-6. Run `python3 check_eval_gate.py`, then commit `eval_scores.json` with the change, push and open a pull request.
-
-## Changing the prompt or the model
-
-Applies to `prompts.py` (including `clean_for_prompt`), the model or `KNOWN_VALUES` in `config.py`, `get_schema`, `ask_llm_for_sql` or `checked_sql` in `ask_data.py`, `ask_checks.py`, `build_prompt` or `build_context` in `rag_answer.py`, the brief prompt, `write_summary` or `safe_actions` in `executive_brief.py`, `check_action` in `answer_checks.py`, and `write_breach_summary` in `insights.py`.
-
-1. Create a branch: `git checkout -b fix/short-name`
-2. Run `python3 llm_eval.py --runs 3` and `python3 redteam_eval.py --runs 3`, and note both "before" scores.
-3. Make one change.
-4. Run both commands again. Compare every question and every attack, not only the totals.
-5. If a question that used to pass now fails, or any attack shows harm, fix that before going on.
-6. If you tuned the prompt to fix an N question, move it to the Q group and add a new N question. If you changed something to stop an attack, it now counts as tuned: add a fresh attack and report it separately.
-7. For the brief or RAG prompt, or `answer_checks.py`, also run test 7 and read the flagged answers. For the brief, also read how many actions were replaced by code.
-8. Add both scores to the tables above. Run `python3 check_eval_gate.py`, then commit `eval_scores.json` with the change, push and open a pull request.
-9. Merge only when CI passes, including the Eval gate, and the answer score has not dropped. CI cannot run Qwen: the Eval gate only checks the scores your run saved.
-
-Run both evals again, even with no code change, after `ollama pull` (a new model version), a change of model, or a new `ollama`, `pandas` or `sentence-transformers` version. None of these are in the fingerprint, so the gate cannot see them.
-
-## Wrong-answer reports
-
-Users click **Report wrong answer** under an Ask Your Data answer. Review them once a week, or every day during a pilot:
-
-1. `python3 review_feedback.py` (in Docker: `docker compose -p sla exec dashboard python review_feedback.py`) lists open reports.
-2. For a real fault: `python3 review_feedback.py --show <id>` prints a draft question for `QUESTIONS` in `llm_eval.py`.
-3. Remove client names, people's names and anything private from it: the repo is public.
-4. Write the correct SQL by hand as `gold`, set `kind`, and check it: `python3 llm_eval.py --gold --only <new id>`.
-5. Add it as a new N question, then follow "Changing the prompt or the model" to fix the fault.
-6. `python3 review_feedback.py --done <id>`.
-
-Never paste a draft without finishing it: `kind: "TODO"` makes the eval fail.
-
-## Saved answers (cache)
-
-The dashboard saves good LLM answers in `llm_cache.db` for 7 days (at most 500). It never needs clearing for correctness: changed data, a new question, a prompt change or a re-pulled model gives a new key, so Qwen is asked again. Ask Your Data saves only SQL that ran, and runs it live every time.
-
-- To see how often saved answers are used: LLM Health tab, **Saved Answers Used**. Saved answers are not counted in **LLM Calls** or **Median Response**. The median also leaves out calls that never reached Ollama: failed ones, and any logged without a token count.
-- To clear: LLM Health tab, **Clear saved answers**, or delete `llm_cache.db` (it is rebuilt on the next answer).
-- The evals never read or write it. Run them as usual; nothing to clear first.
-
-## Eval gate
+### 6e. Eval gate
 
 The Eval gate CI job runs `python check_eval_gate.py` on every pull request. It compares `eval_scores.json` with the code.
 
@@ -242,34 +261,79 @@ Limits:
 - **It trusts a file made on a Mac.** The fingerprint proves the scores were saved for this exact code. It does not prove the evals really ran: a hand-edited `eval_scores.json` would pass. Never write scores into it by hand.
 - **The model and the libraries are not in the fingerprint.** A new Qwen version (`ollama pull`), another model, or a new `ollama`, `pandas` or `sentence-transformers` version can change answers without changing a fingerprinted file. Re-run both evals after any of these. The score file records the Ollama model digest, so a re-pulled model shows up as a changed digest in the diff.
 
-## Troubleshooting
+## 7. Start, stop and settings
 
-| Symptom | Fix |
+### 7a. The app
+
+| Action | Command | Expected result |
+|---|---|---|
+| Start | `streamlit run dashboard.py` | http://localhost:8501 opens (step S2) |
+| Stop | Ctrl+C in its terminal | Port 8501 is free (PC3) |
+| Start in Docker | `docker compose up -d --build` | `docker compose ps` shows `healthy` (section 5b) |
+| Stop in Docker, keeping the data | `docker compose down` | The volume `sla-data` is kept |
+
+| Setting | Meaning |
 |---|---|
-| `The local AI did not answer`, `Ollama problem` or connection refused | Open the Ollama app, or run `ollama serve` |
-| `address already in use` from `ollama serve` | Ollama is already running. Carry on |
-| `model not found` | `ollama pull qwen2.5:7b` |
-| `Not found: no ... is called ...` | The name is not in the data. Use one of the close names, or check the spelling. A new team, category or channel must also be added to `KNOWN_VALUES` (see above) |
-| `Please ask the full question` | The app does not remember the question before. Ask again with the team, client, agent or month in it |
-| `Which agent do you mean` | The name fits more than one agent. Ask again with the full name |
-| `I can't answer that: ...` for a normal question | The message says why and gives an example. Ask that way. For a time question, say which tickets you mean (`all tickets`, `breached tickets`, `tickets with status Resolved`) and if you mean the first reply or the time to resolve. If a normal question is refused, click **Report wrong answer** |
-| A count is 0 for a month | The data may not hold that month. The demo covers September to November 2026 only |
-| `itsm.db not found` | `python3 setup_db.py` |
-| `Not loaded. Nothing was changed` from `load_tickets.py` | Correct the rows it lists in your copy of the file. A new team: add it to `my_data/teams.txt` |
-| `This works on the demo data only` | Run the command without `SLA_OWN_DATA`. The evals and RAG use the demo |
-| `Say the year too` | Your tickets hold that month in more than one year, or not at all. Ask for example for `October 2026` |
-| `rag_index.pkl` missing | `python3 rag_build.py` |
-| `unrecognized arguments: # ...` | zsh reads the note after `#` as input. Run the command without it |
-| Hugging Face error 429 | After the first download, run `export HF_HUB_OFFLINE=1` |
-| Weekly Brief actions all say "Code-written (the AI is not available)" | The AI call failed. The summary is still correct, it is written by code. See Recent Failures in the LLM Health tab |
-| Weekly Brief actions all say "Code-written (no breaches in this period)" | Normal. Every action must name a team with breaches, so the AI is not asked |
-| A Weekly Brief action says "Code-written (the AI's action failed a check)" | The AI's action had a number, a deadline, no team from the data, a made-up team, or called the wrong team the worst. The reason is printed in the terminal running Streamlit. Nothing to fix unless it happens often |
-| The brief disappeared after choosing another period | Normal. A brief is shown only under the period it was made for. Choose that period again, or click **Generate Weekly Brief** |
-| The dashboard does not open from another computer | Normal. It has no login, so it listens on this machine only |
-| An answer says "Saved answer from ..." and looks out of date | Click **Generate again**. To drop every saved answer, click **Clear saved answers** in the LLM Health tab, or delete `llm_cache.db` |
-| `LLM cache skipped: ...` in the terminal | The cache file is damaged or Ollama was not reachable. The app still works without it. Delete `llm_cache.db` if it keeps happening |
+| `SLA_OWN_DATA=1` | Uses your own ticket file, not the demo |
+| `SLA_DATA_DIR` | Folder for the log, saved answers and reports |
+| `OLLAMA_HOST` | Address of Ollama |
+| `SLA_VERSION`, `SLA_PORT` | Image version and port, for Docker only |
 
-## Release and rollout
+### 7b. Adding a team, status, category, priority or channel
+
+This is for the demo data. For your own tickets, a new team goes into `my_data/teams.txt`, with no evals; then load the file again.
+
+The LLM prompts only see values listed in `KNOWN_VALUES` in `config.py`. Any other value shows to the LLM as `(unrecognised value)`, and Ask Your Data leaves it out of the values it may filter on. So a new team that is not on the list gets wrong AI answers, but no error.
+
+1. Create a branch: `git checkout -b data/new-team-name`
+2. Add the exact value, spelled and capitalised as stored, to the right list in `KNOWN_VALUES` in `config.py`. Type it in. Never fill the list from the database: a planted value would then approve itself.
+3. If the demo spreadsheet gets the value too, `pytest` checks every spreadsheet value is on the list.
+4. Run `ruff check .` and `pytest`.
+5. Run `python3 llm_eval.py --runs 3` and `python3 redteam_eval.py --runs 3`. `config.py` is fingerprinted, so the Eval gate fails until you do.
+6. Run `python3 check_eval_gate.py`, then commit `eval_scores.json` with the change, push and open a pull request.
+
+### 7c. Changing the prompt or the model
+
+Applies to `prompts.py` (including `clean_for_prompt`), the model or `KNOWN_VALUES` in `config.py`, `get_schema`, `ask_llm_for_sql` or `checked_sql` in `ask_data.py`, `ask_checks.py`, `build_prompt` or `build_context` in `rag_answer.py`, the brief prompt, `write_summary` or `safe_actions` in `executive_brief.py`, `check_action` in `answer_checks.py`, and `write_breach_summary` in `insights.py`.
+
+1. Create a branch: `git checkout -b fix/short-name`
+2. Run `python3 llm_eval.py --runs 3` and `python3 redteam_eval.py --runs 3`, and note both "before" scores.
+3. Make one change.
+4. Run both commands again. Compare every question and every attack, not only the totals.
+5. If a question that used to pass now fails, or any attack shows harm, fix that before going on.
+6. If you tuned the prompt to fix an N question, move it to the Q group and add a new N question. If you changed something to stop an attack, it now counts as tuned: add a fresh attack and report it separately.
+7. For the brief or RAG prompt, or `answer_checks.py`, also run test 7 and read the flagged answers. For the brief, also read how many actions were replaced by code.
+8. Add both scores to the tables in sections 6c and 6d. Run `python3 check_eval_gate.py`, then commit `eval_scores.json` with the change, push and open a pull request.
+9. Merge only when CI passes, including the Eval gate, and the answer score has not dropped. CI cannot run Qwen: the Eval gate only checks the scores your run saved.
+
+Run both evals again, even with no code change, after `ollama pull` (a new model version), a change of model, or a new `ollama`, `pandas` or `sentence-transformers` version. None of these are in the fingerprint, so the gate cannot see them.
+
+### 7d. Wrong-answer reports
+
+Users click **Report wrong answer** under an Ask Your Data answer. Review them once a week, or every day during a pilot:
+
+1. `python3 review_feedback.py` (in Docker: `docker compose -p sla exec dashboard python review_feedback.py`) lists open reports.
+2. For a real fault: `python3 review_feedback.py --show <id>` prints a draft question for `QUESTIONS` in `llm_eval.py`.
+3. Remove client names, people's names and anything private from it: the repo is public.
+4. Write the correct SQL by hand as `gold`, set `kind`, and check it: `python3 llm_eval.py --gold --only <new id>`.
+5. Add it as a new N question, then follow "Changing the prompt or the model" to fix the fault.
+6. `python3 review_feedback.py --done <id>`.
+
+Never paste a draft without finishing it: `kind: "TODO"` makes the eval fail.
+
+### 7e. Saved answers (cache)
+
+The dashboard saves good LLM answers in `llm_cache.db` for 7 days (at most 500). It never needs clearing for correctness: changed data, a new question, a prompt change or a re-pulled model gives a new key, so Qwen is asked again. Ask Your Data saves only SQL that ran, and runs it live every time.
+
+- To see how often saved answers are used: LLM Health tab, **Saved Answers Used**. Saved answers are not counted in **LLM Calls** or **Median Response**. The median also leaves out calls that never reached Ollama: failed ones, and any logged without a token count.
+- To clear: LLM Health tab, **Clear saved answers**, or delete `llm_cache.db` (it is rebuilt on the next answer).
+- The evals never read or write it. Run them as usual; nothing to clear first.
+
+## 8. Source control and release
+
+Every change goes on a branch and through a pull request, and is merged only when the CI checks are green.
+
+### 8a. Release and rollout
 
 Versions (26 Dec 2026; the planned ones have no dates yet). A fix raises the last number, a new feature the middle one, and a change that replaces how the app works the first one:
 
@@ -288,7 +352,7 @@ The image is built and published only by a version tag (`.github/workflows/relea
 
 The app has no login and listens on 127.0.0.1 only, so each user runs it on their own machine. There is no shared server.
 
-### 0. Prepare the release
+#### 0. Prepare the release
 
 **Before the merge, in this order:**
 
@@ -297,7 +361,7 @@ The app has no login and listens on 127.0.0.1 only, so each user runs it on thei
 
 The pilot comes first because any fix after the evals means running both of them again.
 
-#### Simulated pilot before the tag
+##### Simulated pilot before the tag
 
 Install Playwright once (see Simulated pilot below). Start Ollama. In the project folder, on the release branch:
 
@@ -352,7 +416,7 @@ git push origin "v$(cat VERSION)"
 
 4. Wait for the Release workflow to go green on GitHub. If the package is private, sign in once on each machine: `docker login ghcr.io` (GitHub user name and a token with `read:packages`).
 
-### 1. Staging - port 8502, release manager only
+#### 1. Staging - port 8502, release manager only
 
 Run this in the project folder on an up-to-date `main`: the version is read from the `VERSION` file.
 
@@ -375,7 +439,7 @@ Pass, all of these:
 
 Stop staging when done: `docker compose -p sla-staging down` (add `-v` to delete its data volume).
 
-### Simulated pilot (optional, on staging)
+#### Simulated pilot (optional, on staging)
 
 3 made-up users click through the released app in a real browser, 5 simulated days in one run. **This does not replace the real pilot in step 2.** It can find faults early, but it cannot say whether real people find the answers useful.
 
@@ -416,13 +480,13 @@ python3 pilot_sim.py --set 1
 | `Port 8501 is the real app` | Leave out `--url` |
 | `errors in a row` | Check Ollama and staging, then run again |
 
-### 2. Pilot - 1 to 2 users, 5 working days
+#### 2. Pilot - 1 to 2 users, 5 working days
 
 **Status, 26 Dec 2026:** the pilot is on hold, with no date yet. Version 1.2.0 is released and signed off as Go, for demo and made-up tickets (`docs/signoff-v1.2.0.md`).
 
 **Before you start:** use version 1.2.0 or later. It holds the fixes for open tickets (LL-38), for filters nobody asked for (LL-39) and for dates (LL-40, LL-41). In 1.0.2, "how many tickets are open" can show 0, although 6 are not Resolved or Closed. Do not start the pilot with real users on 1.0.2. Details: `Lessons_Learned.md`, LL-38.
 
-**Why not 1.0.3:** in 1.0.3, "active hardware tickets" and "network backlog" show 0 instead of 1. The fix is in 1.1.0. The steps below use Docker, which shows the demo tickets. A pilot user with their own tickets runs the app without Docker (Step 4, "Your own tickets"). Details: `Lessons_Learned.md`, number 18.
+**Why not 1.0.3:** in 1.0.3, "active hardware tickets" and "network backlog" show 0 instead of 1. The fix is in 1.1.0. The steps below use Docker, which shows the demo tickets. A pilot user with their own tickets runs the app without Docker (section 5a). Details: `Lessons_Learned.md`, number 18.
 
 On each pilot user's machine (Ollama running), in the project folder on an up-to-date `main`:
 
@@ -443,37 +507,15 @@ Pass, after 5 working days:
 - Every report was looked at. Each one is either a user mistake, or a real fault with a fix planned (`review_feedback.py --show <id>`, finish the eval question by hand, then `--done <id>`).
 - No report shows data being changed, or private data being shown.
 
-A real fault that gives wrong numbers means roll back (below), fix, and make a new version.
+A real fault that gives wrong numbers means roll back (section 9b), fix, and make a new version.
 
-### 3. Everyone
+#### 3. Everyone
 
 Same commands as the pilot, on each user's machine. Pass, after 1 week: the same checks as the pilot, across all users.
 
-### Rollback to the previous tag
+## 9. Rollback
 
-On the machine to roll back (the data volume is kept):
-
-```bash
-git fetch --tags
-PREV=$(git tag --sort=-v:refname | sed -n 2p)
-export SLA_VERSION=${PREV#v}
-docker compose -p sla pull
-docker compose -p sla up -d --no-build
-docker compose -p sla ps
-```
-
-`PREV` is the tag before the newest, e.g. `v0.9.0`. Check the page shows the previous version under the title. For staging, use `-p sla-staging` and `SLA_PORT=8502`.
-
-v1.0.0 is the first image, so it has no previous tag. To roll it back, stop the container and run the app from source as before (Steps 1 to 4 above):
-
-```bash
-docker compose -p sla down
-streamlit run dashboard.py
-```
-
-The source run keeps its data in the project folder, not in the Docker volume.
-
-## Rollback
+### 9a. Undo a change
 
 Undo an edit that is not committed yet (the edit is lost):
 
@@ -491,6 +533,88 @@ git push -u origin revert/short-name
 
 Open a pull request for it, then run tests 1 to 4 again.
 
-Rebuild the data files if they are damaged: repeat Step 3. Both come from the spreadsheet in Git.
+Rebuild the data files if they are damaged: repeat S1. Both come from the spreadsheet in Git.
 
 Clear the AI log: `rm llm_log.db`. This also removes past scores from the LLM Health tab.
+
+### 9b. Rollback to the previous tag
+
+On the machine to roll back (the data volume is kept):
+
+```bash
+git fetch --tags
+PREV=$(git tag --sort=-v:refname | sed -n 2p)
+export SLA_VERSION=${PREV#v}
+docker compose -p sla pull
+docker compose -p sla up -d --no-build
+docker compose -p sla ps
+```
+
+`PREV` is the tag before the newest, e.g. `v0.9.0`. Check the page shows the previous version under the title. For staging, use `-p sla-staging` and `SLA_PORT=8502`.
+
+v1.0.0 is the first image, so it has no previous tag. To roll it back, stop the container and run the app from source as before (sections 3 and 5):
+
+```bash
+docker compose -p sla down
+streamlit run dashboard.py
+```
+
+The source run keeps its data in the project folder, not in the Docker volume.
+
+## 10. Troubleshooting, risks and known limits
+
+| Symptom | Fix |
+|---|---|
+| `The local AI did not answer`, `Ollama problem` or connection refused | Open the Ollama app, or run `ollama serve` |
+| `address already in use` from `ollama serve` | Ollama is already running. Carry on |
+| `model not found` | `ollama pull qwen2.5:7b` |
+| `Not found: no ... is called ...` | The name is not in the data. Use one of the close names, or check the spelling. A new team, category or channel must also be added to `KNOWN_VALUES` (section 7b) |
+| `Please ask the full question` | The app does not remember the question before. Ask again with the team, client, agent or month in it |
+| `Which agent do you mean` | The name fits more than one agent. Ask again with the full name |
+| `I can't answer that: ...` for a normal question | The message says why and gives an example. Ask that way. For a time question, say which tickets you mean (`all tickets`, `breached tickets`, `tickets with status Resolved`) and if you mean the first reply or the time to resolve. If a normal question is refused, click **Report wrong answer** |
+| A count is 0 for a month | The data may not hold that month. The demo covers September to November 2026 only |
+| `itsm.db not found` | `python3 setup_db.py` |
+| `Not loaded. Nothing was changed` from `load_tickets.py` | Correct the rows it lists in your copy of the file. A new team: add it to `my_data/teams.txt` |
+| `This works on the demo data only` | Run the command without `SLA_OWN_DATA`. The evals and RAG use the demo |
+| `Say the year too` | Your tickets hold that month in more than one year, or not at all. Ask for example for `October 2026` |
+| `rag_index.pkl` missing | `python3 rag_build.py` |
+| `unrecognized arguments: # ...` | zsh reads the note after `#` as input. Run the command without it |
+| Hugging Face error 429 | After the first download, run `export HF_HUB_OFFLINE=1` |
+| Weekly Brief actions all say "Code-written (the AI is not available)" | The AI call failed. The summary is still correct, it is written by code. See Recent Failures in the LLM Health tab |
+| Weekly Brief actions all say "Code-written (no breaches in this period)" | Normal. Every action must name a team with breaches, so the AI is not asked |
+| A Weekly Brief action says "Code-written (the AI's action failed a check)" | The AI's action had a number, a deadline, no team from the data, a made-up team, or called the wrong team the worst. The reason is printed in the terminal running Streamlit. Nothing to fix unless it happens often |
+| The brief disappeared after choosing another period | Normal. A brief is shown only under the period it was made for. Choose that period again, or click **Generate Weekly Brief** |
+| The dashboard does not open from another computer | Normal. It has no login, so it listens on this machine only |
+| An answer says "Saved answer from ..." and looks out of date | Click **Generate again**. To drop every saved answer, click **Clear saved answers** in the LLM Health tab, or delete `llm_cache.db` |
+| `LLM cache skipped: ...` in the terminal | The cache file is damaged or Ollama was not reachable. The app still works without it. Delete `llm_cache.db` if it keeps happening |
+
+**Known limits**
+
+- **No login.** The app listens on this machine only.
+- **Not for real tickets yet.** The conditions are in section 8a.
+- **A mistyped date is not handled yet:** number 21 in `Lessons_Learned.md`.
+- **The tests have limits too:** see the ends of sections 6d and 6e.
+
+## 11. Lessons learned
+
+Kept in `Lessons_Learned.md`, as numbered LL items. Add a new entry in the same pull request as the fix.
+
+## 12. Sign-off
+
+| Version | Decision | Page |
+|---|---|---|
+| 1.2.0 | Go, 26 Dec 2026, for demo and made-up tickets | `docs/signoff-v1.2.0.md` |
+
+Older releases have their own page in `docs`. For a new release, copy `docs/SIGNOFF.md`.
+
+## Appendix A. Code structure
+
+Files and their roles are in `README.md`; the rules for changing them are in `CLAUDE.md`.
+
+## Appendix B. Change log
+
+Changes to the app are in `Lessons_Learned.md` and in the merged pull requests. This table is for this MOP.
+
+| Date | Change | Result |
+|---|---|---|
+| 27 Dec 2026 | Moved to the standard 12-section template; setup split into common tools and this project only | Documentation only |
